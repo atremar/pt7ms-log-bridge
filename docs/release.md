@@ -1,7 +1,7 @@
 ---
 title: Release-Runbook — PT7MS Bridge
-version: '1.0'
-timestamp: '2026-12-24T09:31:49-0300'
+version: '1.1'
+timestamp: '2026-12-24T09:48:39-0300'
 type: runbook
 created: '2026-12-24'
 author: meno
@@ -45,6 +45,7 @@ Distribution" — hier steht nur das Wie.
 
    ```
    gh release create vX.Y.Z \
+     --repo atremar/pt7ms-log-bridge \
      build/dist/PT7MSBridge-X.Y.Z.dmg \
      build/dist/PT7MSBridge-X.Y.Z.dmg.sha256 \
      --title "PT7MS Bridge X.Y.Z" \
@@ -57,6 +58,10 @@ Distribution" — hier steht nur das Wie.
 
 ## Stolperfallen
 
+- Das lokale Repo hat zwei Remotes: `origin` (public:
+  `atremar/pt7ms-log-bridge`) und `archive` (privates Historie-Backup:
+  `atremar/pt7ms-log-bridge-archive`). Nie nach `archive` pushen; alle
+  `gh`-Befehle laufen gegen `origin` (explizit per `--repo`).
 - `release.sh` braucht Netzwerk (Notarization + Secure Timestamp); der
   Notary-Lauf dauert mit `--wait` typischerweise einige Minuten.
 - Nach `project.yml`-Änderungen immer `xcodegen generate`, sonst
