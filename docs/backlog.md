@@ -1,7 +1,7 @@
 ---
   		title: Backlog — PT7MS Bridge
-version: '0.56'
-timestamp: '2026-12-23T18:25:43-0300'
+version: '0.57'
+timestamp: '2026-12-24T09:23:47-0300'
 type: backlog
 created: '2026-12-12'
 author: meno
@@ -37,9 +37,23 @@ Priorität nach Konsolidierung Abschnitt 4; Entscheidungen vom 15.12.2026 eingea
 
 ## Distribution
 
+☐ **GitHub Release v0.5.0** — `scripts/release.sh` laufen lassen, DMG +
+  SHA256 als Release-Assets an Tag `v0.5.0` hängen, Release Notes schreiben
+  (Tag steht schon, 24.12.2026)
 ☐ **App-Icon + Assets.xcassets** — eigenes Icon statt Systemsymbol
-☐ **Login-Item / Autostart** — SMAppService; Platzhalter-Toggle (disabled) steht in General → Startup, Implementierung erst mit installierbarer App (registriert den laufenden App-Pfad)
-☐ **About: echten GitHub-Link einsetzen** — Repo-Name steht (pt7ms-log-bridge); Link im Code auf `github.com/meno/pt7ms-log-bridge`, sobald das GitHub-Repo existiert
+☐ **Login-Item / Autostart** — SMAppService; Platzhalter-Toggle (disabled)
+  steht in General → Startup; installierbare Release steht jetzt (v0.5.0) —
+  Implementierung umsetzbar
+☐ **About: echten GitHub-Link einsetzen** — Repo existiert: Link im Code auf
+  `github.com/atremar/pt7ms-log-bridge` korrigieren (stand vorher auf
+  `github.com/meno/…`)
+☐ **docs/release.md** — Runbook für den Release-Ablauf (Tag → release.sh →
+  gh release create); Entscheidungen stehen im design-doc
+  „Distribution-Entscheidungen“
+☐ **CONTRIBUTING.md** — zurückgestellt bis zum ersten externen Contributor
+  (Entscheidung 24.12.2026; README + design-doc decken Build/Architektur ab)
+☐ **Homebrew Tap** — optional, eigener Tap (Cask auf die Release-DMG), erst
+  bei Nachfrage (Entscheidung 24.12.2026, design-doc)
 
 ## Zielbild (siehe design-doc „Hub-and-Spoke“)
 

@@ -1,7 +1,7 @@
 ---
 title: DesignDoc — PT7MS Bridge
-version: '1.47'
-timestamp: '2026-12-24T07:51:57-0300'
+version: '1.48'
+timestamp: '2026-12-24T09:23:47-0300'
 type: design-doc
 created: '2026-12-12'
 author: meno
@@ -600,6 +600,26 @@ Target #3 = ein Registry-Eintrag). Zerlegung:
 - Keine Sandboxing (App braucht FSEvents + Apple Events) — bewusste Entscheidung,
   dokumentiert im Support.
 
+**Distribution-Entscheidungen (24.12.2026):**
+
+- **Kanal: GitHub Releases** (primär) — `github.com/atremar/pt7ms-log-bridge`.
+  Artefakt: notarized DMG + SHA256, gebaut von `scripts/release.sh`.
+- **App Store: abgelehnt** — verlangt Sandbox und kollidiert mit der
+  No-Sandbox-Entscheidung (FSEvents + Apple Events); App Review für die
+  Apple-Script-Steuerung von RUMlogNG wäre zusätzlich unkalkulierbar.
+- **Homebrew: optional, später** — eigener Tap (Cask auf die Release-DMG),
+  nicht Homebrew core (Popularitätshürden); erst bei Nachfrage.
+- **Branching: trunk-based** — nur `main`, Releases per Tag `vX.Y.Z`
+  (erster: `v0.5.0`), kein `dev`-Branch (Solo-Entwicklung).
+- **Public-Repo-Frischstart:** `main` beginnt mit einem Root-Commit
+  (`3e0bca5`, 24.12.2026) — Code, Tests, scripts, design-doc, backlog,
+  README, LICENSE (MIT). Die volle Historie liegt als Backup im privaten
+  `atremar/pt7ms-log-bridge-archive` (nie veröffentlichen). Persönliche
+  Dateien (AGENTS.md, worklog, reviews) sind lokal untracked
+  (`.git/info/exclude`) und erscheinen in keinem öffentlichen Repo.
+- **Release-Flow:** Tag setzen → `scripts/release.sh` → GitHub Release
+  (DMG + SHA256, Release Notes).
+
 ## Zielbild: Hub-and-Spoke mit RUMlogNG als QSO-SSOT
 
 Das Master-Logbook wird ausschließlich in RUMlogNG gepflegt; die Bridge
@@ -758,7 +778,8 @@ RX-Channels ──► Normalize ──► Dedupe ──(Ingest: SaveAdif)──�
 4. ~~Notarization/Enrollment~~ → **Enrollment abgeschlossen** (22.12.2026,
    Membership aktiv, Zahlung erfolgreich) — Notarization nicht mehr blockiert;
    Developer-ID-Zertifikat + Notarytool-Profil stehen (22.12.2026);
-   Release-Scripting folgt.
+   Release-Scripting steht (`scripts/release.sh`); erster Release-Lauf
+   (v0.5.0) ausstehend.
 5. **RUMlogNG automatisch mitstarten**, wenn nicht läuft? (Default: nein, nur Status
    anzeigen; Nutzende entscheiden.)
 6. ~~Fan-out Phase 2b (Edit/Delete)~~ → implementiert und live bestätigt
