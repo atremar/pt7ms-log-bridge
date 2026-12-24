@@ -1,7 +1,7 @@
 ---
-  		title: Backlog — PT7MS Bridge
-version: '0.60'
-timestamp: '2026-12-24T10:04:50-0300'
+title: Backlog — PT7MS Bridge
+version: '0.61'
+timestamp: '2026-12-24T14:48:41-0300'
 type: backlog
 created: '2026-12-12'
 author: meno
@@ -23,9 +23,6 @@ status: active
 
 ## Distribution
 
-☐ **GitHub Release v0.5.0** — Runbook `docs/release.md` ausführen:
-  `scripts/release.sh`, DMG + SHA256 als Assets, Notes aus
-  `docs/releases/v0.5.0.md` (Tag `v0.5.0` steht schon, 24.12.2026)
 ☐ **App-Icon + Assets.xcassets** — eigenes Icon statt Systemsymbol
 ☐ **Homebrew Tap** — optional, eigener Tap (Cask auf die Release-DMG), erst
   bei Nachfrage (Entscheidung 24.12.2026, design-doc)
