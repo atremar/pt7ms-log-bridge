@@ -1,7 +1,7 @@
 ---
 title: DesignDoc — PT7MS Bridge
-version: '1.48'
-timestamp: '2026-12-24T09:23:47-0300'
+version: '1.49'
+timestamp: '2026-12-24T09:31:49-0300'
 type: design-doc
 created: '2026-12-12'
 author: meno
@@ -618,7 +618,7 @@ Target #3 = ein Registry-Eintrag). Zerlegung:
   Dateien (AGENTS.md, worklog, reviews) sind lokal untracked
   (`.git/info/exclude`) und erscheinen in keinem öffentlichen Repo.
 - **Release-Flow:** Tag setzen → `scripts/release.sh` → GitHub Release
-  (DMG + SHA256, Release Notes).
+  (DMG + SHA256, Release Notes) — operatives Runbook: `docs/release.md`.
 
 ## Zielbild: Hub-and-Spoke mit RUMlogNG als QSO-SSOT
 

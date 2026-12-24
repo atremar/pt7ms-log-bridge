@@ -412,8 +412,7 @@ private struct StatusTab: View {
 // MARK: - About
 
 private struct AboutView: View {
-    /// Placeholder URL, will point at the real repository once published.
-    private static let githubURL = URL(string: "https://github.com/meno/pt7ms-log-bridge")!
+    private static let githubURL = URL(string: "https://github.com/atremar/pt7ms-log-bridge")!
 
     private var version: String {
         let info = Bundle.main.infoDictionary
@@ -437,7 +436,7 @@ private struct AboutView: View {
                 LabeledContent("Version", value: version)
                 LabeledContent("Author", value: "meno (PT7MS)")
                 LabeledContent("Source") {
-                    Link("github.com/meno/pt7ms-log-bridge", destination: Self.githubURL)
+                    Link("github.com/atremar/pt7ms-log-bridge", destination: Self.githubURL)
                 }
             }
             .frame(maxWidth: 320)
