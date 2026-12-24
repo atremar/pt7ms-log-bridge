@@ -50,7 +50,7 @@ struct MainWindowView: View {
                     SidebarRow(item: .qrz, title: "qrz.com",
                                icon: "icloud.and.arrow.up",
                                selection: $selection)
-                    SidebarRow(item: .clublog, title: "clublog",
+                    SidebarRow(item: .clublog, title: "Clublog",
                                icon: "icloud.circle",
                                selection: $selection)
                 }
@@ -196,7 +196,7 @@ private struct GeneralSettingsView: View {
                     Text("Applied on Return. Rotated logs (bridge.log1…5) stay next to the log file.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                    Toggle("UTC timestamps", isOn: Binding(
+                    Toggle("UTC timestamps in bridge.log", isOn: Binding(
                         get: { settings.settings.logTimestampUTC },
                         set: { settings.update(settings.settings.with(logTimestampUTC: $0)) }))
                     Text("When on, log lines are stamped in UTC (…T22:42:59Z). When off, they use the system's local time zone with its numeric offset. Default UTC.")
@@ -314,8 +314,8 @@ private struct ChannelDetailView: View {
     }
 }
 
-/// Channel settings: source path, archive directory, import switches; target
-/// and policy are informational today (fixed AppleScript target).
+/// Channel settings: source path, archive directory, import switches.
+/// Target and policy are informational and live in the Status tab.
 private struct ChannelSettingsView: View {
     @EnvironmentObject private var settings: SettingsStore
     @State private var fldigiPathText = ""
@@ -375,20 +375,14 @@ private struct ChannelSettingsView: View {
                         .foregroundStyle(.secondary)
                 }
                 settingsSection("Import") {
-                    Toggle("Verify imports against RUMlogNG", isOn: verifyImportsBinding)
                     Toggle("Clear source log after import", isOn: clearSourceBinding)
                     Text("The watched file is fldigi's transitory temp log, not its logbook. After a fully successful import the bridge empties it; fldigi recreates it with the next logged QSO, so no data is lost. Disable this only if another program also monitors the same file.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                }
-                settingsSection("Target") {
-                    LabeledContent("Application", value: "RUMlogNG (de.dl2rum.RUMlogNG)")
-                    LabeledContent("Import", value: "AppleScript SaveAdif")
-                }
-                settingsSection("Policy") {
-                    LabeledContent("RUMlogNG launch", value: "Never — the bridge only talks to an already running RUMlogNG")
-                    LabeledContent("On import failure", value: "Records stay pending and are retried every 60 s")
-                    LabeledContent("Missing automation permission", value: "Reported in the status; pending records keep waiting")
+                    Toggle("Verify imports against RUMlogNG", isOn: verifyImportsBinding)
+                    Text("After each import, the bridge re-reads RUMlogNG's log and checks that every QSO arrived. The result goes to the bridge log — nothing is retried. Off by default: one extra AppleScript call per batch.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
             }
             .padding(20)
@@ -410,67 +404,88 @@ private struct ChannelSettingsView: View {
     }
 }
 
-/// Status tab: the same information the popover shows, embedded in the window.
+/// Status tab: live channel state plus the informational Target/Policy
+/// sections (moved here from Settings, 24.12.2026).
 private struct StatusTab: View {
     @EnvironmentObject private var status: StatusModel
+    @EnvironmentObject private var settings: SettingsStore
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                Circle()
-                    .fill(status.statusDotColor)
-                    .frame(width: 10, height: 10)
-                Text(status.state.rawValue)
-                    .font(.headline)
-                Text(status.rumlogRunning ? "RUMlog up" : "RUMlog down")
-                    .font(.caption)
-                    .foregroundStyle(status.rumlogRunning ? Color.green : Color.red)
-            }
-            if let err = status.lastError {
-                Text(err)
-                    .font(.callout)
-                    .foregroundStyle(.red)
-            }
-            if status.state == .awaitingPermission {
-                // Prominent badge: a missing TCC permission silently blocks all imports.
-                Button {
-                    if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation") {
-                        NSWorkspace.shared.open(url)
-                    }
-                } label: {
-                    Label("Automation permission missing — open System Settings",
-                          systemImage: "hand.raised.fill")
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 8) {
+                    Circle()
+                        .fill(status.statusDotColor)
+                        .frame(width: 10, height: 10)
+                    Text(status.state.rawValue)
+                        .font(.headline)
+                    Text(status.rumlogRunning ? "RUMlog up" : "RUMlog down")
+                        .font(.caption)
+                        .foregroundStyle(status.rumlogRunning ? Color.green : Color.red)
                 }
-                .controlSize(.small)
-            }
-            HStack(spacing: 6) {
-                Text("\(status.pendingCount) pending · \(status.importedCount) imported")
-                    .font(.callout)
-                if status.failedCount > 0 {
-                    Text("· \(status.failedCount) failed")
+                Text(settings.settings.fldigiLogPath)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                if let err = status.lastError {
+                    Text(err)
                         .font(.callout)
                         .foregroundStyle(.red)
                 }
-            }
-            // Only actionable while something is unsent: pending records from
-            // a blocked import, or failed records that only the manual requeue
-            // picks up again (the 60 s timer ignores them).
-            if status.pendingCount > 0 || status.failedCount > 0 {
-                Button(status.failedCount > 0
-                       ? "\(status.failedCount) failed — Send pending now"
-                       : "Send pending now") {
-                    NotificationCenter.default.post(name: .init("manualImport"), object: nil)
+                if status.state == .awaitingPermission {
+                    // Prominent badge: a missing TCC permission silently blocks all imports.
+                    Button {
+                        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation") {
+                            NSWorkspace.shared.open(url)
+                        }
+                    } label: {
+                        Label("Automation permission missing — open System Settings",
+                              systemImage: "hand.raised.fill")
+                    }
+                    .controlSize(.small)
+                }
+                HStack(spacing: 6) {
+                    Text("\(status.pendingCount, format: .number.grouping(.never)) pending · \(status.importedCount, format: .number.grouping(.never)) imported")
+                        .font(.callout)
+                    if status.failedCount > 0 {
+                        Text("· \(status.failedCount, format: .number.grouping(.never)) failed")
+                            .font(.callout)
+                            .foregroundStyle(.red)
+                    }
+                }
+                // Only actionable while something is unsent: pending records from
+                // a blocked import, or failed records that only the manual requeue
+                // picks up again (the 60 s timer ignores them).
+                if status.pendingCount > 0 || status.failedCount > 0 {
+                    Button(status.failedCount > 0
+                           ? "\(status.failedCount, format: .number.grouping(.never)) failed — Send pending now"
+                           : "Send pending now") {
+                        NotificationCenter.default.post(name: .init("manualImport"), object: nil)
+                    }
+                }
+                if let at = status.lastImportAt {
+                    Text("Last import: \(at.formatted(date: .abbreviated, time: .standard))")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Divider()
+                settingsSection("Target") {
+                    LabeledContent("Application:", value: "RUMlogNG (de.dl2rum.RUMlogNG)")
+                    LabeledContent("Import:", value: "AppleScript SaveAdif")
+                }
+                settingsSection("Policy") {
+                    LabeledContent("RUMlogNG launch:", value: "Never")
+                    LabeledContent("On import failure:", value: "Records stay pending, retried every 60 s")
+                    LabeledContent("Missing automation permission:", value: "Reported in status; records keep waiting")
+                    Text("The bridge only talks to an already running RUMlogNG.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
             }
-            if let at = status.lastImportAt {
-                Text("Last import: \(at.formatted(date: .abbreviated, time: .standard))")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Spacer()
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -493,14 +508,14 @@ private struct AboutView: View {
                 .foregroundStyle(.tint)
             Text("PT7MS Bridge")
                 .font(.title2.bold())
-            Text("PT7MS Bridge — routing QSOs to RUMlog")
+            Text("Routing QSOs for RUMlogNG, fldigi, qrz.com and clublog.org")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
             VStack(alignment: .leading, spacing: 6) {
-                LabeledContent("Version", value: version)
-                LabeledContent("Author", value: "meno (PT7MS)")
-                LabeledContent("Source") {
+                LabeledContent("Version:", value: version)
+                LabeledContent("Author:", value: "Meno (PT7MS)")
+                LabeledContent("Source:") {
                     Link("github.com/atremar/pt7ms-log-bridge", destination: Self.githubURL)
                 }
             }
@@ -545,7 +560,7 @@ private struct HistoryList: View {
                     Text("Import history")
                         .font(.headline)
                     Spacer()
-                    Button("Clear imported…") { confirmClear = true }
+                    Button("Clear history…") { confirmClear = true }
                         .disabled(status.importedCount == 0)
                         .controlSize(.small)
                     Button("Reset all…") { confirmReset = true }
@@ -588,29 +603,29 @@ private struct HistoryList: View {
             }
             }
             .confirmationDialog(
-                "Clear imported history?",
+                "Clear history?",
                 isPresented: $confirmClear,
                 titleVisibility: .visible
             ) {
-                Button("Clear \(status.importedCount) imported QSO\(status.importedCount == 1 ? "" : "s")", role: .destructive) {
+                Button("Clear \(status.importedCount, format: .number.grouping(.never)) imported QSO\(status.importedCount == 1 ? "" : "s")", role: .destructive) {
                     NotificationCenter.default.post(name: .clearHistory, object: nil)
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("Pending and failed records are kept. Already-logged QSOs stay deduplicated.")
+                Text("Pending and failed records stay. The bridge remembers these QSOs, so they are not imported again.")
             }
             .confirmationDialog(
-                "Reset ingest state?",
+                "Reset all?",
                 isPresented: $confirmReset,
                 titleVisibility: .visible
             ) {
-                Button("Reset \(status.pendingCount + status.importedCount + status.failedCount) entries and dedupe memory",
+                Button("Reset \(status.pendingCount + status.importedCount + status.failedCount, format: .number.grouping(.never)) entries and forget all QSOs",
                        role: .destructive) {
                     NotificationCenter.default.post(name: .resetIngest, object: nil)
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("Everything is forgotten, including the dedupe memory: content still present in fldigi's log.adif is imported into RUMlogNG again (duplicates).")
+                Text("The bridge forgets every QSO it has seen: QSOs still present in fldigi's log.adif are imported into RUMlogNG again — as duplicates.")
             }
         }
     }
@@ -682,9 +697,14 @@ private struct UdpStatusTab: View {
                     .frame(width: 10, height: 10)
                 Text(fanout.state.rawValue)
                     .font(.headline)
-                Text("port \(settings.settings.udpPort)")
+                Text("port \(settings.settings.udpPort, format: .number.grouping(.never))")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                if let at = fanout.lastReceivedAt {
+                    Text("Last broadcast received: \(at.formatted(date: .abbreviated, time: .standard))")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
             if let err = fanout.lastError {
                 Text(err)
@@ -692,31 +712,26 @@ private struct UdpStatusTab: View {
                     .foregroundStyle(.red)
             }
             HStack(spacing: 6) {
-                Text("\(fanout.receivedCount) received \u{00b7} \(fanout.pendingCount) pending \u{00b7} \(fanout.uploadedCount) uploaded")
+                Text("\(fanout.receivedCount, format: .number.grouping(.never)) received \u{00b7} \(fanout.pendingCount, format: .number.grouping(.never)) pending \u{00b7} \(fanout.uploadedCount, format: .number.grouping(.never)) uploaded")
                     .font(.callout)
                 if fanout.failedCount > 0 {
-                    Text("\u{00b7} \(fanout.failedCount) failed")
+                    Text("\u{00b7} \(fanout.failedCount, format: .number.grouping(.never)) failed")
                         .font(.callout)
                         .foregroundStyle(.red)
                 }
                 if fanout.deletedCount > 0 {
-                    Text("\u{00b7} \(fanout.deletedCount) deleted")
+                    Text("\u{00b7} \(fanout.deletedCount, format: .number.grouping(.never)) deleted")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 }
             }
-            Text("A received broadcast proves the QSO is logged in RUMlogNG; pending entries form the upload queue for the Cloud-TX targets (see the qrz.com TX channel).")
+            Text("A broadcast proves the QSO is logged in your log program; pending entries wait for upload to the enabled cloud targets.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
             if fanout.receivedCount == 0 {
                 // Ambiguous by design (no QSO logged vs. RUMlogNG not
                 // sending) — a hint, not a red error.
-                Text("No broadcast received yet — log a QSO in RUMlogNG to verify its UDP setup (RUMlogNG Preferences \u{2192} UDP \u{2192} Contact Info: N1MM, host 127.0.0.1, port \(settings.settings.udpPort)).")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            if let at = fanout.lastReceivedAt {
-                Text("Last broadcast: \(at.formatted(date: .abbreviated, time: .standard))")
+                Text("No broadcast received yet — log a QSO in your log program and check its UDP broadcast setup (N1MM-style Contact Info, host 127.0.0.1, port \(settings.settings.udpPort, format: .number.grouping(.never))).")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -747,7 +762,7 @@ private struct UdpHistoryList: View {
                 Text("Received broadcasts")
                     .font(.headline)
                 Spacer()
-                Button("Clear history…") { confirmClear = true }
+                Button("Reset all…") { confirmClear = true }
                     .disabled(fanout.receivedCount == 0)
                     .controlSize(.small)
             }
@@ -781,22 +796,22 @@ private struct UdpHistoryList: View {
                     uploadBadge(row.entry, tx: "qrz")
                 }
                 .width(min: 60, ideal: 70)
-                TableColumn("clublog") { row in
+                TableColumn("Clublog") { row in
                     uploadBadge(row.entry, tx: "clublog")
                 }
                 .width(min: 60, ideal: 70)
             }
             .confirmationDialog(
-                "Clear fan-out history?",
+                "Reset all?",
                 isPresented: $confirmClear,
                 titleVisibility: .visible
             ) {
-                Button("Clear \(fanout.receivedCount) QSO\(fanout.receivedCount == 1 ? "" : "s")", role: .destructive) {
+                Button("Reset \(fanout.receivedCount, format: .number.grouping(.never)) entries and forget all QSOs", role: .destructive) {
                     NotificationCenter.default.post(name: .clearFanoutHistory, object: nil)
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("Clears the Bridge history only — nothing is removed in the source logger or qrz.com. A re-broadcast of the same QSO re-adds it here and uploads it again.")
+                Text("This only clears the Bridge's list — nothing is removed in your log program or the cloud logbooks. If the same QSO is broadcast again, it is listed here and uploaded again.")
             }
         }
     }
@@ -841,7 +856,7 @@ private struct UdpSettingsView: View {
             VStack(alignment: .leading, spacing: 20) {
                 settingsSection("Listener") {
                     Toggle("N1MM contact info broadcasts", isOn: udpEnabledBinding)
-                    Text("Receives RUMlogNG's N1MM-compatible contact broadcasts. The broadcast proves the QSO is already logged in RUMlogNG — it is the trigger for the cloud uploads, never a source to import.")
+                    Text("Receives N1MM-compatible contact broadcasts from your log program (RUMlogNG, MacLoggerDX, …). The broadcast proves the QSO is already logged there — it is the trigger for the cloud uploads, never a source to import.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -856,7 +871,7 @@ private struct UdpSettingsView: View {
                             applyPort()
                         }
                     }
-                    Text("Applied on Return. Default \(AppSettings.default.udpPort) (N1MM convention) — RUMlogNG and MacLoggerDX share it.")
+                    Text("Applied on Return. Default \(AppSettings.default.udpPort, format: .number.grouping(.never)) (N1MM convention) — RUMlogNG and MacLoggerDX share it.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -867,7 +882,7 @@ private struct UdpSettingsView: View {
                               text: $udpArchivePathText,
                               defaultValue: AppSettings.default.udpArchivePath,
                               onSubmit: { applyArchivePath() })
-                    Text("RX debug only, off by default. Stores every contact datagram exactly as it arrived, one subfolder per day; not needed for uploading. Upload history lives in the History tab and is unaffected.")
+                    Text("RX debug only, off by default. Stores every contact datagram exactly as it arrived, one subfolder per day; not needed for uploading.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -931,10 +946,10 @@ private struct QrzStatusSection: View {
                     .font(.headline)
             }
             HStack(spacing: 6) {
-                Text("\(fanout.pendingCount) pending \u{00b7} \(fanout.uploadedCount) uploaded")
+                Text("\(fanout.pendingCount, format: .number.grouping(.never)) pending \u{00b7} \(fanout.uploadedCount, format: .number.grouping(.never)) uploaded")
                     .font(.callout)
                 if fanout.failedCount > 0 {
-                    Text("\u{00b7} \(fanout.failedCount) failed")
+                    Text("\u{00b7} \(fanout.failedCount, format: .number.grouping(.never)) failed")
                         .font(.callout)
                         .foregroundStyle(.red)
                 }
@@ -1203,7 +1218,7 @@ private struct ClublogChannelDetailView: View {
             }
             .padding(20)
         }
-        .navigationTitle("Channel: clublog")
+        .navigationTitle("Channel: Clublog")
     }
 }
 
@@ -1224,15 +1239,15 @@ private struct ClublogStatusSection: View {
                     .font(.headline)
             }
             HStack(spacing: 6) {
-                Text("\(fanout.clublogPendingCount) pending \u{00b7} \(fanout.clublogUploadedCount) uploaded")
+                Text("\(fanout.clublogPendingCount, format: .number.grouping(.never)) pending \u{00b7} \(fanout.clublogUploadedCount, format: .number.grouping(.never)) uploaded")
                     .font(.callout)
                 if fanout.clublogFailedCount > 0 {
-                    Text("\u{00b7} \(fanout.clublogFailedCount) failed")
+                    Text("\u{00b7} \(fanout.clublogFailedCount, format: .number.grouping(.never)) failed")
                         .font(.callout)
                         .foregroundStyle(.red)
                 }
             }
-            Text("New QSOs are uploaded one by one via the Club Log REST API, paced at about one per second. Transient failures stay pending and are retried with growing delay; a rejected token halts the queue.")
+            Text("New QSOs are uploaded one by one via the Clublog REST API, paced at about one per second. Transient failures stay pending and are retried with growing delay; a rejected token halts the queue.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -1273,7 +1288,7 @@ private struct ClublogSettingsView: View {
                 // the red caption below explain why. Disarming is always
                 // allowed.
                 guard !enabled || !conflict.isRunning else {
-                    BridgeLog.shared.info("Club Log enable refused: QSO Upload Utility is running.")
+                    BridgeLog.shared.info("Clublog enable refused: QSO Upload Utility is running.")
                     return
                 }
                 settings.update(settings.settings.with(clublogEnabled: enabled))
@@ -1286,7 +1301,7 @@ private struct ClublogSettingsView: View {
         // channel page, which owns the scrolling.
         VStack(alignment: .leading, spacing: 20) {
             settingsSection("Upload") {
-                Toggle("Upload new QSOs to Club Log", isOn: clublogEnabledBinding)
+                Toggle("Upload new QSOs to Clublog", isOn: clublogEnabledBinding)
                 Text("Opt-in. One QSO per REST call (INSERT only), paced above one per second. Enabling queues the QSOs the bridge has already seen for upload.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -1333,12 +1348,12 @@ private struct ClublogSettingsView: View {
             try KeychainStore.saveClubLogToken(token)
             tokenText = ""
             refreshToken()
-            BridgeLog.shared.info("Club Log API token saved to the Keychain.")
+            BridgeLog.shared.info("Clublog API token saved to the Keychain.")
             // Token changes are not AppSettings mutations, but the engine must
             // react: clear an auth halt and re-offer pending records.
             NotificationCenter.default.post(name: .settingsChanged, object: nil)
         } catch {
-            BridgeLog.shared.error("Failed to save Club Log token: \(error.localizedDescription)")
+            BridgeLog.shared.error("Failed to save Clublog token: \(error.localizedDescription)")
         }
     }
 
@@ -1372,23 +1387,26 @@ private struct RumlogTargetView: View {
                         .font(.callout)
                         .foregroundStyle(.secondary)
                     HStack(spacing: 6) {
-                        Text("\(status.pendingCount) pending \u{00b7} \(status.importedCount) imported")
+                        Text("\(status.pendingCount, format: .number.grouping(.never)) pending \u{00b7} \(status.importedCount, format: .number.grouping(.never)) imported")
                             .font(.callout)
                         if status.failedCount > 0 {
-                            Text("\u{00b7} \(status.failedCount) failed")
+                            Text("\u{00b7} \(status.failedCount, format: .number.grouping(.never)) failed")
                                 .font(.callout)
                                 .foregroundStyle(.red)
                         }
                     }
                 }
                 settingsSection("Target") {
-                    LabeledContent("Application", value: "RUMlogNG (de.dl2rum.RUMlogNG)")
-                    LabeledContent("Import", value: "AppleScript SaveAdif")
+                    LabeledContent("Application:", value: "RUMlogNG (de.dl2rum.RUMlogNG)")
+                    LabeledContent("Import:", value: "AppleScript SaveAdif")
                 }
                 settingsSection("Policy") {
-                    LabeledContent("RUMlogNG launch", value: "Never — the bridge only talks to an already running RUMlogNG")
-                    LabeledContent("On import failure", value: "Records stay pending and are retried every 60 s")
-                    LabeledContent("Missing automation permission", value: "Reported in the status; pending records keep waiting")
+                    LabeledContent("RUMlogNG launch:", value: "Never")
+                    LabeledContent("On import failure:", value: "Records stay pending, retried every 60 s")
+                    LabeledContent("Missing automation permission:", value: "Reported in status; records keep waiting")
+                    Text("The bridge only talks to an already running RUMlogNG.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
             }
             .padding(20)

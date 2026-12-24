@@ -1,7 +1,7 @@
 ---
 title: DesignDoc — PT7MS Bridge
-version: '1.51'
-timestamp: '2026-12-24T09:57:57-0300'
+version: '1.52'
+timestamp: '2026-12-24T16:47:07-0300'
 type: design-doc
 created: '2026-12-12'
 author: meno
@@ -179,7 +179,12 @@ Stand v1.2 nach Live-Feedback:
   behält die Strecken-Sprache (Amber für Warten); das Icon teilt die
   Dreifarb-Sprache als Gesamtzustand über alle Channels (s.
   Menu-Bar-Icon). `rumlogTarget` ist kein Popover-Row (steht in der
-  Header-Zeile) und versorgt nur den Icon-Resolver.
+  Header-Zeile) und versorgt nur den Icon-Resolver. Der Status-Tab-Dot
+  im Hauptfenster folgt der Strecken-Sprache (24.12.2026 revertiert):
+  rot, wenn das Ingest-Ziel down ist — RUMlogNG nicht laufend = rot
+  wie in der Icon-Tabelle; amber nur fürs Warten auf die Quelle. Im
+  Header steht zusätzlich der „RUMlog up/down“-Kurztext (grün/rot),
+  darunter eine Zeile mit dem Watch-Verzeichnis.
   `NSHostingController.sizingOptions(.preferredContentSize)` lässt den
   Popover mit der Zeilenzahl mitwachsen.
 - **Hauptfenster:** `NavigationSplitView`. Sidebar als explizite Button-Zeilen
@@ -216,13 +221,16 @@ Stand v1.2 nach Live-Feedback:
     Knoten-Positionen sind heute statisch — sobald eine Seite mehr
     als ~3 Knoten hat, werden sie spaltenbasiert berechnet
     ((i+0.5)/n) statt fix gesetzt.
-  - *RX* → „fldigi“ (Tabs Status | History | Settings; History mit
-    „Clear imported…“ und „Reset all…“ — Voll-Reset: Dedupe-Memory +
-    komplette History, Bestätigungsdialog mit Re-Import-Warnung, Inhalt
-    in log.adif wird neu importiert) und „N1MM UDP“ (Fan-out-Empfang,
+  - *RX* → „fldigi“ (Tabs Status | History | Settings; Target/Policy
+    informativ im Status-Tab, Settings nur Source/Archive/Import —
+    24.12.2026; History mit „Clear history…“ — Entries raus, Dedupe
+    bleibt — und „Reset all…“ — Voll-Reset: Dedupe-Memory + komplette
+    History, Bestätigungsdialog mit Re-Import-Warnung, Inhalt in
+    log.adif wird neu importiert) und „N1MM UDP“ (Fan-out-Empfang,
     gleiche Tabs; History-Tabelle zeigt den Upload-State pro QSO;
-    „Clear history…“ = kompletter Reset inkl. Dedupe-Memory — ein
-    Re-Broadcast führt den QSO neu zu).
+    „Reset all…“ = kompletter Reset inkl. Dedupe-Memory — ein
+    Re-Broadcast führt den QSO neu zu; Button-Name an fldigi
+    angeglichen, 24.12.2026).
   - *TX* → „RUMlogNG“ (informativ: State, Target, Policy), „qrz.com“ und
     „clublog“ je eine Seite ohne Tabs (keine History-Tabelle, die sie
     verdiente — 23.12.2026): Status oben (Dot, Zähler, Beschreibung),

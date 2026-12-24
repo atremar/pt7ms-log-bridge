@@ -16,7 +16,7 @@ enum ChannelID: Hashable {
         case .fldigiRX: return "fldigi"
         case .n1mmUDP: return "N1MM UDP"
         case .qrzTX: return "qrz.com"
-        case .clublogTX: return "clublog"
+        case .clublogTX: return "Clublog"
         case .rumlogTarget: return "RUMlogNG"
         }
     }

@@ -200,13 +200,13 @@ extension FanoutStatusModel {
         if conflict {
             return ChannelHealth(id: .clublogTX, severity: .attention,
                                  stateText: "conflict",
-                                 detailText: "QSO Upload Utility is running — quit it (TX → clublog → Settings)",
+                                 detailText: "QSO Upload Utility is running — quit it (TX → Clublog → Settings)",
                                  statsText: clublogStats, statsFailedText: clublogFailedSuffix)
         }
         if clublogAuthHalted {
             return ChannelHealth(id: .clublogTX, severity: .attention,
                                  stateText: "auth hold",
-                                 detailText: "Check the Club Log API token (TX → clublog → Settings)",
+                                 detailText: "Check the Clublog API token (TX → Clublog → Settings)",
                                  statsText: clublogStats, statsFailedText: clublogFailedSuffix)
         }
         return .healthy(.clublogTX, stateText: "up", statsText: clublogStats,

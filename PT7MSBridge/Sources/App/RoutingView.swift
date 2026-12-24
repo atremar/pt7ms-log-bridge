@@ -64,10 +64,6 @@ struct RoutingView: View {
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.secondary)
                         .position(x: w * 0.14, y: 12)
-                    Text("SSOT")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                        .position(x: w * 0.50, y: 12)
                     Text("TX")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.secondary)
@@ -81,7 +77,7 @@ struct RoutingView: View {
                 }
             }
             legend
-            Text("RUMlogNG is the QSO-SSOT — the fan-out routes mirror what the source logger broadcasts.")
+            Text("RUMlogNG is the QSO single source of truth (SSOT) — the fan-out routes mirror what the source logger broadcasts.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }

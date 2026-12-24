@@ -444,7 +444,7 @@ final class FanoutEngine {
 
     // MARK: - History
 
-    /// Clears the complete fan-out history (UI "Clear history"): entries of
+    /// Clears the complete fan-out history (UI "Reset all…"): entries of
     /// every upload state and the dedupe memory. A re-broadcast re-adds.
     func clearHistory() {
         let removed = store.clearAll()
