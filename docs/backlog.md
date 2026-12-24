@@ -1,7 +1,7 @@
 ---
   		title: Backlog — PT7MS Bridge
-version: '0.58'
-timestamp: '2026-12-24T09:31:49-0300'
+version: '0.59'
+timestamp: '2026-12-24T09:46:09-0300'
 type: backlog
 created: '2026-12-12'
 author: meno
@@ -41,9 +41,6 @@ Priorität nach Konsolidierung Abschnitt 4; Entscheidungen vom 15.12.2026 eingea
   `scripts/release.sh`, DMG + SHA256 als Assets, Notes aus
   `docs/releases/v0.5.0.md` (Tag `v0.5.0` steht schon, 24.12.2026)
 ☐ **App-Icon + Assets.xcassets** — eigenes Icon statt Systemsymbol
-☐ **Login-Item / Autostart** — SMAppService; Platzhalter-Toggle (disabled)
-  steht in General → Startup; installierbare Release steht jetzt (v0.5.0) —
-  Implementierung umsetzbar
 ☐ **Homebrew Tap** — optional, eigener Tap (Cask auf die Release-DMG), erst
   bei Nachfrage (Entscheidung 24.12.2026, design-doc)
 

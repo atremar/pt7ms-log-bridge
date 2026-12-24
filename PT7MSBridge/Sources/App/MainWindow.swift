@@ -21,6 +21,7 @@ struct MainWindowView: View {
     }
 
     @State private var selection: SidebarItem? = .routing
+    @EnvironmentObject private var legacy: LegacyAgentStatus
 
     var body: some View {
         NavigationSplitView {
@@ -66,19 +67,49 @@ struct MainWindowView: View {
             }
             .navigationSplitViewColumnWidth(min: 150, ideal: 180)
         } detail: {
-            switch selection {
-            case .general, nil: GeneralSettingsView()
-            case .log: BridgeLogView()
-            case .routing: RoutingView()
-            case .fldigi: ChannelDetailView()
-            case .udpN1MM: UdpChannelDetailView()
-            case .rumlogNG: RumlogTargetView()
-            case .qrz: QrzChannelDetailView()
-            case .clublog: ClublogChannelDetailView()
-            case .about: AboutView()
+            VStack(spacing: 0) {
+                if !legacy.agents.isEmpty {
+                    LegacyAgentBanner()
+                }
+                switch selection {
+                case .general, nil: GeneralSettingsView()
+                case .log: BridgeLogView()
+                case .routing: RoutingView()
+                case .fldigi: ChannelDetailView()
+                case .udpN1MM: UdpChannelDetailView()
+                case .rumlogNG: RumlogTargetView()
+                case .qrz: QrzChannelDetailView()
+                case .clublog: ClublogChannelDetailView()
+                case .about: AboutView()
+                }
             }
         }
         .frame(minWidth: 640, minHeight: 420)
+    }
+}
+
+/// Launch-time warning while the retired AutoImport agents are still
+/// installed — parallel runs duplicate imports into RUMlogNG (one-click
+/// removal: bootout + Trash, see LegacyAgentStatus).
+private struct LegacyAgentBanner: View {
+    @EnvironmentObject private var legacy: LegacyAgentStatus
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Label("Legacy AutoImport agents are still installed — running them in parallel duplicates imports into RUMlogNG.",
+                  systemImage: "exclamationmark.triangle.fill")
+                .font(.callout)
+                .foregroundStyle(.red)
+            Spacer()
+            Button("Remove Legacy Agents") {
+                legacy.removeAll()
+            }
+            .controlSize(.small)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .background(Color.red.opacity(0.08))
+        .overlay(alignment: .bottom) { Divider() }
     }
 }
 
@@ -113,17 +144,48 @@ private struct SidebarRow: View {
 
 private struct GeneralSettingsView: View {
     @EnvironmentObject private var settings: SettingsStore
+    @EnvironmentObject private var legacy: LegacyAgentStatus
     @State private var logPathText = ""
+    @State private var loginItemState: LoginItemService.State = .off
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 settingsSection("Startup") {
-                    Toggle("Start at login", isOn: .constant(false))
-                        .disabled(true)
-                    Text("Autostart (SMAppService) arrives with the distribution build.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Toggle("Start at login", isOn: Binding(
+                        get: { loginItemState == .enabled },
+                        set: { enabled in
+                            LoginItemService.setEnabled(enabled)
+                            loginItemState = LoginItemService.state
+                        }))
+                    switch loginItemState {
+                    case .needsApproval:
+                        Text("macOS is waiting for approval — enable PT7MS Bridge under Login Items.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Button("Open System Settings") {
+                            LoginItemService.openLoginItemsSettings()
+                        }
+                        .controlSize(.small)
+                    case .enabled, .off:
+                        if !LoginItemService.isAtInstallLocation {
+                            Text("Registers the app at its current location — install it in /Applications first.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    if !legacy.agents.isEmpty {
+                        Divider()
+                        Text("Legacy AutoImport agents: "
+                             + legacy.agents.map(\.lastPathComponent).joined(separator: ", ")
+                             + " — they duplicate imports into RUMlogNG.")
+                            .font(.caption)
+                            .foregroundStyle(.red)
+                        Button("Remove Legacy Agents") {
+                            legacy.removeAll()
+                        }
+                        .controlSize(.small)
+                    }
                 }
                 settingsSection("Diagnostics") {
                     PathField(label: "Log",
@@ -144,7 +206,10 @@ private struct GeneralSettingsView: View {
             }
             .padding(20)
         }
-        .onAppear { logPathText = settings.settings.bridgeLogPath }
+        .onAppear {
+            logPathText = settings.settings.bridgeLogPath
+            loginItemState = LoginItemService.state
+        }
         .navigationTitle("General Settings")
     }
 

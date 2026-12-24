@@ -1,7 +1,7 @@
 ---
 title: DesignDoc — PT7MS Bridge
-version: '1.49'
-timestamp: '2026-12-24T09:31:49-0300'
+version: '1.50'
+timestamp: '2026-12-24T09:46:09-0300'
 type: design-doc
 created: '2026-12-12'
 author: meno
@@ -67,7 +67,8 @@ FSEvents-Watch. Begründung:
 - Signiert + notarisiert → Gatekeeper-Download-Bestätigung für Laien verständlich
   („Öffnen" statt „xattr -d").
 - Dedupe-Persistenz + Import-Queue im App-Prozess, kein launchd-Race zwischen zwei Agents.
-- LaunchAgents `com.AutoImport1/2` werden abgelöst (Deprecation-Pfad, siehe Rollout).
+- LaunchAgents `com.AutoImport1/2` werden abgelöst — in-App-Erkennung und
+  -Entfernung implementiert (24.12.2026, siehe Rollout).
 
 ## Design
 
@@ -185,8 +186,10 @@ Stand v1.2 nach Live-Feedback:
   (kein `List(selection:)` — Selection-API reagierte im Live-Test nicht zuverlässig):
   - *General* → drei Punkte (24.12.2026): *Routing* (Default-Selection
     beim Fensteröffnen — Beschreibung unten), *Settings* (Startup:
-    Autostart-Platzhalter, disabled, SMAppService kommt mit
-    Distribution; Diagnostics: Bridge-Log-Pfad, UTC-Toggle) und
+    SMAppService-Autostart-Toggle, implementiert 24.12.2026 — launchd
+    ist die einzige Wahrheit, kein settings.json-Feld; Approval-Hinweis
+    + Installationsort-Warnung; Legacy-Agent-Eintrag bei Fund, siehe
+    Rollout; Diagnostics: Bridge-Log-Pfad, UTC-Toggle) und
     *Log* (Live-Log-Tail, `BridgeLogTailView`, volle Fensterhöhe,
     Pfad-Caption — der eine Log-Ort, 23.12.2026 aus den
     TX-Status-Tabs konsolidiert; das Log ist ein Monitor, keine
@@ -758,15 +761,24 @@ RX-Channels ──► Normalize ──► Dedupe ──(Ingest: SaveAdif)──�
 
 ## Rollout / Migration
 
-- v1: Parallelbetrieb möglich (alte LaunchAgents vs. PT7MS Bridge) — würde Dupes
-  erzeugen, daher:
-  - **Interner Rollout (Meno):** alte Agents unloaden (`launchctl unload`), Config
-    beibehalten, PT7MS Bridge installieren. Repo `fldigi_rumlog` wird deprecated
-    markiert (Frontmatter `status: deprecated`, `replaced_by: pt7ms-log-bridge`).
-  - **Externer Rollout (HAMs):** frische Installation, kein Legacy-Konflikt.
+- **Interner Rollout (Meno): abgeschlossen** — die alten Agents
+  (`com.AutoImport{,1,2}.plist`) waren hier längst manuell entfernt
+  (verifiziert 24.12.2026: keine Plists in den LaunchAgents-Verzeichnissen,
+  nichts geladen, Handler-Script weg). Das alte Repo `fldigi_rumlog` bleibt
+  unangetastet als Archiv (Entscheidung 24.12.2026).
+- **Externer Rollout (Upgrader):** Die App erkennt beim Start die alten
+  Agents (`com.AutoImport.plist`, `com.AutoImport1.plist`,
+  `com.AutoImport2.plist` in `~/Library/LaunchAgents/`) und zeigt solange
+  einen Banner im Hauptfenster sowie einen Eintrag in General → Startup
+  (Entscheidung 24.12.2026). Ein-Klick-Removal: `launchctl bootout
+  gui/<uid>/<label>` („nicht geladen“ ist der Normalfall, ignorierbar) +
+  Plist in den Papierkorb — reversibel, nichts wird zerstört. Frische
+  Installationen: kein Legacy-Konflikt.
 - **Testing:** Unit-Tests für Parser (inkomplette Records, Encoding) + Store (Dedupe),
   Integrationstest mit manuell hergestellter log.adif.
-- **Rollback:** alte LaunchAgents existieren noch (Backup), reaktivierbar.
+- **Rollback:** entfällt — die Bridge ersetzt die Pipeline vollständig;
+  Autostart läuft über SMAppService, nicht über launchd. Die alten Plists
+  liegen im Archiv-Repo `fldigi_rumlog`.
 
 ## Offene Punkte
 

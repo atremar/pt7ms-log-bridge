@@ -16,6 +16,7 @@ struct PT7MSBridgeApp: App {
                 .environmentObject(StatusModel.shared)
                 .environmentObject(FanoutStatusModel.shared)
                 .environmentObject(SettingsStore.shared)
+                .environmentObject(LegacyAgentStatus.shared)
         }
     }
 }
@@ -61,6 +62,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         fanoutEngine.start()
 
         menuBarController.setup(statusModel: statusModel, fanoutModel: fanoutModel)
+
+        // Legacy AutoImport agents duplicate imports into RUMlogNG —
+        // surface them in the main window right from the first launch.
+        LegacyAgentStatus.shared.scan()
     }
 
     func applicationWillTerminate(_ notification: Notification) {
