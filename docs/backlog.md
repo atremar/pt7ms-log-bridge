@@ -1,7 +1,7 @@
 ---
   		title: Backlog — PT7MS Bridge
-version: '0.59'
-timestamp: '2026-12-24T09:46:09-0300'
+version: '0.60'
+timestamp: '2026-12-24T10:04:50-0300'
 type: backlog
 created: '2026-12-12'
 author: meno
@@ -13,20 +13,6 @@ status: active
 
 > Arbeitsliste, priorisiert. Erledigtes wandert in die Git-Historie (Hygiene-Regel: Abgelöstes wird gelöscht).
 > Status: ☐ offen / ◐ in Arbeit / ✔ erledigt (dann löschen im nächsten Commit)
-
-## Review-Fixes (Three-Pass 2026-12-15, `docs/reviews/2026-12-15-review-consolidation-GLM.md`)
-
-Priorität nach Konsolidierung Abschnitt 4; Entscheidungen vom 15.12.2026 eingearbeitet.
-✔ Alle Working Packages umgesetzt (WP-1 bis WP-8, 15.12.2026) — 9/9 FIX-PLANNED
-  erledigt; offen bleibt nur C-21 (WON'T-FIX bis zum exakten Live-Wording, an
-  DesignDoc-Offenpunkt 6 verankert).
-
-## Archiv (Entscheidung 14.12.2026)
-
-✔ **Archiv-Zweck geklärt** — das Archiv ist reines Roh-Input-Backup der
-  RX-Kanäle (fldigi-Batches, UDP-Datagramme), opt-in pro Strecke; TX
-  archiviert nie; Clear berührt das Archiv nicht (Variante b, = aktuelles
-  Verhalten, verifiziert). Details: design-doc „Archiv-Zweck“.
 
 ## Review-Tooling
 
@@ -45,8 +31,6 @@ Priorität nach Konsolidierung Abschnitt 4; Entscheidungen vom 15.12.2026 eingea
   bei Nachfrage (Entscheidung 24.12.2026, design-doc)
 
 ## Zielbild (siehe design-doc „Hub-and-Spoke“)
-
-☐ **ADIF-Abgleich: RUMlogNG-Bestand → Cloud-Reconciliation** —
 
 ☐ **Weitere Cloud-TX-Ziele** — hamqth.com, hrdlog.net, eqsl.cc als
   Kandidaten; Muster steht (QRZ Phase 2a/2b live, Club Log REST v1

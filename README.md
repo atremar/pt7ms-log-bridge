@@ -22,6 +22,10 @@ you enable.
   - [Club Log](https://clublog.org) REST API — insert, edit and delete
     mirroring, Bearer token
 - **Credentials in the macOS Keychain only** — never in files
+- **Start at login** (opt-in) — registered via SMAppService
+- **Upgrade guards** — detects and offers to remove the retired
+  AutoImport LaunchAgents; gates cloud uploads while QSO Upload Utility
+  (the RUMlogNG companion uploader) is running
 - **Menu bar UI** — channel status, pending queue, bridge log
 
 RUMlogNG stays the single source of truth: the bridge never starts it,
