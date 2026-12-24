@@ -1,0 +1,83 @@
+import SwiftUI
+
+/// Observable fan-out status for the main window (N1MM UDP channel page).
+/// Mirrors the StatusModel pattern; feeds the menu bar icon's overall
+/// state (listener state + per-target auth halts). Internally generic
+/// over the engine's target registry (counts and auth halts keyed by
+/// target ID); the qrz/clublog accessors keep the channel-specific UI
+/// providers stable.
+@MainActor
+final class FanoutStatusModel: ObservableObject {
+    static let shared = FanoutStatusModel()
+
+    enum ListenerState: String {
+        case disabled = "Listener disabled"
+        case listening = "Listening for broadcasts"
+        case failed = "Listener error"
+    }
+
+    @Published var state: ListenerState = .disabled
+    @Published var lastError: String?
+    /// Auth halt per target ID ("qrz", "clublog"); a settings change
+    /// clears it (the user may have fixed the credentials). Drives the
+    /// menu bar icon's red state while the target is enabled.
+    @Published private(set) var authHalts: [String: Bool] = [:]
+    /// Upload counters per target ID.
+    @Published private(set) var targetCounts: [String: FanoutEngine.TargetCounts] = [:]
+    @Published var receivedCount: Int = 0
+    /// Fan-out history tail snapshot from the store (engines emit only the
+    /// newest entries; the received count still spans the full history).
+    @Published var entries: [FanoutEntry] = []
+    @Published var lastReceivedAt: Date?
+
+    // MARK: - Per-target accessors (UI providers stay channel-specific)
+
+    var qrzAuthHalted: Bool { authHalts["qrz"] ?? false }
+    var clublogAuthHalted: Bool { authHalts["clublog"] ?? false }
+
+    var pendingCount: Int { targetCounts["qrz"]?.pending ?? 0 }
+    var uploadedCount: Int { targetCounts["qrz"]?.uploaded ?? 0 }
+    var failedCount: Int { targetCounts["qrz"]?.failed ?? 0 }
+    var deletedCount: Int { targetCounts["qrz"]?.deleted ?? 0 }
+
+    var clublogPendingCount: Int { targetCounts["clublog"]?.pending ?? 0 }
+    var clublogUploadedCount: Int { targetCounts["clublog"]?.uploaded ?? 0 }
+    var clublogFailedCount: Int { targetCounts["clublog"]?.failed ?? 0 }
+
+    /// Status dot: green (listener bound), amber (disabled), red (failed).
+    var statusDotColor: Color {
+        switch state {
+        case .listening: return .green
+        case .disabled: return Color(red: 1.0, green: 0.72, blue: 0.0)
+        case .failed: return .red
+        }
+    }
+
+    func apply(_ engineState: FanoutEngine.FanoutState) {
+        switch engineState {
+        case .disabled:
+            state = .disabled
+        case .listening:
+            state = .listening
+        case .failed(let message):
+            state = .failed
+            lastError = message
+        }
+    }
+
+    /// Auth-halt updates from the engine's target registry.
+    func setAuthHalted(_ targetID: String, _ halted: Bool) {
+        authHalts[targetID] = halted
+    }
+
+    func updateCounts(received: Int, counts: [String: FanoutEngine.TargetCounts],
+                      entries: [FanoutEntry]) {
+        receivedCount = received
+        targetCounts = counts
+        self.entries = entries
+        // Entries append in arrival order: the tail's last element is the
+        // most recent — O(1) instead of a max scan over every record
+        // (review C-15).
+        lastReceivedAt = entries.last?.receivedAt
+    }
+}

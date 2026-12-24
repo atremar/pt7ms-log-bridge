@@ -1,0 +1,216 @@
+import SwiftUI
+import AppKit
+import Combine
+
+/// Observable status surfaced in the menu bar.
+@MainActor
+final class StatusModel: ObservableObject {
+    static let shared = StatusModel()
+
+    enum EngineState: String {
+        case idle = "Idle"
+        case watching = "Watching fldigi log"
+        case importing = "Importing to RUMlogNG"
+        case awaitingPermission = "Awaiting Automation permission"
+        case waitingForSource = "Waiting for fldigi log"
+        case rumlogNotRunning = "RUMlogNG not running"
+        case disabled = "Disabled"
+        case error = "Error"
+    }
+
+    @Published var state: EngineState = .idle
+    @Published var pendingCount: Int = 0
+    @Published var importedCount: Int = 0
+    @Published var failedCount: Int = 0
+    /// History tail snapshot from the store (engines emit only the newest
+    /// entries; the status counts still span the full history).
+    @Published var entries: [ImportEntry] = []
+    @Published var lastImportAt: Date?
+    @Published var lastError: String?
+    /// Direct probe: is RUMlogNG currently running? (Independent from engine state.)
+    @Published var rumlogRunning: Bool = false
+
+    /// Strong amber for idle / waiting-for-source in `statusDotColor`
+    /// (main window status tabs), defined in sRGB for predictable
+    /// rendering (calibrated colors render washed-out).
+    private static let amber = Color(red: 1.0, green: 0.72, blue: 0.0)
+
+    /// Status-dot color for the main window status tabs: green (target
+    /// up), amber (idle / waiting for source), red (target
+    /// down/permission), orange (error). The popover header dot shows the
+    /// RUMlogNG target state directly (rumlogRunning), not this.
+    var statusDotColor: Color {
+        switch state {
+        case .watching, .importing: return rumlogRunning ? .green : .red
+        case .rumlogNotRunning, .awaitingPermission: return .red
+        case .error: return .orange
+        case .idle, .waitingForSource: return Self.amber
+        case .disabled: return .gray
+        }
+    }
+
+    func refreshTargetStatus() {
+        rumlogRunning = NSWorkspace.shared.runningApplications.contains {
+            $0.bundleIdentifier == "de.dl2rum.RUMlogNG"
+        }
+    }
+
+    func apply(_ engineState: ImportEngine.EngineState) {
+        switch engineState {
+        case .idle: state = .idle
+        case .watching: state = .watching
+        case .importing: state = .importing
+        case .awaitingPermission: state = .awaitingPermission
+        case .waitingForSource: state = .waitingForSource
+        case .disabled: state = .disabled
+        case .rumlogNotRunning: state = .rumlogNotRunning
+        case .error(let msg):
+            state = .error
+            lastError = msg
+        }
+    }
+}
+
+// MARK: - Menu bar icon signal
+
+/// Menu bar icon signal: the overall state across all channels, in the
+/// popover's shared three-color language — red (needs action), green
+/// (at least one channel active and healthy), gray (everything off).
+/// Record counts (pending/failed) never drive the icon; they live in
+/// the channel rows and the main window.
+enum MenuBarSignal: Hashable {
+    case attention
+    case up
+    case off
+
+    /// Calibrated colors: darker green / stronger red stay visible on
+    /// light and dark menu bars.
+    var color: Color {
+        switch self {
+        case .attention: return Color(red: 0.86, green: 0.05, blue: 0.05)
+        case .up: return Color(red: 0.0, green: 0.42, blue: 0.06)
+        case .off: return .gray
+        }
+    }
+
+    var nsColor: NSColor {
+        switch self {
+        case .attention: return NSColor(calibratedRed: 0.86, green: 0.05, blue: 0.05, alpha: 1)
+        case .up: return NSColor(calibratedRed: 0.0, green: 0.42, blue: 0.06, alpha: 1)
+        case .off: return NSColor.gray
+        }
+    }
+
+    /// Overall menu bar icon state: the maximum channel severity across all
+    /// health providers — attention (red) wins over healthy (green) wins
+    /// over off (gray). The resolver knows no channel: every channel reports
+    /// itself via a ChannelHealth provider, and the RUMlogNG target is one
+    /// provider among them (attention while it is down). Red conditions:
+    /// RUMlogNG down (someone must start it), missing automation permission,
+    /// fldigi errors (e.g. missing watch directory), a failed UDP listener
+    /// (e.g. port conflict), a QRZ auth hold (no valid key). fldigi waiting
+    /// (idle / no source file yet) is healthy — green.
+    @MainActor
+    static func resolve(healths: [ChannelHealth]) -> MenuBarSignal {
+        switch healths.map(\.severity).max() {
+        case .attention: return .attention
+        case .healthy: return .up
+        case .off, .none: return .off
+        }
+    }
+
+    /// Testable assembly of every channel's health plus the target's.
+    /// Main-actor only: reads @MainActor-isolated status model properties.
+    @MainActor
+    static func currentHealths(status: StatusModel, fanout: FanoutStatusModel,
+                               qrzEnabled: Bool, clublogEnabled: Bool) -> [ChannelHealth] {
+        [status.rumlogHealth,
+         status.channelHealth,
+         fanout.udpHealth(clublogEnabled: clublogEnabled),
+         fanout.qrzHealth(enabled: qrzEnabled),
+         fanout.clublogHealth(enabled: clublogEnabled)]
+    }
+}
+
+/// Menu-bar popover: per-channel status rows only. Settings, history and
+/// import actions live in the main window ("Open Bridge…").
+struct MenuBarView: View {
+    @EnvironmentObject private var status: StatusModel
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        VStack(spacing: 6) {
+            HStack(spacing: 6) {
+                Text("●")
+                    .foregroundStyle(status.rumlogRunning ? Color.green : Color.red)
+                    .font(.system(size: 14))
+                    .help("Import target status (RUMlogNG)")
+                Text("PT7MS Bridge")
+                    .font(.headline)
+                Spacer()
+                Text(status.rumlogRunning ? "RUMlog up" : "RUMlog down")
+                    .font(.caption2)
+                    .foregroundStyle(status.rumlogRunning ? Color.green : Color.red)
+            }
+            Divider()
+            ChannelListPane()
+            Divider()
+            HStack {
+                Button("Open Bridge…") {
+                    NSApp.activate(ignoringOtherApps: true)
+                    openWindow(id: "main")
+                }
+                Spacer()
+                Button("Quit") { NSApplication.shared.terminate(nil) }
+                    .keyboardShortcut("q")
+            }
+            .controlSize(.small)
+        }
+        .padding(8)
+        .frame(width: 280)
+        .onAppear { status.refreshTargetStatus() }
+    }
+}
+
+// MARK: - Channel list pane
+
+/// One row per channel (building block in ChannelRow.swift); the fldigi
+/// detail lines (last error, permission badge, last import) stay directly
+/// under their row.
+private struct ChannelListPane: View {
+    @EnvironmentObject private var status: StatusModel
+    @EnvironmentObject private var fanout: FanoutStatusModel
+    @EnvironmentObject private var settings: SettingsStore
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ChannelRow(data: status.channelHealth)
+            if let err = status.lastError, status.state != .error {
+                Text(err)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            if status.state == .awaitingPermission {
+                // Prominent badge: a missing TCC permission silently blocks all imports.
+                Button {
+                    if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation") {
+                        NSWorkspace.shared.open(url)
+                    }
+                } label: {
+                    Label("Automation permission missing — open System Settings", systemImage: "hand.raised.fill")
+                        .font(.caption)
+                }
+            }
+            if let at = status.lastImportAt {
+                Text(at.formatted(date: .abbreviated, time: .standard))
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+            ChannelRow(data: fanout.udpHealth(clublogEnabled: settings.settings.clublogEnabled))
+            ChannelRow(data: fanout.qrzHealth(enabled: settings.settings.qrzEnabled))
+            ChannelRow(data: fanout.clublogHealth(enabled: settings.settings.clublogEnabled))
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 4)
+    }
+}

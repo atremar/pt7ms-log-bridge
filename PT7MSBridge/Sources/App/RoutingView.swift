@@ -1,0 +1,204 @@
+import SwiftUI
+
+/// Routing page (design doc "Routing-Visualisierung"): the full route at
+/// a glance as a Z-flow — RX source (fldigi) left, RUMlogNG as the SSOT
+/// hub in the center, the N1MM UDP broadcast channel below it, cloud
+/// targets right: fldigi ─▶ RUMlogNG ─▶ (UDP broadcast) ─▶ N1MM UDP ─▶
+/// qrz.com / clublog. RUMlogNG has the dual role (TX target of the
+/// ingest, source of the broadcast) — the hub position shows both. Edges
+/// carry activity and health: gray when either endpoint is off, otherwise
+/// the worse endpoint severity — fed from the ChannelHealth providers,
+/// no second color mapping. The topology is fixed, so node positions are
+/// derived from the view size; no layout algorithm.
+struct RoutingView: View {
+    @EnvironmentObject private var status: StatusModel
+    @EnvironmentObject private var fanout: FanoutStatusModel
+    @EnvironmentObject private var settings: SettingsStore
+
+    var body: some View {
+        VStack(spacing: 16) {
+            GeometryReader { geo in
+                let w = geo.size.width
+                let h = geo.size.height
+                // Z-flow positions: source left, hub center-top, the
+                // broadcast channel below the hub, targets right.
+                let fldigiPos = CGPoint(x: w * 0.14, y: h * 0.32)
+                let rumlogPos = CGPoint(x: w * 0.50, y: h * 0.22)
+                let udpPos = CGPoint(x: w * 0.50, y: h * 0.70)
+                let qrzPos = CGPoint(x: w * 0.86, y: h * 0.52)
+                let clublogPos = CGPoint(x: w * 0.86, y: h * 0.84)
+
+                let fldigi = status.channelHealth
+                let udp = fanout.udpHealth(clublogEnabled: settings.settings.clublogEnabled)
+                let qrz = fanout.qrzHealth(enabled: settings.settings.qrzEnabled)
+                let clublog = fanout.clublogHealth(enabled: settings.settings.clublogEnabled)
+                // The hub node shows up/down directly — the target
+                // provider's "up = .off" mapping serves the menu bar icon
+                // resolver, not node dots.
+                let rumlog = ChannelHealth(id: .rumlogTarget,
+                                            severity: status.rumlogRunning ? .healthy : .attention,
+                                            stateText: status.rumlogRunning ? "up" : "down",
+                                            detailText: nil, statsText: nil, statsFailedText: nil)
+
+                ZStack {
+                    // Edges first — the node cards draw on top.
+                    RoutingEdge(from: fldigiPos, to: rumlogPos,
+                                color: ChannelSeverity.ingestEdgeSeverity(
+                                    source: fldigi.severity,
+                                    targetRunning: status.rumlogRunning).dotColor)
+                    RoutingEdge(from: rumlogPos, to: udpPos,
+                                color: ChannelSeverity.broadcastEdgeSeverity(
+                                    channel: udp.severity,
+                                    sourceRunning: status.rumlogRunning).dotColor)
+                    RoutingEdge(from: udpPos, to: qrzPos,
+                                color: ChannelSeverity.fanoutEdgeSeverity(
+                                    channel: udp.severity, target: qrz.severity).dotColor)
+                    RoutingEdge(from: udpPos, to: clublogPos,
+                                color: ChannelSeverity.fanoutEdgeSeverity(
+                                    channel: udp.severity, target: clublog.severity).dotColor)
+
+                    Text("RX")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .position(x: w * 0.14, y: 12)
+                    Text("SSOT")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .position(x: w * 0.50, y: 12)
+                    Text("TX")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .position(x: w * 0.86, y: 12)
+
+                    RoutingNode(health: fldigi).position(fldigiPos)
+                    RoutingNode(health: rumlog).position(rumlogPos)
+                    RoutingNode(health: udp).position(udpPos)
+                    RoutingNode(health: qrz).position(qrzPos)
+                    RoutingNode(health: clublog).position(clublogPos)
+                }
+            }
+            legend
+            Text("RUMlogNG is the QSO-SSOT — the fan-out routes mirror what the source logger broadcasts.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .padding(20)
+        .navigationTitle("Routing")
+    }
+
+    private var legend: some View {
+        HStack(spacing: 16) {
+            Label("active & healthy", systemImage: "circle.fill")
+                .foregroundStyle(.green)
+            Label("needs action", systemImage: "circle.fill")
+                .foregroundStyle(.red)
+            Label("route off", systemImage: "circle.fill")
+                .foregroundStyle(.gray)
+        }
+        .font(.caption)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// One node card: dot, name, state text.
+private struct RoutingNode: View {
+    let health: ChannelHealth
+
+    var body: some View {
+        VStack(spacing: 4) {
+            Circle()
+                .fill(health.severity.dotColor)
+                .frame(width: 10, height: 10)
+            Text(health.id.displayName)
+                .font(.callout.weight(.medium))
+            Text(health.stateText)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(
+            RoundedRectangle(cornerRadius: 8)
+                .fill(Color(nsColor: .controlBackgroundColor))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 8)
+                .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 1)
+        )
+    }
+}
+
+/// One edge between two node centers: a curved line with an arrow head
+/// docking at the target card. The endpoints are shortened along the
+/// edge direction so the line starts and ends at the card borders.
+private struct RoutingEdge: View {
+    let from: CGPoint
+    let to: CGPoint
+    let color: Color
+
+    var body: some View {
+        let dx = to.x - from.x
+        let dy = to.y - from.y
+        let length = max(sqrt(dx * dx + dy * dy), 0.001)
+        let ux = dx / length
+        let uy = dy / length
+        // Docking distance from the node centers: cards are wider than
+        // tall, so horizontal edges keep more distance than vertical ones.
+        let inset: CGFloat = abs(ux) > abs(uy) ? 58 : 36
+        let start = CGPoint(x: from.x + ux * inset, y: from.y + uy * inset)
+        let arrowTip = CGPoint(x: to.x - ux * inset, y: to.y - uy * inset)
+        let lineEnd = CGPoint(x: arrowTip.x - ux * 10, y: arrowTip.y - uy * 10)
+        // Gentle bow perpendicular to the direction keeps overlapping
+        // edges distinguishable.
+        let control = CGPoint(x: (start.x + lineEnd.x) / 2 - uy * 14,
+                               y: (start.y + lineEnd.y) / 2 + ux * 14)
+        ZStack {
+            EdgeCurve(from: start, to: lineEnd, control: control)
+                .stroke(color, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+            ArrowHead(tip: arrowTip, control: control)
+                .fill(color)
+        }
+    }
+}
+
+/// The curved connection between two nodes.
+private struct EdgeCurve: Shape {
+    let from: CGPoint
+    let to: CGPoint
+    let control: CGPoint
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: from)
+        path.addQuadCurve(to: to, control: control)
+        return path
+    }
+}
+
+/// Arrow head at the edge's target end, pointing along the curve's exit
+/// direction (tip minus control point).
+private struct ArrowHead: Shape {
+    let tip: CGPoint
+    let control: CGPoint
+
+    func path(in rect: CGRect) -> Path {
+        let dx = tip.x - control.x
+        let dy = tip.y - control.y
+        let angle = atan2(dy, dx)
+        let length: CGFloat = 9
+        let halfWidth: CGFloat = 4.5
+        let back = CGPoint(x: tip.x - length * cos(angle),
+                            y: tip.y - length * sin(angle))
+        let perpendicular = angle + .pi / 2
+        let base1 = CGPoint(x: back.x + halfWidth * cos(perpendicular),
+                            y: back.y + halfWidth * sin(perpendicular))
+        let base2 = CGPoint(x: back.x - halfWidth * cos(perpendicular),
+                            y: back.y - halfWidth * sin(perpendicular))
+        var path = Path()
+        path.move(to: tip)
+        path.addLine(to: base1)
+        path.addLine(to: base2)
+        path.closeSubpath()
+        return path
+    }
+}

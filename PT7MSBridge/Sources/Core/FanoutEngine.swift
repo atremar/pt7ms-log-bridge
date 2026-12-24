@@ -1,0 +1,559 @@
+import Foundation
+
+/// Hub of the fan-out route (design doc): receives QSOs from the N1MM UDP
+/// channel, dedupes them in the per-route store and hands pending records to
+/// the enabled cloud TX targets (qrz.com, clublog) registered in the target
+/// registry. Edits and deletes broadcast by the source logger are mirrored:
+/// a replacement re-uploads the record (replace semantics update the entry
+/// in place; Club Log gets the edited QSO as a fresh INSERT in phase 1), a
+/// deletion removes it from targets that support delete mirroring and keeps
+/// others consistent by marking pending uploads deleted.
+///
+/// Loop protection is structural: this engine has no path to
+/// `RumlogNGIngest`. A QSO that is not already logged in RUMlogNG cannot be
+/// uploaded, because the UDP broadcast itself is the proof-of-log trigger.
+@MainActor
+final class FanoutEngine {
+
+    enum FanoutState {
+        case disabled, listening, failed(String)
+    }
+
+    var onStateChange: ((FanoutState) -> Void)?
+    /// Emitted after store mutations: (received, per-target upload counts
+    /// keyed by target ID, entries).
+    var onCountsChange: ((_ received: Int,
+                          _ counts: [String: TargetCounts],
+                          _ entries: [FanoutEntry]) -> Void)?
+    /// Emitted when a target's auth gate flips (an auth failure sets it, a
+    /// settings change clears it).
+    var onTargetAuthHalt: ((_ targetID: String, _ halted: Bool) -> Void)?
+
+    /// One registered cloud TX target (design doc "Target-Registry statt
+    /// Hand-Paare"): identity, the channel, the enablement gate and the
+    /// per-target runtime state. A new target joins the engine as one
+    /// registry entry — offers, gates, event dispatch and retry run
+    /// generically over the list, not as hand-written per-target pairs
+    /// (the 23.12.2026 review bug — offers only reaching QRZ — was born
+    /// from exactly those pairs).
+    @MainActor
+    final class FanoutTarget {
+        let id: String
+        /// Log-line prefix ("QRZ", "Club Log").
+        let displayName: String
+        let tx: CloudTXChannel
+        /// Reads the target's opt-in from the current settings.
+        let isEnabled: (AppSettings) -> Bool
+        /// Delete mirroring capability (qrz.com today; Club Log phase 2).
+        let supportsDeletes: Bool
+        /// Credential name for gate/halt messages ("API key", "API token").
+        let credentialsLabel: String
+
+        /// Set when the target reports an auth problem; uploads halt until
+        /// the next settings change.
+        var authHalted = false
+        /// Last reported reason why pending records are not being offered;
+        /// keeps the gate log line from repeating on every received QSO.
+        var lastGateMessage: String?
+        /// Retry backoff for this target: 60 s start, doubled up to 15 min,
+        /// reset on success — per target, so one target's 429 does not
+        /// delay another.
+        var retryDelay: TimeInterval
+        /// Next scheduled retry deadline (nil = none scheduled).
+        var nextRetryAt: Date?
+        /// Deletions of uploaded records waiting for the debounce window /
+        /// retry. The store keeps status `uploaded` until the target
+        /// confirms the removal — it stays truthful while the delete is
+        /// in flight.
+        var pendingDeletes: [AdifRecord] = []
+        var pendingDeleteKeys: Set<String> = []
+
+        init(id: String, displayName: String, tx: CloudTXChannel,
+             isEnabled: @escaping (AppSettings) -> Bool, supportsDeletes: Bool,
+             credentialsLabel: String, retryDelay: TimeInterval) {
+            self.id = id
+            self.displayName = displayName
+            self.tx = tx
+            self.isEnabled = isEnabled
+            self.supportsDeletes = supportsDeletes
+            self.credentialsLabel = credentialsLabel
+            self.retryDelay = retryDelay
+        }
+    }
+
+    /// Retry backoff: 60 s start, doubled up to 15 min, reset on success.
+    private static let retryMin: TimeInterval = 60
+    private static let retryMax: TimeInterval = 900
+    /// Deletions wait briefly before reaching the TX channel: RUMlogNG
+    /// broadcasts an edit as the pair <contactdelete> + <contactreplace>, and
+    /// a following replacement cancels the delete (the replacement INSERT
+    /// updates the target's entry in place, keeping its logid).
+    private static let deleteDebounce: TimeInterval = 2
+
+    private let channel: UdpContactInfoChannel
+    private var targets: [FanoutTarget]
+    private var store: FanoutStore
+    private var isRunning = false
+    private var retryTimer: Timer?
+    private var deleteDebounceTimer: Timer?
+
+    /// Targets are injectable so engine tests register fake targets without
+    /// touching the Keychain or the network.
+    init(store: FanoutStore? = nil, channel: UdpContactInfoChannel? = nil,
+         targets: [FanoutTarget]? = nil) {
+        self.store = store ?? FanoutStore()
+        self.channel = channel ?? UdpContactInfoChannel()
+        self.targets = targets ?? [
+            FanoutTarget(id: "qrz", displayName: "QRZ", tx: QrzLogbookTX(),
+                         isEnabled: { $0.qrzEnabled }, supportsDeletes: true,
+                         credentialsLabel: "API key", retryDelay: FanoutEngine.retryMin),
+            FanoutTarget(id: "clublog", displayName: "Club Log", tx: ClubLogTX(),
+                         isEnabled: { $0.clublogEnabled }, supportsDeletes: true,
+                         credentialsLabel: "API token", retryDelay: FanoutEngine.retryMin),
+        ]
+        self.channel.onRecords = { [weak self] records in self?.handleRecords(records) }
+        self.channel.onReplacements = { [weak self] records in self?.handleReplacements(records) }
+        self.channel.onDeletions = { [weak self] deletions in self?.handleDeletions(deletions) }
+        self.channel.onState = { [weak self] state in self?.handleChannelState(state) }
+        for target in self.targets {
+            configure(target)
+        }
+        observeClearHistory()
+        observeSettingsChange()
+    }
+
+    /// Wires the target's channel hooks. The closures capture only the
+    /// target's id (not the instance), so they never form a retain cycle
+    /// with the channel.
+    private func configure(_ target: FanoutTarget) {
+        let id = target.id
+        target.tx.shouldUpload = { [weak self] record in
+            self?.store.uploadStatus(of: record, tx: id) == .pending
+        }
+        target.tx.remoteIDProvider = { [weak self] record in
+            self?.store.remoteID(of: record, tx: id)
+        }
+        target.tx.onEvent = { [weak self] event in
+            self?.handleTXEvent(event, targetID: id)
+        }
+    }
+
+    private var targetIDs: [String] {
+        targets.map(\.id)
+    }
+
+    func start() {
+        isRunning = true
+        BridgeLog.shared.info("Fan-out engine starting.")
+        applySettings()
+        emitCounts()
+    }
+
+    func stop() {
+        isRunning = false
+        BridgeLog.shared.info("Fan-out engine stopping.")
+        channel.stop()
+        retryTimer?.invalidate()
+        retryTimer = nil
+        deleteDebounceTimer?.invalidate()
+        deleteDebounceTimer = nil
+        for target in targets {
+            target.nextRetryAt = nil
+            target.pendingDeletes.removeAll()
+            target.pendingDeleteKeys.removeAll()
+            target.tx.reset()
+        }
+        // Debounced persistence: nothing may be lost on teardown.
+        store.flushNow()
+    }
+
+    // MARK: - Pipeline
+
+    private func handleRecords(_ records: [AdifRecord]) {
+        let fresh = store.add(records, txTargets: targetIDs)
+        if !fresh.isEmpty {
+            BridgeLog.shared.info("Fan-out: \(fresh.count) new QSO(s) received; pending upload for \(targetIDs.joined(separator: ", ")).")
+        }
+        offerPendingToAllTargets()
+        emitCounts()
+    }
+
+    /// Edited contacts (N1MM `<contactreplace>`): update the known entry and
+    /// requeue it for upload. A replacement the store does not know (the
+    /// original broadcast was missed) is treated as a new QSO.
+    private func handleReplacements(_ records: [AdifRecord]) {
+        var unknown: [AdifRecord] = []
+        for record in records {
+            if let old = store.applyReplaceIfKnown(record, txTargets: targetIDs) {
+                cancelPendingDelete(for: old)
+                BridgeLog.shared.info("Fan-out: contact edit for \(record.call) requeued for upload (replace semantics update in place).")
+            } else {
+                unknown.append(record)
+            }
+        }
+        if !unknown.isEmpty {
+            handleRecords(unknown)
+        } else {
+            // Pure edits: nothing else would trigger the upload, so offer the
+            // requeued records here (handleRecords only covers the unknown path).
+            offerPendingToAllTargets()
+        }
+        emitCounts()
+    }
+
+    /// Deletion broadcasts: pending/failed entries are simply marked deleted
+    /// (nothing reached the target yet); uploaded records are removed from
+    /// targets that support delete mirroring. The store matches by GUID
+    /// first, then by call + exact contact time (revision of the
+    /// 2026-12-15 GUID-only decision: RUMlogNG sends no GUID in
+    /// `<contactdelete>`, so strict GUID-only matching blocked live
+    /// deletes); any deletion the store has no matching entry for is
+    /// ignored — the bridge never deletes records it has not seen itself.
+    private func handleDeletions(_ deletions: [ContactDeletion]) {
+        for deletion in deletions {
+            guard let index = store.entryIndex(matching: deletion) else {
+                BridgeLog.shared.info("Fan-out: delete broadcast for \(deletion.call) has no matching entry; ignored.")
+                continue
+            }
+            let record = store.entries[index].record
+            for target in targets {
+                switch store.entries[index].uploadState(for: target.id)?.status {
+                case .uploaded:
+                    if target.supportsDeletes {
+                        BridgeLog.shared.info("Fan-out: contact deleted in the source logger; removing \(record.call) from \(target.displayName).")
+                        enqueueDelete(record, for: target)
+                    } else {
+                        // INSERT-only phase: the API cannot remove it — it
+                        // stays uploaded and the limitation is logged.
+                        BridgeLog.shared.info("\(target.displayName): \(record.call) was already uploaded; removal is not supported in this phase.")
+                    }
+                case .pending:
+                    store.markDeleted(record, tx: target.id)
+                    BridgeLog.shared.info("Fan-out: contact deleted before upload; \(record.call) marked deleted (\(target.displayName)).")
+                case .failed, .none:
+                    store.markDeleted(record, tx: target.id)
+                    BridgeLog.shared.info("Fan-out: contact deleted; \(record.call) marked deleted (\(target.displayName)).")
+                case .deleted:
+                    break
+                }
+            }
+        }
+        emitCounts()
+    }
+
+    // MARK: - Offers and gates
+
+    /// Universal offer trigger: every target gets its pending records.
+    /// One call per trigger point — a new target joins the registry, not
+    /// the call sites (review fix 23.12.2026: the clublog offer was missing
+    /// from handleRecords/handleReplacements).
+    private func offerPendingToAllTargets() {
+        for target in targets {
+            offerPending(to: target)
+        }
+    }
+
+    /// Hands currently pending records to the target's channel when the
+    /// target is enabled and not halted by an auth failure.
+    private func offerPending(to target: FanoutTarget) {
+        guard isRunning else { return }
+        let pending = store.pendingRecords(for: target.id)
+        guard !pending.isEmpty else { return }
+        let settings = SettingsStore.shared.settings
+        if !target.isEnabled(settings) {
+            reportGate(target, "disabled in settings", pending: pending.count)
+            return
+        }
+        if target.authHalted {
+            reportGate(target, "waiting for a valid \(target.credentialsLabel)", pending: pending.count)
+            return
+        }
+        target.lastGateMessage = nil
+        BridgeLog.shared.info("\(target.displayName): offering \(pending.count) pending QSO(s) for upload.")
+        do {
+            try target.tx.send(pending)
+        } catch {
+            BridgeLog.shared.error("\(target.displayName) queueing failed: \(error.localizedDescription)")
+        }
+    }
+
+    private func reportGate(_ target: FanoutTarget, _ reason: String, pending: Int) {
+        let message = "\(target.displayName) upload waiting (\(reason)): \(pending) pending"
+        guard message != target.lastGateMessage else { return }
+        target.lastGateMessage = message
+        BridgeLog.shared.info(message)
+    }
+
+    // MARK: - Delete mirroring
+
+    /// Vouches a deletion of an uploaded record; the debounce window gives a
+    /// following replacement the chance to supersede it.
+    private func enqueueDelete(_ record: AdifRecord, for target: FanoutTarget) {
+        guard !target.pendingDeleteKeys.contains(record.dedupeKey) else { return }
+        target.pendingDeleteKeys.insert(record.dedupeKey)
+        target.pendingDeletes.append(record)
+        deleteDebounceTimer?.invalidate()
+        deleteDebounceTimer = Timer.scheduledTimer(
+            withTimeInterval: FanoutEngine.deleteDebounce, repeats: false
+        ) { [weak self] _ in
+            Task { @MainActor in self?.offerPendingDeletes() }
+        }
+    }
+
+    /// A replacement supersedes the delete of the same (old) record.
+    private func cancelPendingDelete(for oldRecord: AdifRecord) {
+        let keys: Set<String> = [oldRecord.dedupeKey]
+        for target in targets where target.supportsDeletes {
+            guard target.pendingDeleteKeys.remove(oldRecord.dedupeKey) != nil else { continue }
+            target.pendingDeletes.removeAll { $0.dedupeKey == oldRecord.dedupeKey }
+            if let deleteTX = target.tx as? DeleteMirroringTX {
+                deleteTX.cancelDeletes(keys: keys)
+            }
+            BridgeLog.shared.info("Fan-out: superseded delete for \(oldRecord.call) cancelled (the edit replaces in place).")
+        }
+    }
+
+    /// Offers queued deletions to every delete-capable target.
+    private func offerPendingDeletes() {
+        for target in targets {
+            offerDeletes(to: target)
+        }
+    }
+
+    private func offerDeletes(to target: FanoutTarget) {
+        guard isRunning, target.supportsDeletes, !target.pendingDeletes.isEmpty else { return }
+        let settings = SettingsStore.shared.settings
+        guard target.isEnabled(settings), !target.authHalted else {
+            BridgeLog.shared.info("\(target.displayName) delete waiting (disabled or missing \(target.credentialsLabel)): \(target.pendingDeletes.count) queued.")
+            return
+        }
+        guard let deleteTX = target.tx as? DeleteMirroringTX else { return }
+        do {
+            try deleteTX.sendDeletes(target.pendingDeletes)
+        } catch {
+            BridgeLog.shared.error("\(target.displayName) delete queueing failed: \(error.localizedDescription)")
+        }
+    }
+
+    // MARK: - Event dispatch
+
+    /// Generic upload outcome handling for one target (design doc
+    /// "Target-Registry"): store mutations, retry backoff (per target),
+    /// auth gates and delete bookkeeping run identically for every
+    /// registered target.
+    private func handleTXEvent(_ event: TXUploadEvent, targetID: String) {
+        guard let target = targets.first(where: { $0.id == targetID }) else { return }
+        target.lastGateMessage = nil
+        switch event {
+        case .uploaded(let record, let detail, let remoteID):
+            store.markUploaded(record, tx: target.id, remoteID: remoteID)
+            target.retryDelay = FanoutEngine.retryMin
+            BridgeLog.shared.info("\(target.displayName): \(record.call) uploaded\(detail.map { " (\($0))" } ?? "").")
+            // A delete may have arrived while the insert was in flight.
+            if target.pendingDeleteKeys.contains(record.dedupeKey) {
+                offerDeletes(to: target)
+            }
+        case .retryableFailure(let record, let message, let retryAfter):
+            store.markRetryableFailure(record, tx: target.id, error: message)
+            let effectiveDelay = max(target.retryDelay, retryAfter ?? 0)
+            BridgeLog.shared.error("\(target.displayName) upload failed, retrying in \(Int(effectiveDelay)) s: \(message) [\(record.call)]")
+            scheduleRetry(for: target, after: effectiveDelay)
+            target.retryDelay = min(target.retryDelay * 2, FanoutEngine.retryMax)
+        case .recordFailed(let record, let message):
+            store.markFailed(record, tx: target.id, error: message)
+            BridgeLog.shared.error("\(target.displayName) upload failed: \(message) [\(record.call)]")
+        case .authHalt(let message):
+            setAuthHalted(true, for: target)
+            target.tx.reset()
+            BridgeLog.shared.error("\(target.displayName) uploads halted — check the \(target.credentialsLabel) in Settings: \(message)")
+        case .banned(let message):
+            // The target closed the connection for a massive limit
+            // violation — no retry, no new connection (API rules). Halted
+            // like an auth problem until the next settings change; the
+            // UI's "auth hold" wording is a known simplification — the
+            // log line carries the real reason.
+            setAuthHalted(true, for: target)
+            target.tx.reset()
+            BridgeLog.shared.error("\(target.displayName) uploads halted (rate-limit violation): \(message)")
+        case .deleted(let record):
+            target.pendingDeleteKeys.remove(record.dedupeKey)
+            target.pendingDeletes.removeAll { $0.dedupeKey == record.dedupeKey }
+            store.markDeleted(record, tx: target.id)
+            target.retryDelay = FanoutEngine.retryMin
+            BridgeLog.shared.info("\(target.displayName): \(record.call) removed.")
+        case .deleteRetryable(let record, let message, let retryAfter):
+            let effectiveDelay = max(target.retryDelay, retryAfter ?? 0)
+            BridgeLog.shared.error("\(target.displayName) delete failed, retrying in \(Int(effectiveDelay)) s: \(message) [\(record.call)]")
+            scheduleRetry(for: target, after: effectiveDelay)
+            target.retryDelay = min(target.retryDelay * 2, FanoutEngine.retryMax)
+        case .deleteFailed(let record, let message):
+            target.pendingDeleteKeys.remove(record.dedupeKey)
+            target.pendingDeletes.removeAll { $0.dedupeKey == record.dedupeKey }
+            BridgeLog.shared.error("\(target.displayName) delete failed permanently (record still uploaded): \(message) [\(record.call)]")
+        }
+        emitCounts()
+    }
+
+    // MARK: - Retry scheduling (per target, one shared timer)
+
+    /// Schedules a retry for one target, keeping an earlier deadline if one
+    /// exists; the shared timer fires at the earliest pending deadline.
+    private func scheduleRetry(for target: FanoutTarget, after delay: TimeInterval) {
+        let deadline = Date().addingTimeInterval(delay)
+        if target.nextRetryAt == nil || deadline < target.nextRetryAt! {
+            target.nextRetryAt = deadline
+        }
+        replanRetryTimer()
+    }
+
+    /// (Re)plans the single retry timer on the earliest target deadline.
+    private func replanRetryTimer() {
+        retryTimer?.invalidate()
+        guard let next = targets.compactMap(\.nextRetryAt).min() else {
+            retryTimer = nil
+            return
+        }
+        let interval = max(0.1, next.timeIntervalSinceNow)
+        retryTimer = Timer.scheduledTimer(withTimeInterval: interval, repeats: false) { [weak self] _ in
+            Task { @MainActor in self?.fireRetryTimer() }
+        }
+    }
+
+    /// Fires due target retries and re-plans the timer for later deadlines.
+    private func fireRetryTimer() {
+        let now = Date()
+        for target in targets where (target.nextRetryAt ?? .distantFuture) <= now {
+            target.nextRetryAt = nil
+            offerPending(to: target)
+            offerDeletes(to: target)
+        }
+        replanRetryTimer()
+    }
+
+    // MARK: - History
+
+    /// Clears the complete fan-out history (UI "Clear history"): entries of
+    /// every upload state and the dedupe memory. A re-broadcast re-adds.
+    func clearHistory() {
+        let removed = store.clearAll()
+        for target in targets {
+            target.pendingDeletes.removeAll()
+            target.pendingDeleteKeys.removeAll()
+            target.tx.reset()
+        }
+        BridgeLog.shared.info("Fan-out history cleared: \(removed) entr\(removed == 1 ? "y" : "ies") removed; dedupe memory cleared.")
+        emitCounts()
+    }
+
+    private func observeClearHistory() {
+        NotificationCenter.default.addObserver(
+            forName: .clearFanoutHistory, object: nil, queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in self?.clearHistory() }
+        }
+    }
+
+    private func handleChannelState(_ state: ChannelState) {
+        switch state {
+        case .up:
+            onStateChange?(.listening)
+        case .waiting:
+            // UDP has no transient "source absent" state; treat defensively as up.
+            onStateChange?(.listening)
+        case .failed(let message):
+            onStateChange?(.failed(message))
+        }
+    }
+
+    // MARK: - Settings
+
+    /// Reacts to settings changes: enables/disables the listener, applies a
+    /// changed port.
+    private func observeSettingsChange() {
+        NotificationCenter.default.addObserver(
+            forName: .settingsChanged, object: nil, queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in self?.applySettings() }
+        }
+    }
+
+    private func applySettings() {
+        guard isRunning else { return }
+        let settings = SettingsStore.shared.settings
+        if settings.udpEnabled {
+            let validated = (1...65535).contains(settings.udpPort)
+                ? UInt16(settings.udpPort)
+                : UInt16(AppSettings.default.udpPort)
+            channel.update(port: validated)
+            channel.start()  // idempotent while the listener is already bound
+        } else {
+            channel.stop()
+            onStateChange?(.disabled)
+        }
+        // Per target: a settings change clears an auth halt (the user may
+        // have fixed the credentials). Enabled -> backfill upload states
+        // for records received before the target existed, then offer
+        // pending records and queued deletions; disabled -> drop queued
+        // work and clear the target's retry deadline.
+        for target in targets {
+            setAuthHalted(false, for: target)
+            if target.isEnabled(settings) {
+                let backfilled = store.ensureTargets([target.id])
+                if backfilled > 0 {
+                    BridgeLog.shared.info("\(target.displayName) enabled: \(backfilled) earlier QSO(s) queued for upload.")
+                }
+                offerPending(to: target)
+                offerDeletes(to: target)
+            } else {
+                target.nextRetryAt = nil
+                target.tx.reset()
+                replanRetryTimer()
+            }
+        }
+        emitCounts()
+    }
+
+    /// Auth gate with change detection so the status model is only
+    /// touched when the halt state actually flips.
+    private func setAuthHalted(_ halted: Bool, for target: FanoutTarget) {
+        guard target.authHalted != halted else { return }
+        target.authHalted = halted
+        onTargetAuthHalt?(target.id, halted)
+    }
+
+    // MARK: - Counts
+
+    /// Per-target upload counters handed to the status model (the UDP row
+    /// aggregates across active targets; the TX rows show their own target).
+    struct TargetCounts {
+        var pending = 0
+        var uploaded = 0
+        var failed = 0
+        var deleted = 0
+    }
+
+    /// History tail handed to the UI: renders stay bounded no matter how
+    /// long the history grows (review C-15). The received count keeps
+    /// spanning all entries.
+    private static let historyTailLimit = 200
+
+    private func counts(for tx: String) -> TargetCounts {
+        TargetCounts(pending: store.pendingCount(for: tx),
+                     uploaded: store.uploadedCount(for: tx),
+                     failed: store.failedCount(for: tx),
+                     deleted: store.deletedCount(for: tx))
+    }
+
+    private func emitCounts() {
+        var perTarget: [String: TargetCounts] = [:]
+        for target in targets {
+            perTarget[target.id] = counts(for: target.id)
+        }
+        onCountsChange?(store.entries.count, perTarget,
+                        Array(store.entries.suffix(Self.historyTailLimit)))
+    }
+}
+
+extension Notification.Name {
+    static let clearFanoutHistory = Notification.Name("clearFanoutHistory")
+}

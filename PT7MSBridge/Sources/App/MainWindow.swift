@@ -1,0 +1,1288 @@
+import SwiftUI
+import AppKit
+
+/// Main management window (design-doc v1.1, UI-Architektur).
+/// Sidebar: General holds Routing (the default view), Settings and Log;
+/// RX channels (fldigi, N1MM UDP) and TX channels (RUMlogNG, qrz.com,
+/// clublog) follow, plus About/Quit. A channel
+/// shows tabs (Status / History / Settings); the fixed TX target RUMlogNG
+/// has an informational page.
+struct MainWindowView: View {
+    enum SidebarItem: String, Hashable {
+        case general
+        case log
+        case routing
+        case fldigi
+        case udpN1MM
+        case rumlogNG
+        case qrz
+        case clublog
+        case about
+    }
+
+    @State private var selection: SidebarItem? = .routing
+
+    var body: some View {
+        NavigationSplitView {
+            List {
+                Section("General") {
+                    SidebarRow(item: .routing, title: "Routing", icon: "flowchart",
+                               selection: $selection)
+                    SidebarRow(item: .general, title: "Settings", icon: "gearshape",
+                               selection: $selection)
+                    SidebarRow(item: .log, title: "Log",
+                               icon: "doc.text.magnifyingglass",
+                               selection: $selection)
+                }
+                Section("RX") {
+                    SidebarRow(item: .fldigi, title: "fldigi",
+                               icon: "dot.radiowaves.left.and.right",
+                               selection: $selection)
+                    SidebarRow(item: .udpN1MM, title: "N1MM UDP",
+                               icon: "antenna.radiowaves.left.and.right",
+                               selection: $selection)
+                }
+                Section("TX") {
+                    SidebarRow(item: .rumlogNG, title: "RUMlogNG",
+                               icon: "books.vertical",
+                               selection: $selection)
+                    SidebarRow(item: .qrz, title: "qrz.com",
+                               icon: "icloud.and.arrow.up",
+                               selection: $selection)
+                    SidebarRow(item: .clublog, title: "clublog",
+                               icon: "icloud.circle",
+                               selection: $selection)
+                }
+                Section {
+                    SidebarRow(item: .about, title: "About", icon: "info.circle",
+                               selection: $selection)
+                    Button {
+                        NSApp.terminate(nil)
+                    } label: {
+                        Label("Quit", systemImage: "power")
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .navigationSplitViewColumnWidth(min: 150, ideal: 180)
+        } detail: {
+            switch selection {
+            case .general, nil: GeneralSettingsView()
+            case .log: BridgeLogView()
+            case .routing: RoutingView()
+            case .fldigi: ChannelDetailView()
+            case .udpN1MM: UdpChannelDetailView()
+            case .rumlogNG: RumlogTargetView()
+            case .qrz: QrzChannelDetailView()
+            case .clublog: ClublogChannelDetailView()
+            case .about: AboutView()
+            }
+        }
+        .frame(minWidth: 640, minHeight: 420)
+    }
+}
+
+// MARK: - Sidebar row
+
+/// Explicit button row instead of `List(selection:)` + `.tag()`: the selection
+/// API proved unreliable here (only plain Buttons responded to clicks), so the
+/// row sets the selection itself and draws its own highlight.
+private struct SidebarRow: View {
+    let item: MainWindowView.SidebarItem
+    let title: String
+    let icon: String
+    @Binding var selection: MainWindowView.SidebarItem?
+
+    private var isSelected: Bool { selection == item }
+
+    var body: some View {
+        Button {
+            selection = item
+        } label: {
+            Label(title, systemImage: icon)
+                .foregroundStyle(isSelected ? Color.accentColor : Color.primary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .listRowBackground(isSelected ? Color.accentColor.opacity(0.15) : Color.clear)
+    }
+}
+
+// MARK: - General settings
+
+private struct GeneralSettingsView: View {
+    @EnvironmentObject private var settings: SettingsStore
+    @State private var logPathText = ""
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                settingsSection("Startup") {
+                    Toggle("Start at login", isOn: .constant(false))
+                        .disabled(true)
+                    Text("Autostart (SMAppService) arrives with the distribution build.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                settingsSection("Diagnostics") {
+                    PathField(label: "Log",
+                              placeholder: AppSettings.default.bridgeLogPath,
+                              text: $logPathText,
+                              defaultValue: AppSettings.default.bridgeLogPath,
+                              onSubmit: applyLogPath)
+                    Text("Applied on Return. Rotated logs (bridge.log1…5) stay next to the log file.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Toggle("UTC timestamps", isOn: Binding(
+                        get: { settings.settings.logTimestampUTC },
+                        set: { settings.update(settings.settings.with(logTimestampUTC: $0)) }))
+                    Text("When on, log lines are stamped in UTC (…T22:42:59Z). When off, they use the system's local time zone with its numeric offset. Default UTC.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .padding(20)
+        }
+        .onAppear { logPathText = settings.settings.bridgeLogPath }
+        .navigationTitle("General Settings")
+    }
+
+    private func applyLogPath() {
+        let trimmed = logPathText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed != settings.settings.bridgeLogPath else { return }
+        settings.update(settings.settings.with(bridgeLogPath: trimmed))
+    }
+}
+
+/// The log page: the one live log view, full window height, with the
+/// configured log path as a small caption (the path is edited in
+/// General → Settings → Diagnostics).
+private struct BridgeLogView: View {
+    @EnvironmentObject private var settings: SettingsStore
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(settings.settings.bridgeLogPath)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .textSelection(.enabled)
+                .help("Configured in General → Settings → Diagnostics")
+            BridgeLogTailView()
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .navigationTitle("Log")
+    }
+}
+
+/// Plain section container replacing Form: macOS Forms lay out rows
+/// label-left / content-right, which misaligns full-width path editors.
+private func settingsSection<Content: View>(_ title: String,
+                                            @ViewBuilder _ content: () -> Content) -> some View {
+    VStack(alignment: .leading, spacing: 8) {
+        Text(title)
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(.secondary)
+        content()
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+}
+
+/// Labeled path editor: label above a full-width, left-aligned field plus a
+/// reset-to-default button. Applied on Return via `onSubmit`.
+private struct PathField: View {
+    let label: String
+    let placeholder: String
+    @Binding var text: String
+    let defaultValue: String
+    let onSubmit: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(label)
+            HStack(spacing: 8) {
+                TextField(placeholder, text: $text)
+                    .textFieldStyle(.roundedBorder)
+                    .onSubmit(onSubmit)
+                Button("Reset to default") {
+                    text = defaultValue
+                    onSubmit()
+                }
+            }
+        }
+        // Forms lay out rows label-left / content-right; force the editor to
+        // span the full row so the field sits at the left edge.
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+// MARK: - Channel detail (fldigi)
+
+private struct ChannelDetailView: View {
+    enum ChannelTab: String, Hashable {
+        case settings, history, status
+    }
+
+    @State private var tab: ChannelTab = .status
+
+    var body: some View {
+        // Segmented Picker + explicit switch instead of TabView: the tabs are
+        // plain branches, so every pane renders deterministically.
+        VStack(spacing: 0) {
+            Picker("Channel pane", selection: $tab) {
+                Label("Status", systemImage: "waveform.path.ecg").tag(ChannelTab.status)
+                Label("History", systemImage: "clock.arrow.circlepath").tag(ChannelTab.history)
+                Label("Settings", systemImage: "gearshape").tag(ChannelTab.settings)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .padding(8)
+            Divider()
+            switch tab {
+            case .settings: ChannelSettingsView()
+            case .history: HistoryList()
+            case .status: StatusTab()
+            }
+        }
+        .navigationTitle("Channel: fldigi")
+    }
+}
+
+/// Channel settings: source path, archive directory, import switches; target
+/// and policy are informational today (fixed AppleScript target).
+private struct ChannelSettingsView: View {
+    @EnvironmentObject private var settings: SettingsStore
+    @State private var fldigiPathText = ""
+    @State private var archivePathText = ""
+
+    private var archiveIngestBinding: Binding<Bool> {
+        Binding(
+            get: { settings.settings.archiveIngest },
+            set: { settings.update(settings.settings.with(archiveIngest: $0)) }
+        )
+    }
+
+    private var verifyImportsBinding: Binding<Bool> {
+        Binding(
+            get: { settings.settings.verifyImports },
+            set: { settings.update(settings.settings.with(verifyImports: $0)) }
+        )
+    }
+
+    private var clearSourceBinding: Binding<Bool> {
+        Binding(
+            get: { settings.settings.clearSourceAfterImport },
+            set: { settings.update(settings.settings.with(clearSourceAfterImport: $0)) }
+        )
+    }
+
+    private var fldigiEnabledBinding: Binding<Bool> {
+        Binding(
+            get: { settings.settings.fldigiEnabled },
+            set: { settings.update(settings.settings.with(fldigiEnabled: $0)) }
+        )
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                settingsSection("Source") {
+                    Toggle("Import QSOs from fldigi", isOn: fldigiEnabledBinding)
+                    Text("Off is off: the bridge stops watching the fldigi log — no new imports, no retries. Pending records keep waiting in the history; re-enabling resumes watching and retries them within 60 s.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    PathField(label: "fldigi ADIF log",
+                              placeholder: AppSettings.default.fldigiLogPath,
+                              text: $fldigiPathText,
+                              defaultValue: AppSettings.default.fldigiLogPath,
+                              onSubmit: { apply(\.fldigiLogPath, fldigiPathText) })
+                }
+                settingsSection("Archive") {
+                    Toggle("Archive raw ADIF (RX debug only)", isOn: archiveIngestBinding)
+                    PathField(label: "Directory",
+                              placeholder: AppSettings.default.archivePath,
+                              text: $archivePathText,
+                              defaultValue: AppSettings.default.archivePath,
+                              onSubmit: { apply(\.archivePath, archivePathText) })
+                    Text("RX debug only, off by default. Stores the raw ADIF exactly as fldigi wrote it, one subfolder per day; not needed for importing. QSO history lives in the History tab and is unaffected.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                settingsSection("Import") {
+                    Toggle("Verify imports against RUMlogNG", isOn: verifyImportsBinding)
+                    Toggle("Clear source log after import", isOn: clearSourceBinding)
+                    Text("The watched file is fldigi's transitory temp log, not its logbook. After a fully successful import the bridge empties it; fldigi recreates it with the next logged QSO, so no data is lost. Disable this only if another program also monitors the same file.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                settingsSection("Target") {
+                    LabeledContent("Application", value: "RUMlogNG (de.dl2rum.RUMlogNG)")
+                    LabeledContent("Import", value: "AppleScript SaveAdif")
+                }
+                settingsSection("Policy") {
+                    LabeledContent("RUMlogNG launch", value: "Never — the bridge only talks to an already running RUMlogNG")
+                    LabeledContent("On import failure", value: "Records stay pending and are retried every 60 s")
+                    LabeledContent("Missing automation permission", value: "Reported in the status; pending records keep waiting")
+                }
+            }
+            .padding(20)
+        }
+        .onAppear {
+            fldigiPathText = settings.settings.fldigiLogPath
+            archivePathText = settings.settings.archivePath
+        }
+    }
+
+    /// Applies one path setting after trimming; empty values are ignored.
+    private func apply(_ keyPath: WritableKeyPath<AppSettings, String>, _ raw: String) {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        var updated = settings.settings
+        guard updated[keyPath: keyPath] != trimmed else { return }
+        updated[keyPath: keyPath] = trimmed
+        settings.update(updated)
+    }
+}
+
+/// Status tab: the same information the popover shows, embedded in the window.
+private struct StatusTab: View {
+    @EnvironmentObject private var status: StatusModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                Circle()
+                    .fill(status.statusDotColor)
+                    .frame(width: 10, height: 10)
+                Text(status.state.rawValue)
+                    .font(.headline)
+                Text(status.rumlogRunning ? "RUMlog up" : "RUMlog down")
+                    .font(.caption)
+                    .foregroundStyle(status.rumlogRunning ? Color.green : Color.red)
+            }
+            if let err = status.lastError {
+                Text(err)
+                    .font(.callout)
+                    .foregroundStyle(.red)
+            }
+            if status.state == .awaitingPermission {
+                // Prominent badge: a missing TCC permission silently blocks all imports.
+                Button {
+                    if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation") {
+                        NSWorkspace.shared.open(url)
+                    }
+                } label: {
+                    Label("Automation permission missing — open System Settings",
+                          systemImage: "hand.raised.fill")
+                }
+                .controlSize(.small)
+            }
+            HStack(spacing: 6) {
+                Text("\(status.pendingCount) pending · \(status.importedCount) imported")
+                    .font(.callout)
+                if status.failedCount > 0 {
+                    Text("· \(status.failedCount) failed")
+                        .font(.callout)
+                        .foregroundStyle(.red)
+                }
+            }
+            // Only actionable while something is unsent: pending records from
+            // a blocked import, or failed records that only the manual requeue
+            // picks up again (the 60 s timer ignores them).
+            if status.pendingCount > 0 || status.failedCount > 0 {
+                Button(status.failedCount > 0
+                       ? "\(status.failedCount) failed — Send pending now"
+                       : "Send pending now") {
+                    NotificationCenter.default.post(name: .init("manualImport"), object: nil)
+                }
+            }
+            if let at = status.lastImportAt {
+                Text("Last import: \(at.formatted(date: .abbreviated, time: .standard))")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+// MARK: - About
+
+private struct AboutView: View {
+    /// Placeholder URL, will point at the real repository once published.
+    private static let githubURL = URL(string: "https://github.com/meno/pt7ms-log-bridge")!
+
+    private var version: String {
+        let info = Bundle.main.infoDictionary
+        let short = info?["CFBundleShortVersionString"] as? String ?? "–"
+        let build = info?["CFBundleVersion"] as? String ?? "–"
+        return "\(short) (\(build))"
+    }
+
+    var body: some View {
+        VStack(spacing: 14) {
+            Image(systemName: "antenna.radiowaves.left.and.right")
+                .font(.system(size: 48))
+                .foregroundStyle(.tint)
+            Text("PT7MS Bridge")
+                .font(.title2.bold())
+            Text("PT7MS Bridge — routing QSOs to RUMlog")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+            VStack(alignment: .leading, spacing: 6) {
+                LabeledContent("Version", value: version)
+                LabeledContent("Author", value: "meno (PT7MS)")
+                LabeledContent("Source") {
+                    Link("github.com/meno/pt7ms-log-bridge", destination: Self.githubURL)
+                }
+            }
+            .frame(maxWidth: 320)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .navigationTitle("About")
+    }
+}
+
+// MARK: - History
+
+private struct HistoryList: View {
+    @EnvironmentObject private var status: StatusModel
+
+    /// Table needs Identifiable rows; the record's dedupe key is stable
+    /// across appends (a list offset would shift on every new entry).
+    private struct Row: Identifiable {
+        let id: String
+        let entry: ImportEntry
+    }
+
+    @State private var confirmClear = false
+    @State private var confirmReset = false
+
+    var body: some View {
+        if status.entries.isEmpty {
+            VStack(spacing: 8) {
+                Image(systemName: "clock.arrow.circlepath")
+                    .font(.title)
+                    .foregroundStyle(.secondary)
+                Text("No history yet")
+                    .font(.headline)
+                Text("Saving disabled or nothing imported.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            VStack(spacing: 0) {
+                HStack {
+                    Text("Import history")
+                        .font(.headline)
+                    Spacer()
+                    Button("Clear imported…") { confirmClear = true }
+                        .disabled(status.importedCount == 0)
+                        .controlSize(.small)
+                    Button("Reset all…") { confirmReset = true }
+                        .disabled(status.pendingCount == 0
+                                  && status.importedCount == 0
+                                  && status.failedCount == 0)
+                        .controlSize(.small)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                Divider()
+                let rows = status.entries.reversed().map {
+                    Row(id: $0.record.dedupeKey, entry: $0)
+                }
+                Table(rows) {
+                TableColumn("") { row in
+                    Circle()
+                        .fill(statusColor(row.entry.status))
+                        .frame(width: 8, height: 8)
+                }
+                .width(24)
+                TableColumn("Call") { row in
+                    Text(row.entry.record.call)
+                        .font(.callout.monospaced().weight(.medium))
+                }
+                .width(min: 70, ideal: 100)
+                TableColumn("Date / Time") { row in
+                    Text(timestamp(row.entry))
+                        .font(.callout.monospaced())
+                        .foregroundStyle(.secondary)
+                }
+                .width(min: 130, ideal: 150)
+                TableColumn("Band · Mode") { row in
+                    Text("\(row.entry.record.band) · \(row.entry.record.mode)")
+                        .font(.callout)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(Color.secondary.opacity(0.15)))
+                }
+            }
+            }
+            .confirmationDialog(
+                "Clear imported history?",
+                isPresented: $confirmClear,
+                titleVisibility: .visible
+            ) {
+                Button("Clear \(status.importedCount) imported QSO\(status.importedCount == 1 ? "" : "s")", role: .destructive) {
+                    NotificationCenter.default.post(name: .clearHistory, object: nil)
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Pending and failed records are kept. Already-logged QSOs stay deduplicated.")
+            }
+            .confirmationDialog(
+                "Reset ingest state?",
+                isPresented: $confirmReset,
+                titleVisibility: .visible
+            ) {
+                Button("Reset \(status.pendingCount + status.importedCount + status.failedCount) entries and dedupe memory",
+                       role: .destructive) {
+                    NotificationCenter.default.post(name: .resetIngest, object: nil)
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Everything is forgotten, including the dedupe memory: content still present in fldigi's log.adif is imported into RUMlogNG again (duplicates).")
+            }
+        }
+    }
+}
+
+private func statusColor(_ status: ImportEntry.Status) -> Color {
+    switch status {
+    case .imported: return .green
+    case .pending: return .orange
+    case .error: return .red
+    }
+}
+
+/// QSO timestamp formatted "YYYY-MM-DD HH:MM" from the raw ADIF fields.
+private func timestamp(_ entry: ImportEntry) -> String {
+    qsoTimestamp(entry.record)
+}
+
+private func qsoTimestamp(_ record: AdifRecord) -> String {
+    let date = record.qsoDate
+    let time = record.timeOn
+    guard date.count == 8, time.count >= 4 else { return "\(date) \(time)" }
+    return "\(date.prefix(4))-\(date.dropFirst(4).prefix(2))-\(date.suffix(2))"
+        + " \(time.prefix(2)):\(time.dropFirst(2).prefix(2))"
+}
+
+// MARK: - Channel detail (N1MM UDP, fan-out RX)
+
+/// Same tab mechanics as the fldigi channel: segmented picker + explicit
+/// switch instead of TabView.
+private struct UdpChannelDetailView: View {
+    enum ChannelTab: String, Hashable {
+        case status, history, settings
+    }
+
+    @State private var tab: ChannelTab = .status
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Picker("Channel pane", selection: $tab) {
+                Label("Status", systemImage: "waveform.path.ecg").tag(ChannelTab.status)
+                Label("History", systemImage: "clock.arrow.circlepath").tag(ChannelTab.history)
+                Label("Settings", systemImage: "gearshape").tag(ChannelTab.settings)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .padding(8)
+            Divider()
+            switch tab {
+            case .settings: UdpSettingsView()
+            case .history: UdpHistoryList()
+            case .status: UdpStatusTab()
+            }
+        }
+        .navigationTitle("Channel: N1MM UDP")
+    }
+}
+
+/// Status tab: listener health plus the upload queue counters.
+private struct UdpStatusTab: View {
+    @EnvironmentObject private var fanout: FanoutStatusModel
+    @EnvironmentObject private var settings: SettingsStore
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                Circle()
+                    .fill(fanout.statusDotColor)
+                    .frame(width: 10, height: 10)
+                Text(fanout.state.rawValue)
+                    .font(.headline)
+                Text("port \(settings.settings.udpPort)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            if let err = fanout.lastError {
+                Text(err)
+                    .font(.callout)
+                    .foregroundStyle(.red)
+            }
+            HStack(spacing: 6) {
+                Text("\(fanout.receivedCount) received \u{00b7} \(fanout.pendingCount) pending \u{00b7} \(fanout.uploadedCount) uploaded")
+                    .font(.callout)
+                if fanout.failedCount > 0 {
+                    Text("\u{00b7} \(fanout.failedCount) failed")
+                        .font(.callout)
+                        .foregroundStyle(.red)
+                }
+                if fanout.deletedCount > 0 {
+                    Text("\u{00b7} \(fanout.deletedCount) deleted")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            Text("A received broadcast proves the QSO is logged in RUMlogNG; pending entries form the upload queue for the Cloud-TX targets (see the qrz.com TX channel).")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            if fanout.receivedCount == 0 {
+                // Ambiguous by design (no QSO logged vs. RUMlogNG not
+                // sending) — a hint, not a red error.
+                Text("No broadcast received yet — log a QSO in RUMlogNG to verify its UDP setup (RUMlogNG Preferences \u{2192} UDP \u{2192} Contact Info: N1MM, host 127.0.0.1, port \(settings.settings.udpPort)).")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            if let at = fanout.lastReceivedAt {
+                Text("Last broadcast: \(at.formatted(date: .abbreviated, time: .standard))")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// History of received broadcasts. The Upload column shows the qrz.com
+/// state; "Clear history" removes ALL entries (pending, uploaded, failed)
+/// and the dedupe memory — a re-broadcast re-adds the QSO.
+private struct UdpHistoryList: View {
+    @EnvironmentObject private var fanout: FanoutStatusModel
+    @State private var confirmClear = false
+
+    /// Table needs Identifiable rows; the record's dedupe key is stable
+    /// across appends (a list offset would shift on every new entry).
+    private struct Row: Identifiable {
+        let id: String
+        let entry: FanoutEntry
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("Received broadcasts")
+                    .font(.headline)
+                Spacer()
+                Button("Clear history…") { confirmClear = true }
+                    .disabled(fanout.receivedCount == 0)
+                    .controlSize(.small)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            Divider()
+            let rows = fanout.entries.reversed().map {
+                Row(id: $0.record.dedupeKey, entry: $0)
+            }
+            Table(rows) {
+                TableColumn("Call") { row in
+                    Text(row.entry.record.call)
+                        .font(.callout.monospaced().weight(.medium))
+                }
+                .width(min: 70, ideal: 100)
+                TableColumn("Date / Time") { row in
+                    Text(qsoTimestamp(row.entry.record))
+                        .font(.callout.monospaced())
+                        .foregroundStyle(.secondary)
+                }
+                .width(min: 130, ideal: 150)
+                TableColumn("Band \u{00b7} Mode") { row in
+                    Text("\(row.entry.record.band) \u{00b7} \(row.entry.record.mode)")
+                        .font(.callout)
+                }
+                .width(min: 90, ideal: 110)
+                // Upload state per target (store model: state per QSO+TX).
+                // A disabled target's records stay pending by design — they
+                // upload once it is enabled.
+                TableColumn("qrz") { row in
+                    uploadBadge(row.entry, tx: "qrz")
+                }
+                .width(min: 60, ideal: 70)
+                TableColumn("clublog") { row in
+                    uploadBadge(row.entry, tx: "clublog")
+                }
+                .width(min: 60, ideal: 70)
+            }
+            .confirmationDialog(
+                "Clear fan-out history?",
+                isPresented: $confirmClear,
+                titleVisibility: .visible
+            ) {
+                Button("Clear \(fanout.receivedCount) QSO\(fanout.receivedCount == 1 ? "" : "s")", role: .destructive) {
+                    NotificationCenter.default.post(name: .clearFanoutHistory, object: nil)
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Clears the Bridge history only — nothing is removed in the source logger or qrz.com. A re-broadcast of the same QSO re-adds it here and uploads it again.")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func uploadBadge(_ entry: FanoutEntry, tx: String) -> some View {
+        switch entry.uploadState(for: tx)?.status {
+        case .uploaded:
+            Text("uploaded").font(.caption).foregroundStyle(.green)
+        case .failed:
+            Text("failed").font(.caption).foregroundStyle(.red)
+        case .deleted:
+            Text("deleted").font(.caption).foregroundStyle(.secondary)
+        case .pending, .none:
+            Text("pending").font(.caption).foregroundStyle(.orange)
+        }
+    }
+}
+
+/// Settings tab: listener toggle and UDP port.
+private struct UdpSettingsView: View {
+    @EnvironmentObject private var settings: SettingsStore
+    @State private var portText = ""
+    @State private var udpArchivePathText = ""
+
+    private var udpEnabledBinding: Binding<Bool> {
+        Binding(
+            get: { settings.settings.udpEnabled },
+            set: { settings.update(settings.settings.with(udpEnabled: $0)) }
+        )
+    }
+
+    private var udpArchiveBinding: Binding<Bool> {
+        Binding(
+            get: { settings.settings.udpArchiveEnabled },
+            set: { settings.update(settings.settings.with(udpArchiveEnabled: $0)) }
+        )
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                settingsSection("Listener") {
+                    Toggle("N1MM contact info broadcasts", isOn: udpEnabledBinding)
+                    Text("Receives RUMlogNG's N1MM-compatible contact broadcasts. The broadcast proves the QSO is already logged in RUMlogNG — it is the trigger for the cloud uploads, never a source to import.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                settingsSection("Port") {
+                    HStack(spacing: 8) {
+                        TextField(AppSettings.default.udpPort.description, text: $portText)
+                            .textFieldStyle(.roundedBorder)
+                            .frame(maxWidth: 120)
+                            .onSubmit(applyPort)
+                        Button("Reset to default") {
+                            portText = AppSettings.default.udpPort.description
+                            applyPort()
+                        }
+                    }
+                    Text("Applied on Return. Default \(AppSettings.default.udpPort) (N1MM convention) — RUMlogNG and MacLoggerDX share it.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                settingsSection("Archive") {
+                    Toggle("Archive raw broadcasts (RX debug only)", isOn: udpArchiveBinding)
+                    PathField(label: "Directory",
+                              placeholder: AppSettings.default.udpArchivePath,
+                              text: $udpArchivePathText,
+                              defaultValue: AppSettings.default.udpArchivePath,
+                              onSubmit: { applyArchivePath() })
+                    Text("RX debug only, off by default. Stores every contact datagram exactly as it arrived, one subfolder per day; not needed for uploading. Upload history lives in the History tab and is unaffected.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .padding(20)
+        }
+        .onAppear {
+            portText = settings.settings.udpPort.description
+            udpArchivePathText = settings.settings.udpArchivePath
+        }
+    }
+
+    private func applyArchivePath() {
+        let trimmed = udpArchivePathText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed != settings.settings.udpArchivePath else { return }
+        settings.update(settings.settings.with(udpArchivePath: trimmed))
+    }
+
+    private func applyPort() {
+        let trimmed = portText.trimmingCharacters(in: .whitespaces)
+        guard let value = Int(trimmed), (1...65535).contains(value) else { return }
+        guard value != settings.settings.udpPort else { return }
+        settings.update(settings.settings.with(udpPort: value))
+    }
+}
+
+// MARK: - TX channel (qrz.com)
+
+/// The qrz.com TX channel: upload-queue status plus opt-in settings with the
+/// API key stored in the Keychain (never in plaintext settings).
+/// qrz.com channel page: status on top, settings below — one page, no
+/// tabs (no history table to earn them; the live log lives once in
+/// General → Diagnostics).
+private struct QrzChannelDetailView: View {
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                QrzStatusSection()
+                QrzSettingsView()
+            }
+            .padding(20)
+        }
+        .navigationTitle("Channel: qrz.com")
+    }
+}
+
+/// Status block of the qrz.com page: dot, counters, description.
+private struct QrzStatusSection: View {
+    @EnvironmentObject private var fanout: FanoutStatusModel
+    @EnvironmentObject private var settings: SettingsStore
+    @State private var keyCallsigns: [String] = []
+
+    var body: some View {
+        settingsSection("Status") {
+            HStack(spacing: 8) {
+                Circle()
+                    .fill(statusColor)
+                    .frame(width: 10, height: 10)
+                Text(statusText)
+                    .font(.headline)
+            }
+            HStack(spacing: 6) {
+                Text("\(fanout.pendingCount) pending \u{00b7} \(fanout.uploadedCount) uploaded")
+                    .font(.callout)
+                if fanout.failedCount > 0 {
+                    Text("\u{00b7} \(fanout.failedCount) failed")
+                        .font(.callout)
+                        .foregroundStyle(.red)
+                }
+            }
+            if !keyCallsigns.isEmpty {
+                Text("Keys: \(keyCallsigns.joined(separator: ", "))")
+                    .font(.callout)
+                    .textSelection(.enabled)
+            }
+            Text("New QSOs are uploaded one by one, paced at about one per second. Transient failures stay pending and are retried with growing delay; a rejected key halts the queue.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .onAppear {
+            keyCallsigns = KeychainStore.qrzAPIKeyCallsigns()
+        }
+    }
+
+    private var statusColor: Color {
+        if !settings.settings.qrzEnabled { return Color(red: 1.0, green: 0.72, blue: 0.0) }
+        if keyCallsigns.isEmpty { return .red }
+        return fanout.qrzAuthHalted ? .orange : .green
+    }
+
+    private var statusText: String {
+        if !settings.settings.qrzEnabled { return "Upload disabled" }
+        if keyCallsigns.isEmpty { return "API key missing" }
+        return fanout.qrzAuthHalted
+            ? "Uploads halted \u{2014} check the API key"
+            : "Enabled \u{2014} waiting for broadcasts"
+    }
+}
+
+private struct QrzSettingsView: View {
+    @EnvironmentObject private var settings: SettingsStore
+    @State private var callText = ""
+    @State private var keyText = ""
+    @State private var keyCallsigns: [String] = []
+
+    private var qrzEnabledBinding: Binding<Bool> {
+        Binding(
+            get: { settings.settings.qrzEnabled },
+            set: { settings.update(settings.settings.with(qrzEnabled: $0)) }
+        )
+    }
+
+    var body: some View {
+        // No own ScrollView — embedded below the status section on the
+        // channel page, which owns the scrolling.
+        VStack(alignment: .leading, spacing: 20) {
+            settingsSection("Upload") {
+                Toggle("Upload new QSOs to qrz.com", isOn: qrzEnabledBinding)
+                Text("Opt-in. Requires a QRZ subscription with the \"XML Logbook Data\" feature. Every QSO is uploaded as its own INSERT call, paced at about one per second.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            settingsSection("API keys") {
+                // One key per callsign: the QSO's STATION_CALLSIGN picks
+                // its logbook key at upload time.
+                HStack(spacing: 8) {
+                    TextField("Callsign", text: $callText)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(maxWidth: 160)
+                    SecureField("API key", text: $keyText)
+                        .textFieldStyle(.roundedBorder)
+                    Button("Save") { saveKey() }
+                        .disabled(!inputIsValid)
+                }
+                if keyCallsigns.isEmpty {
+                    Text("No API key stored.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+                ForEach(keyCallsigns, id: \.self) { callsign in
+                    HStack(spacing: 8) {
+                        Label(callsign, systemImage: "lock.checkmark")
+                            .font(.callout)
+                        Spacer()
+                        Button("Delete", role: .destructive) {
+                            deleteKey(for: callsign)
+                        }
+                    }
+                }
+                Text("Callsigns are stored uppercase; the QSO's STATION_CALLSIGN selects the key at upload time. Keys live in the macOS Keychain (service \"PT7MS Bridge\") and never in plaintext settings. Find a key on qrz.com under Logbook, Settings, Logbook API.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .onAppear { refreshKeys() }
+    }
+
+    private var inputIsValid: Bool {
+        !callText.trimmingCharacters(in: .whitespaces).isEmpty
+            && !keyText.trimmingCharacters(in: .whitespaces).isEmpty
+    }
+
+    private func refreshKeys() {
+        keyCallsigns = KeychainStore.qrzAPIKeyCallsigns()
+    }
+
+    private func saveKey() {
+        let callsign = callText.trimmingCharacters(in: .whitespaces).uppercased()
+        let key = keyText.trimmingCharacters(in: .whitespaces)
+        guard !callsign.isEmpty, !key.isEmpty else { return }
+        do {
+            try KeychainStore.saveQRZAPIKey(key, for: callsign)
+            callText = ""
+            keyText = ""
+            refreshKeys()
+            BridgeLog.shared.info("QRZ API key saved to the Keychain for \(callsign).")
+            // Key changes are not AppSettings mutations, but the engine must
+            // react: clear an auth halt and re-offer pending records.
+            NotificationCenter.default.post(name: .settingsChanged, object: nil)
+        } catch {
+            BridgeLog.shared.error("Failed to save QRZ API key: \(error.localizedDescription)")
+        }
+    }
+
+    private func deleteKey(for callsign: String) {
+        KeychainStore.deleteQRZAPIKey(for: callsign)
+        refreshKeys()
+        BridgeLog.shared.info("QRZ API key deleted for \(callsign).")
+        NotificationCenter.default.post(name: .settingsChanged, object: nil)
+    }
+}
+
+// MARK: - Shared status-tab building blocks
+
+/// Reusable bridge-log tail box (status tabs): reads the last lines of the
+/// active bridge log and auto-scrolls to the newest line while visible
+/// (task auto-cancels on disappear, ending the loop).
+struct BridgeLogTailView: View {
+    @EnvironmentObject private var settings: SettingsStore
+    @State private var logLines: [LogLine] = []
+
+    struct LogLine: Identifiable, Equatable {
+        let id: Int
+        let text: String
+        let isError: Bool
+    }
+
+    var body: some View {
+        Group {
+            if logLines.isEmpty {
+                Text("No log lines yet.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else {
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 2) {
+                            ForEach(logLines) { line in
+                                Text(line.text)
+                                    .font(.system(size: 11, design: .monospaced))
+                                    .foregroundStyle(line.isError ? Color.red : .primary)
+                                    .textSelection(.enabled)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .id(line.id)
+                            }
+                        }
+                        .padding(8)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .frame(maxHeight: .infinity)
+                    .background(
+                        RoundedRectangle(cornerRadius: 6)
+                            .fill(Color(nsColor: .textBackgroundColor))
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 6)
+                            .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 1)
+                    )
+                    // Newest line at the bottom; scroll there when new lines arrive
+                    // (unchanged polls produce an equal array and do not scroll).
+                    .onChange(of: logLines) { lines in
+                        guard let last = lines.last else { return }
+                        withAnimation(.easeOut(duration: 0.15)) {
+                            proxy.scrollTo(last.id, anchor: .bottom)
+                        }
+                    }
+                }
+            }
+        }
+        // The tail loads on appear and refreshes while visible; the task
+        // auto-cancels on disappear, ending the loop (review fix 23.12.2026:
+        // these triggers were lost when the box was extracted from
+        // QrzStatusTab, leaving the tail permanently empty).
+        .onAppear { loadLogTail() }
+        .task { await pollLogTail() }
+    }
+
+    /// Reads the last lines of the active bridge log (tail window keeps this
+    /// cheap even for large logs).
+    private func loadLogTail() {
+        let url = settings.settings.bridgeLogURL
+        do {
+            let handle = try FileHandle(forReadingFrom: url)
+            defer { try? handle.close() }  // close errors on a read handle are inconsequential
+            let size = try handle.seekToEnd()
+            let offset = size > 8192 ? size - 8192 : 0
+            try handle.seek(toOffset: offset)
+            let data = handle.readDataToEndOfFile()
+            var lines = String(decoding: data, as: UTF8.self)
+                .split(separator: "\n", omittingEmptySubsequences: true)
+            if offset > 0, !lines.isEmpty {
+                lines.removeFirst()  // partial line cut by the tail window
+            }
+            logLines = lines.suffix(40).enumerated().map { index, line in
+                // ID from text + position: rows keep their identity while the
+                // window slides, identical lines at different positions stay
+                // distinct.
+                LogLine(id: String(line).hashValue ^ index,
+                        text: String(line),
+                        isError: line.contains("[ERROR]"))
+            }
+        } catch {
+            logLines = [LogLine(id: 0, text: "Log unavailable: \(error.localizedDescription)", isError: true)]
+        }
+    }
+
+    /// Refreshes the log tail while the tab is visible (task auto-cancels
+    /// on disappear, ending the loop).
+    private func pollLogTail() async {
+        while true {
+            loadLogTail()
+            do {
+                try await Task.sleep(nanoseconds: 2_000_000_000)
+            } catch {
+                return
+            }
+        }
+    }
+}
+
+/// clublog channel page: status on top, settings below — one page, no
+/// tabs (no history table to earn them; the live log lives once in
+/// General → Diagnostics).
+private struct ClublogChannelDetailView: View {
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                ClublogStatusSection()
+                ClublogSettingsView()
+            }
+            .padding(20)
+        }
+        .navigationTitle("Channel: clublog")
+    }
+}
+
+/// Status block of the clublog page: dot, counters, description.
+private struct ClublogStatusSection: View {
+    @EnvironmentObject private var fanout: FanoutStatusModel
+    @EnvironmentObject private var settings: SettingsStore
+    @State private var hasToken = false
+
+    var body: some View {
+        settingsSection("Status") {
+            HStack(spacing: 8) {
+                Circle()
+                    .fill(statusColor)
+                    .frame(width: 10, height: 10)
+                Text(statusText)
+                    .font(.headline)
+            }
+            HStack(spacing: 6) {
+                Text("\(fanout.clublogPendingCount) pending \u{00b7} \(fanout.clublogUploadedCount) uploaded")
+                    .font(.callout)
+                if fanout.clublogFailedCount > 0 {
+                    Text("\u{00b7} \(fanout.clublogFailedCount) failed")
+                        .font(.callout)
+                        .foregroundStyle(.red)
+                }
+            }
+            Text("New QSOs are uploaded one by one via the Club Log REST API, paced at about one per second. Transient failures stay pending and are retried with growing delay; a rejected token halts the queue.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .onAppear {
+            hasToken = KeychainStore.hasClubLogToken()
+        }
+    }
+
+    private var statusColor: Color {
+        if !settings.settings.clublogEnabled { return Color(red: 1.0, green: 0.72, blue: 0.0) }
+        if !hasToken { return .red }
+        return fanout.clublogAuthHalted ? .orange : .green
+    }
+
+    private var statusText: String {
+        if !settings.settings.clublogEnabled { return "Upload disabled" }
+        if !hasToken { return "API token missing" }
+        return fanout.clublogAuthHalted
+            ? "Uploads halted \u{2014} check the token"
+            : "Enabled \u{2014} waiting for broadcasts"
+    }
+}
+
+private struct ClublogSettingsView: View {
+    @EnvironmentObject private var settings: SettingsStore
+    @State private var tokenText = ""
+    @State private var hasToken = false
+
+    private var clublogEnabledBinding: Binding<Bool> {
+        Binding(
+            get: { settings.settings.clublogEnabled },
+            set: { settings.update(settings.settings.with(clublogEnabled: $0)) }
+        )
+    }
+
+    var body: some View {
+        // No own ScrollView — embedded below the status section on the
+        // channel page, which owns the scrolling.
+        VStack(alignment: .leading, spacing: 20) {
+            settingsSection("Upload") {
+                Toggle("Upload new QSOs to Club Log", isOn: clublogEnabledBinding)
+                Text("Opt-in. One QSO per REST call (INSERT only), paced above one per second. Enabling queues the QSOs the bridge has already seen for upload.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            settingsSection("API token") {
+                HStack(spacing: 8) {
+                    SecureField("API token (cl_\u{2026})", text: $tokenText)
+                        .textFieldStyle(.roundedBorder)
+                    Button("Save") { saveToken() }
+                        .disabled(tokenText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+                Text(hasToken ? "A token is stored in the Keychain." : "No API token stored.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                Button("Delete token", role: .destructive) {
+                    deleteToken()
+                }
+                .disabled(!hasToken)
+                Text("Create the token on clublog.org under Settings \u{2192} API (a test-mode token works for trying it out: it passes all checks but stores nothing). The token serves every callsign on the account; the QSO's STATION_CALLSIGN selects the log. Tokens live in the macOS Keychain and never in plaintext settings.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .onAppear { refreshToken() }
+    }
+
+    private func refreshToken() {
+        hasToken = KeychainStore.hasClubLogToken()
+    }
+
+    private func saveToken() {
+        let token = tokenText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !token.isEmpty else { return }
+        do {
+            try KeychainStore.saveClubLogToken(token)
+            tokenText = ""
+            refreshToken()
+            BridgeLog.shared.info("Club Log API token saved to the Keychain.")
+            // Token changes are not AppSettings mutations, but the engine must
+            // react: clear an auth halt and re-offer pending records.
+            NotificationCenter.default.post(name: .settingsChanged, object: nil)
+        } catch {
+            BridgeLog.shared.error("Failed to save Club Log token: \(error.localizedDescription)")
+        }
+    }
+
+    private func deleteToken() {
+        KeychainStore.deleteClubLogToken()
+        refreshToken()
+        BridgeLog.shared.info("Club Log API token deleted.")
+        NotificationCenter.default.post(name: .settingsChanged, object: nil)
+    }
+}
+
+// MARK: - TX target (RUMlogNG, informational)
+
+/// The RUMlogNG TX channel page: fixed target, policy and live state. No
+/// editable settings today — the ingest pipeline is AppleScript-based.
+private struct RumlogTargetView: View {
+    @EnvironmentObject private var status: StatusModel
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                settingsSection("State") {
+                    HStack(spacing: 8) {
+                        Circle()
+                            .fill(status.rumlogRunning ? Color.green : Color.red)
+                            .frame(width: 10, height: 10)
+                        Text(status.rumlogRunning ? "RUMlogNG is running" : "RUMlogNG is not running")
+                            .font(.headline)
+                    }
+                    Text(status.state.rawValue)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                    HStack(spacing: 6) {
+                        Text("\(status.pendingCount) pending \u{00b7} \(status.importedCount) imported")
+                            .font(.callout)
+                        if status.failedCount > 0 {
+                            Text("\u{00b7} \(status.failedCount) failed")
+                                .font(.callout)
+                                .foregroundStyle(.red)
+                        }
+                    }
+                }
+                settingsSection("Target") {
+                    LabeledContent("Application", value: "RUMlogNG (de.dl2rum.RUMlogNG)")
+                    LabeledContent("Import", value: "AppleScript SaveAdif")
+                }
+                settingsSection("Policy") {
+                    LabeledContent("RUMlogNG launch", value: "Never — the bridge only talks to an already running RUMlogNG")
+                    LabeledContent("On import failure", value: "Records stay pending and are retried every 60 s")
+                    LabeledContent("Missing automation permission", value: "Reported in the status; pending records keep waiting")
+                }
+            }
+            .padding(20)
+        }
+        .navigationTitle("Target: RUMlogNG")
+    }
+}

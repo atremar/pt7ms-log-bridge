@@ -1,0 +1,50 @@
+name: PT7MSBridge
+options:
+  bundleIdPrefix: com.atremar.pt7ms
+  deploymentTarget:
+    macOS: "13.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "0.2.0"
+    CURRENT_PROJECT_VERSION: "1"
+    ENABLE_HARDENED_RUNTIME: "YES"
+    PRODUCT_NAME: PT7MSBridge
+targets:
+  PT7MSBridge:
+    type: application
+    platform: macOS
+    sources: [Sources]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.atremar.pt7ms.bridge
+        INFOPLIST_FILE: SupportingFiles/Info.plist
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CODE_SIGN_STYLE: Automatic
+    info:
+      path: SupportingFiles/Info.plist
+      properties:
+        CFBundleDisplayName: PT7MS Bridge
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        LSUIElement: true
+        LSMinimumSystemVersion: "13.0"
+        NSAppleEventsUsageDescription: "PT7MS Bridge imports fldigi ADIF logs into RUMlogNG."
+  PT7MSBridgeTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources: [Tests]
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: "YES"
+        PRODUCT_BUNDLE_IDENTIFIER: com.atremar.pt7ms.bridge.tests
+        PRODUCT_MODULE_NAME: PT7MSBridgeTests
+    dependencies:
+      - target: PT7MSBridge
+schemes:
+  PT7MSBridge:
+    build:
+      targets:
+        PT7MSBridge: all
+    test:
+      targets: [PT7MSBridgeTests]

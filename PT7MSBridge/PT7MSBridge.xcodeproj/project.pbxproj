@@ -1,0 +1,572 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		089B281869EF138310AA61F3 /* ClubLogTXTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 63E5589D4D4A3FFAB7257756 /* ClubLogTXTests.swift */; };
+		0F8CD85FF15F8BB81C408CF7 /* QrzKeyResolutionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0107F13F356B42A94CD8810E /* QrzKeyResolutionTests.swift */; };
+		114457EC0B2A8E613F445BD1 /* QrzResponseParserTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CBF611C191ACEE91E3BEE5E6 /* QrzResponseParserTests.swift */; };
+		122B74DACE1F89E0FF53EF94 /* SequencedTXQueueTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 389E26D6CE225E21A554174A /* SequencedTXQueueTests.swift */; };
+		1EB3A48C27C6CEC18DDE66CA /* UdpContactInfoChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9382760254BC463A6C41F2D2 /* UdpContactInfoChannel.swift */; };
+		1FA2AF50DD3D533E70983BD0 /* QrzLogbookTX.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE8D0E464F032A652345431F /* QrzLogbookTX.swift */; };
+		2244BF8C8F274EA7C51090C3 /* RXChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2753F1994F05EC723A1DB51B /* RXChannel.swift */; };
+		29347573D9F89F493E50EE8D /* FanoutStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 253A5C6CD42EA257DEAAACB6 /* FanoutStoreTests.swift */; };
+		2C2F2196D18D63F5DB10E712 /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A48341B2C509BE7341FBD19C /* KeychainStore.swift */; };
+		2D5FA3D26B7EE4752019D180 /* ChannelHealthTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EDDDFC7A0C4D5312562B15A /* ChannelHealthTests.swift */; };
+		376A2DFC52CB7F346290A527 /* TXUploadEvent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6DE12746AF650645AD1F63C8 /* TXUploadEvent.swift */; };
+		44ED54E5439A19F3989BE599 /* AdifFormatParserTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1340FFE38DD47F927DB65010 /* AdifFormatParserTests.swift */; };
+		46E7995FADE86C19821EFB66 /* N1MMContactInfoParserTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A61D49E39F77D261CB015CC /* N1MMContactInfoParserTests.swift */; };
+		4E20AF8C0EFC039F3BDA81E7 /* RoutingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAA51631BB626D0098CA4753 /* RoutingView.swift */; };
+		57D69216CE742466C02C2763 /* ImportEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6BB82460D2125CAB5D68DFEC /* ImportEngine.swift */; };
+		663AE43D14974C66DDE9B3E7 /* TXChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = AEA07E5D0664E6C2107B7C70 /* TXChannel.swift */; };
+		717702AC89BDA1574EF37444 /* FanoutEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2425E4CB8F77D3B84B752873 /* FanoutEngineTests.swift */; };
+		787A0DE01BA12F2CB9F547B5 /* FanoutStatusModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2ADC73FC2C402D7715672B3F /* FanoutStatusModel.swift */; };
+		787E5CDCB474F62C90F9E320 /* ChannelHealth.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2D55EEC941851BCCBF3BED6 /* ChannelHealth.swift */; };
+		85C0EB718941B4878FD5C7E7 /* QSOFormatParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3BB3680BB503C6311DBE2C0 /* QSOFormatParser.swift */; };
+		91E672C1EF7ECB844EE1F342 /* SettingsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 572F59EA60FFDB4AB38F2B3C /* SettingsStore.swift */; };
+		957381AE36C532669322CA00 /* ClubLogTX.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6518822A2A9CB4DD6882DFD9 /* ClubLogTX.swift */; };
+		96208C8421CA108434556440 /* QrzResponseParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = B24A5D823B63C4D4D8F42C54 /* QrzResponseParser.swift */; };
+		96B1EA6F6C90D16E8BBCCBAF /* ChannelRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23260149EE5DD666729EFF90 /* ChannelRow.swift */; };
+		9FC831606B2A1631187159E9 /* MainWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35DDC20381B648EBF0CF116A /* MainWindow.swift */; };
+		A6BF070B45B743B2D71C2B7B /* N1MMContactInfoParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = D36FDE5EAA9A84C46B7B154D /* N1MMContactInfoParser.swift */; };
+		AAAF8A1FEAA5FBF5DF76CD4D /* RumlogNGIngest.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1424539DFF835ACEBC66FD2 /* RumlogNGIngest.swift */; };
+		B3F69E513E611691E22EE9C1 /* SequencedTXQueue.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08DC17A6404AFF0AE8A3D2E0 /* SequencedTXQueue.swift */; };
+		B49C8D29F6FA849CC8365F04 /* MenuBarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D0C7AAB2B63254E2ECAB811 /* MenuBarView.swift */; };
+		B77FD32D73F2A69D952FC21B /* StoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FEE2587DBA8DF9026112A6D6 /* StoreTests.swift */; };
+		C2198F2818B572BBB80DF7FC /* FanoutEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8CFD264BB6070F5DCE1F1EB4 /* FanoutEngine.swift */; };
+		C911AC974ACE8EF89A3A2429 /* PT7MSBridgeApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 719370E8899BD5A547A31571 /* PT7MSBridgeApp.swift */; };
+		D128FCD57C6E1DD363270580 /* Store.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4726A64EC8EEE11D425FAEEB /* Store.swift */; };
+		D6F5F0111A1010A9DC493A38 /* AdifRecord.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79AD25A675591A70640C5BAE /* AdifRecord.swift */; };
+		DE02CC7627A0BA22A8BE147E /* BridgeLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F2115AA8D86BE53005F51DA /* BridgeLog.swift */; };
+		E5E56C156BADB30F756814B1 /* AdifFormatParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE6BF3CEFC3E1764C1EE7205 /* AdifFormatParser.swift */; };
+		E8407C8274702A772D9CB892 /* FldigiChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10FB7634733C61B54D92E839 /* FldigiChannel.swift */; };
+		F0293DDC9ED5F7A910730443 /* FanoutStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 03B8492E6E9F8C54C89C374F /* FanoutStore.swift */; };
+		F17766AFE03F27107BC23711 /* FldigiChannelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E08A7B884D72E98A6D94119D /* FldigiChannelTests.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		BDDAC1D04F7B76AA1ED37B2C /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A524FA6FE03EA8F8B77D4763 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 84DC12D35012C7F88523A800;
+			remoteInfo = PT7MSBridge;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		0107F13F356B42A94CD8810E /* QrzKeyResolutionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QrzKeyResolutionTests.swift; sourceTree = "<group>"; };
+		03B8492E6E9F8C54C89C374F /* FanoutStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FanoutStore.swift; sourceTree = "<group>"; };
+		08DC17A6404AFF0AE8A3D2E0 /* SequencedTXQueue.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SequencedTXQueue.swift; sourceTree = "<group>"; };
+		0A61D49E39F77D261CB015CC /* N1MMContactInfoParserTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = N1MMContactInfoParserTests.swift; sourceTree = "<group>"; };
+		0F2115AA8D86BE53005F51DA /* BridgeLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BridgeLog.swift; sourceTree = "<group>"; };
+		10FB7634733C61B54D92E839 /* FldigiChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FldigiChannel.swift; sourceTree = "<group>"; };
+		1340FFE38DD47F927DB65010 /* AdifFormatParserTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdifFormatParserTests.swift; sourceTree = "<group>"; };
+		23260149EE5DD666729EFF90 /* ChannelRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChannelRow.swift; sourceTree = "<group>"; };
+		2425E4CB8F77D3B84B752873 /* FanoutEngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FanoutEngineTests.swift; sourceTree = "<group>"; };
+		253A5C6CD42EA257DEAAACB6 /* FanoutStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FanoutStoreTests.swift; sourceTree = "<group>"; };
+		2753F1994F05EC723A1DB51B /* RXChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RXChannel.swift; sourceTree = "<group>"; };
+		2ADC73FC2C402D7715672B3F /* FanoutStatusModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FanoutStatusModel.swift; sourceTree = "<group>"; };
+		2CFF277636AA3B89A425B841 /* PT7MSBridge.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = PT7MSBridge.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		35DDC20381B648EBF0CF116A /* MainWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainWindow.swift; sourceTree = "<group>"; };
+		389E26D6CE225E21A554174A /* SequencedTXQueueTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SequencedTXQueueTests.swift; sourceTree = "<group>"; };
+		4726A64EC8EEE11D425FAEEB /* Store.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Store.swift; sourceTree = "<group>"; };
+		572F59EA60FFDB4AB38F2B3C /* SettingsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsStore.swift; sourceTree = "<group>"; };
+		5EDDDFC7A0C4D5312562B15A /* ChannelHealthTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChannelHealthTests.swift; sourceTree = "<group>"; };
+		63E5589D4D4A3FFAB7257756 /* ClubLogTXTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClubLogTXTests.swift; sourceTree = "<group>"; };
+		6518822A2A9CB4DD6882DFD9 /* ClubLogTX.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClubLogTX.swift; sourceTree = "<group>"; };
+		6BB82460D2125CAB5D68DFEC /* ImportEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImportEngine.swift; sourceTree = "<group>"; };
+		6DE12746AF650645AD1F63C8 /* TXUploadEvent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TXUploadEvent.swift; sourceTree = "<group>"; };
+		719370E8899BD5A547A31571 /* PT7MSBridgeApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PT7MSBridgeApp.swift; sourceTree = "<group>"; };
+		79AD25A675591A70640C5BAE /* AdifRecord.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdifRecord.swift; sourceTree = "<group>"; };
+		7D0C7AAB2B63254E2ECAB811 /* MenuBarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuBarView.swift; sourceTree = "<group>"; };
+		8CFD264BB6070F5DCE1F1EB4 /* FanoutEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FanoutEngine.swift; sourceTree = "<group>"; };
+		9382760254BC463A6C41F2D2 /* UdpContactInfoChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UdpContactInfoChannel.swift; sourceTree = "<group>"; };
+		A48341B2C509BE7341FBD19C /* KeychainStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainStore.swift; sourceTree = "<group>"; };
+		AE6BF3CEFC3E1764C1EE7205 /* AdifFormatParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdifFormatParser.swift; sourceTree = "<group>"; };
+		AEA07E5D0664E6C2107B7C70 /* TXChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TXChannel.swift; sourceTree = "<group>"; };
+		B24A5D823B63C4D4D8F42C54 /* QrzResponseParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QrzResponseParser.swift; sourceTree = "<group>"; };
+		B3BB3680BB503C6311DBE2C0 /* QSOFormatParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QSOFormatParser.swift; sourceTree = "<group>"; };
+		BE8D0E464F032A652345431F /* QrzLogbookTX.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QrzLogbookTX.swift; sourceTree = "<group>"; };
+		C1424539DFF835ACEBC66FD2 /* RumlogNGIngest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RumlogNGIngest.swift; sourceTree = "<group>"; };
+		C2D55EEC941851BCCBF3BED6 /* ChannelHealth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChannelHealth.swift; sourceTree = "<group>"; };
+		CBF611C191ACEE91E3BEE5E6 /* QrzResponseParserTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QrzResponseParserTests.swift; sourceTree = "<group>"; };
+		D36FDE5EAA9A84C46B7B154D /* N1MMContactInfoParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = N1MMContactInfoParser.swift; sourceTree = "<group>"; };
+		DAA51631BB626D0098CA4753 /* RoutingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoutingView.swift; sourceTree = "<group>"; };
+		E08A7B884D72E98A6D94119D /* FldigiChannelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FldigiChannelTests.swift; sourceTree = "<group>"; };
+		F6F507012771AAA7BC5E796E /* PT7MSBridgeTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PT7MSBridgeTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		FEE2587DBA8DF9026112A6D6 /* StoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoreTests.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		003DB6E6915F161B7A5D1AB6 /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				FE82F7576A92DB1762334172 /* App */,
+				13E380DF06149E79B9A2091B /* Core */,
+			);
+			path = Sources;
+			sourceTree = "<group>";
+		};
+		0E07FC3864B578C30354FFC1 = {
+			isa = PBXGroup;
+			children = (
+				003DB6E6915F161B7A5D1AB6 /* Sources */,
+				ED720FDDB417595FF917E388 /* Tests */,
+				E1EADC1053E2F15902FF1480 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		13E380DF06149E79B9A2091B /* Core */ = {
+			isa = PBXGroup;
+			children = (
+				79AD25A675591A70640C5BAE /* AdifRecord.swift */,
+				0F2115AA8D86BE53005F51DA /* BridgeLog.swift */,
+				C2D55EEC941851BCCBF3BED6 /* ChannelHealth.swift */,
+				8CFD264BB6070F5DCE1F1EB4 /* FanoutEngine.swift */,
+				03B8492E6E9F8C54C89C374F /* FanoutStore.swift */,
+				6BB82460D2125CAB5D68DFEC /* ImportEngine.swift */,
+				A48341B2C509BE7341FBD19C /* KeychainStore.swift */,
+				B24A5D823B63C4D4D8F42C54 /* QrzResponseParser.swift */,
+				572F59EA60FFDB4AB38F2B3C /* SettingsStore.swift */,
+				4726A64EC8EEE11D425FAEEB /* Store.swift */,
+				FE10A98C127DE9658BDF4D99 /* Channels */,
+			);
+			path = Core;
+			sourceTree = "<group>";
+		};
+		CF6A6457A3885A669CD7EAC1 /* PT7MSBridgeTests */ = {
+			isa = PBXGroup;
+			children = (
+				1340FFE38DD47F927DB65010 /* AdifFormatParserTests.swift */,
+				5EDDDFC7A0C4D5312562B15A /* ChannelHealthTests.swift */,
+				63E5589D4D4A3FFAB7257756 /* ClubLogTXTests.swift */,
+				2425E4CB8F77D3B84B752873 /* FanoutEngineTests.swift */,
+				253A5C6CD42EA257DEAAACB6 /* FanoutStoreTests.swift */,
+				E08A7B884D72E98A6D94119D /* FldigiChannelTests.swift */,
+				0A61D49E39F77D261CB015CC /* N1MMContactInfoParserTests.swift */,
+				0107F13F356B42A94CD8810E /* QrzKeyResolutionTests.swift */,
+				CBF611C191ACEE91E3BEE5E6 /* QrzResponseParserTests.swift */,
+				389E26D6CE225E21A554174A /* SequencedTXQueueTests.swift */,
+				FEE2587DBA8DF9026112A6D6 /* StoreTests.swift */,
+			);
+			path = PT7MSBridgeTests;
+			sourceTree = "<group>";
+		};
+		E1EADC1053E2F15902FF1480 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				2CFF277636AA3B89A425B841 /* PT7MSBridge.app */,
+				F6F507012771AAA7BC5E796E /* PT7MSBridgeTests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		ED720FDDB417595FF917E388 /* Tests */ = {
+			isa = PBXGroup;
+			children = (
+				CF6A6457A3885A669CD7EAC1 /* PT7MSBridgeTests */,
+			);
+			path = Tests;
+			sourceTree = "<group>";
+		};
+		FE10A98C127DE9658BDF4D99 /* Channels */ = {
+			isa = PBXGroup;
+			children = (
+				AE6BF3CEFC3E1764C1EE7205 /* AdifFormatParser.swift */,
+				6518822A2A9CB4DD6882DFD9 /* ClubLogTX.swift */,
+				10FB7634733C61B54D92E839 /* FldigiChannel.swift */,
+				D36FDE5EAA9A84C46B7B154D /* N1MMContactInfoParser.swift */,
+				BE8D0E464F032A652345431F /* QrzLogbookTX.swift */,
+				B3BB3680BB503C6311DBE2C0 /* QSOFormatParser.swift */,
+				C1424539DFF835ACEBC66FD2 /* RumlogNGIngest.swift */,
+				2753F1994F05EC723A1DB51B /* RXChannel.swift */,
+				08DC17A6404AFF0AE8A3D2E0 /* SequencedTXQueue.swift */,
+				AEA07E5D0664E6C2107B7C70 /* TXChannel.swift */,
+				6DE12746AF650645AD1F63C8 /* TXUploadEvent.swift */,
+				9382760254BC463A6C41F2D2 /* UdpContactInfoChannel.swift */,
+			);
+			path = Channels;
+			sourceTree = "<group>";
+		};
+		FE82F7576A92DB1762334172 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				23260149EE5DD666729EFF90 /* ChannelRow.swift */,
+				2ADC73FC2C402D7715672B3F /* FanoutStatusModel.swift */,
+				35DDC20381B648EBF0CF116A /* MainWindow.swift */,
+				7D0C7AAB2B63254E2ECAB811 /* MenuBarView.swift */,
+				719370E8899BD5A547A31571 /* PT7MSBridgeApp.swift */,
+				DAA51631BB626D0098CA4753 /* RoutingView.swift */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		84DC12D35012C7F88523A800 /* PT7MSBridge */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 2AE8A72533ED6C39E28D8975 /* Build configuration list for PBXNativeTarget "PT7MSBridge" */;
+			buildPhases = (
+				99DF9197202DD55CF7E1AEB3 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = PT7MSBridge;
+			packageProductDependencies = (
+			);
+			productName = PT7MSBridge;
+			productReference = 2CFF277636AA3B89A425B841 /* PT7MSBridge.app */;
+			productType = "com.apple.product-type.application";
+		};
+		C307C9173365A5A577582ACE /* PT7MSBridgeTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 38244B01926BAF1584C553FB /* Build configuration list for PBXNativeTarget "PT7MSBridgeTests" */;
+			buildPhases = (
+				C01B60D3D23D225A3E1C6C49 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				4ECACC9B34C8C8747B57C0BD /* PBXTargetDependency */,
+			);
+			name = PT7MSBridgeTests;
+			packageProductDependencies = (
+			);
+			productName = PT7MSBridgeTests;
+			productReference = F6F507012771AAA7BC5E796E /* PT7MSBridgeTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		A524FA6FE03EA8F8B77D4763 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					84DC12D35012C7F88523A800 = {
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = A1960793FD5C7D406008C744 /* Build configuration list for PBXProject "PT7MSBridge" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = 0E07FC3864B578C30354FFC1;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = E1EADC1053E2F15902FF1480 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				84DC12D35012C7F88523A800 /* PT7MSBridge */,
+				C307C9173365A5A577582ACE /* PT7MSBridgeTests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXSourcesBuildPhase section */
+		99DF9197202DD55CF7E1AEB3 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				E5E56C156BADB30F756814B1 /* AdifFormatParser.swift in Sources */,
+				D6F5F0111A1010A9DC493A38 /* AdifRecord.swift in Sources */,
+				DE02CC7627A0BA22A8BE147E /* BridgeLog.swift in Sources */,
+				787E5CDCB474F62C90F9E320 /* ChannelHealth.swift in Sources */,
+				96B1EA6F6C90D16E8BBCCBAF /* ChannelRow.swift in Sources */,
+				957381AE36C532669322CA00 /* ClubLogTX.swift in Sources */,
+				C2198F2818B572BBB80DF7FC /* FanoutEngine.swift in Sources */,
+				787A0DE01BA12F2CB9F547B5 /* FanoutStatusModel.swift in Sources */,
+				F0293DDC9ED5F7A910730443 /* FanoutStore.swift in Sources */,
+				E8407C8274702A772D9CB892 /* FldigiChannel.swift in Sources */,
+				57D69216CE742466C02C2763 /* ImportEngine.swift in Sources */,
+				2C2F2196D18D63F5DB10E712 /* KeychainStore.swift in Sources */,
+				9FC831606B2A1631187159E9 /* MainWindow.swift in Sources */,
+				B49C8D29F6FA849CC8365F04 /* MenuBarView.swift in Sources */,
+				A6BF070B45B743B2D71C2B7B /* N1MMContactInfoParser.swift in Sources */,
+				C911AC974ACE8EF89A3A2429 /* PT7MSBridgeApp.swift in Sources */,
+				85C0EB718941B4878FD5C7E7 /* QSOFormatParser.swift in Sources */,
+				1FA2AF50DD3D533E70983BD0 /* QrzLogbookTX.swift in Sources */,
+				96208C8421CA108434556440 /* QrzResponseParser.swift in Sources */,
+				2244BF8C8F274EA7C51090C3 /* RXChannel.swift in Sources */,
+				4E20AF8C0EFC039F3BDA81E7 /* RoutingView.swift in Sources */,
+				AAAF8A1FEAA5FBF5DF76CD4D /* RumlogNGIngest.swift in Sources */,
+				B3F69E513E611691E22EE9C1 /* SequencedTXQueue.swift in Sources */,
+				91E672C1EF7ECB844EE1F342 /* SettingsStore.swift in Sources */,
+				D128FCD57C6E1DD363270580 /* Store.swift in Sources */,
+				663AE43D14974C66DDE9B3E7 /* TXChannel.swift in Sources */,
+				376A2DFC52CB7F346290A527 /* TXUploadEvent.swift in Sources */,
+				1EB3A48C27C6CEC18DDE66CA /* UdpContactInfoChannel.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C01B60D3D23D225A3E1C6C49 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				44ED54E5439A19F3989BE599 /* AdifFormatParserTests.swift in Sources */,
+				2D5FA3D26B7EE4752019D180 /* ChannelHealthTests.swift in Sources */,
+				089B281869EF138310AA61F3 /* ClubLogTXTests.swift in Sources */,
+				717702AC89BDA1574EF37444 /* FanoutEngineTests.swift in Sources */,
+				29347573D9F89F493E50EE8D /* FanoutStoreTests.swift in Sources */,
+				F17766AFE03F27107BC23711 /* FldigiChannelTests.swift in Sources */,
+				46E7995FADE86C19821EFB66 /* N1MMContactInfoParserTests.swift in Sources */,
+				0F8CD85FF15F8BB81C408CF7 /* QrzKeyResolutionTests.swift in Sources */,
+				114457EC0B2A8E613F445BD1 /* QrzResponseParserTests.swift in Sources */,
+				122B74DACE1F89E0FF53EF94 /* SequencedTXQueueTests.swift in Sources */,
+				B77FD32D73F2A69D952FC21B /* StoreTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		4ECACC9B34C8C8747B57C0BD /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 84DC12D35012C7F88523A800 /* PT7MSBridge */;
+			targetProxy = BDDAC1D04F7B76AA1ED37B2C /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		6CAE1A1EB75F8FF9257058C0 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				INFOPLIST_FILE = SupportingFiles/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.atremar.pt7ms.bridge;
+				SDKROOT = macosx;
+			};
+			name = Release;
+		};
+		8AAEA40294EB023714DD3B8A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				COMBINE_HIDPI_IMAGES = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.atremar.pt7ms.bridge.tests;
+				PRODUCT_MODULE_NAME = PT7MSBridgeTests;
+				SDKROOT = macosx;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/PT7MSBridge.app/Contents/MacOS/PT7MSBridge";
+			};
+			name = Release;
+		};
+		8FEDD2D9404548A907A93BED /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				MARKETING_VERSION = 0.2.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = PT7MSBridge;
+				SDKROOT = macosx;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		B8B9969B4BCF6C248A2F0FB2 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				INFOPLIST_FILE = SupportingFiles/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.atremar.pt7ms.bridge;
+				SDKROOT = macosx;
+			};
+			name = Debug;
+		};
+		CEB01DFDE51A31B3DD851963 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				MARKETING_VERSION = 0.2.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = PT7MSBridge;
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		D8212CB784A9E784F15C0476 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				COMBINE_HIDPI_IMAGES = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.atremar.pt7ms.bridge.tests;
+				PRODUCT_MODULE_NAME = PT7MSBridgeTests;
+				SDKROOT = macosx;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/PT7MSBridge.app/Contents/MacOS/PT7MSBridge";
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		2AE8A72533ED6C39E28D8975 /* Build configuration list for PBXNativeTarget "PT7MSBridge" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B8B9969B4BCF6C248A2F0FB2 /* Debug */,
+				6CAE1A1EB75F8FF9257058C0 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		38244B01926BAF1584C553FB /* Build configuration list for PBXNativeTarget "PT7MSBridgeTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				D8212CB784A9E784F15C0476 /* Debug */,
+				8AAEA40294EB023714DD3B8A /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		A1960793FD5C7D406008C744 /* Build configuration list for PBXProject "PT7MSBridge" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				CEB01DFDE51A31B3DD851963 /* Debug */,
+				8FEDD2D9404548A907A93BED /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = A524FA6FE03EA8F8B77D4763 /* Project object */;
+}

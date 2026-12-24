@@ -1,0 +1,773 @@
+---
+title: DesignDoc — PT7MS Bridge
+version: '1.47'
+timestamp: '2026-12-24T07:51:57-0300'
+type: design-doc
+created: '2026-12-12'
+author: meno
+project: pt7ms-log-bridge
+status: active
+---
+
+# Design Doc: **PT7MS Bridge** (fldigi → RUMlogNG, auto-import)
+
+## Summary
+
+Ein einfacher Importpfad für macOS-HAMs: Fldigi-Logs (`~/.fldigi/temp/log.adif`)
+werden von einem SwiftUI-Menübelt gelesen, lokal auf Dupes geprüft, dann über die
+offizielle RUMlogNG-Scripting-Schnittstelle (`SaveAdif`) importiert. Die
+Installation wird für nicht-macOS-affine Nutzer vereinfacht: DMG-Download,
+einmalige Installationsbestätigung, fertig — der klassische LaunchAgent/AppleScript-Workflow entfällt.
+
+- **App-Name:** PT7MS Bridge
+- **Bundle-ID:** `com.atremar.pt7ms.bridge`
+- **Repo:** `pt7ms-log-bridge` (`/Users/meno/DATA/REPO/pt7ms-log-bridge`, Projektordner
+  `PT7MSBridge/`; bis 13.12.2026 `fldigi2rumlog` — Umbenennung für GitHub)
+- **Naming-Constraint:** keine Verwendung der Marke „RUMlog"; Branding über
+  Rufzeichen PT7MS.
+
+## Kontext & Ziele
+
+- Zielgruppe: macOS-HAMs, die fldigi + RUMlogNG nutzen, ohne Shell/launchd-Know-how.
+- Verhalten soll identisch zum heutigen Ablauf sein, nur robuster und mit einer UI,
+  die Zustand und Fehler sichtbar macht.
+- macOS ≥ 13 (Ventura), arm64 + x86_64 (Universal Binary).
+
+**Nicht-Ziele**
+
+- Kein Multi-Instance-Support (Meno hat das, aber Zielgruppe hat Single-Instance).
+- Kein App-Store-Vertrieb (nur Developer-ID + Notarization).
+- Keine Manipulation von RUMlogNGs eigenem Logbestand — reine one-way-Verarbeitung,
+  `SaveAdif`-Schnittstelle wird genutzt wie vorgesehen.
+- Kein eigenes Internet-Backend, keine Telemetrie.
+
+## Options compared
+
+| Kriterium | Swift/SwiftUI-Menübelt (gewählt) | LaunchAgents optimieren (Status quo++) | Python + py2app-Bundle |
+|---|---|---|---|
+| Zielgruppen-Install | ✅ DMG, mit Notarization kaum Reibung | ❌ cp von Plists, osascript/Automation-Rechte, Terminal-Graffiti | ⚠️ grosser Bundle, fragile Notarization, py-Abhängigkeiten im Bundle |
+| Automatischer Watch | ✅ FSEvents im App-Prozess, kein launchd | ⚠️ bleib launchd-abhängig | ✅ möglich |
+| RUMlogNG-Integration | ✅ NSAppleScript, sauberer TCC-Prompt, Bundle-Identity sichtbar | ❌ TCC osascript/Grauzone, unklare Identity | ⚠️ via PyObjc-Brücke möglich, Mehraufwand |
+| Dupes/Timing-Fehler behoben | ✅ eigene Persistenz | ❌ nein, Quickfix-Niveau | ✅ möglich |
+| UX sichtbar | ✅ Queue/History/Wizard | ❌ nur Logs in tmp | ⚠️ machbar, wirkt weniger „natürlich" |
+| Kosten | Swift-Lernkurve (Meno: 0, bewusst gewollt) | niedrig | niedrig-mittel |
+| Risiko | Anlaufzeit | Legacy-Zustand bleibt | Wartung/Bundle-Grauzonen, Retina-UI |
+
+**Trade-off:** Der Hauptpunkt ist Verteilbarkeit + saubere TCC-Integration. Bei einer
+Zielgruppe mit ~0 macOS-Terminal-Komfort schlägt das alle Alternativen. Die Anlaufzeit
+in Swift ist einmalig; die py2app-Route hätte laufende Bundle-Grauzonen.
+
+## Decision
+
+**Swift/SwiftUI Menübelt (Statusbar App)** mit NSAppleScript-Integration und
+FSEvents-Watch. Begründung:
+
+- Nur so gibt es einen sauberen einmaligen TCC-Prompt („PT7MS Bridge möchte
+  RUMlogNG steuern") mit richtiger App-Identität statt osascript-Heuristiken.
+- Signiert + notarisiert → Gatekeeper-Download-Bestätigung für Laien verständlich
+  („Öffnen" statt „xattr -d").
+- Dedupe-Persistenz + Import-Queue im App-Prozess, kein launchd-Race zwischen zwei Agents.
+- LaunchAgents `com.AutoImport1/2` werden abgelöst (Deprecation-Pfad, siehe Rollout).
+
+## Design
+
+### Komponenten
+
+```
+┌──────────────────── PT7MS Bridge.app ─────────────┐
+│ AppShell (NSStatusItem, Window)                   │
+│ ├─ SetupWizard (FirstRun)                         │
+│ ├─ Hub: ImportEngine (Dedupe, Retry, Status)      │
+│ │   ├─ RXChannel: FldigiChannel (FSEvents on     │
+│ │   │   log.adif, Debounce)                       │
+│ │   ├─ QSOFormatParser: AdifFormatParser          │
+│ │   │   (Records → AdifRecord-Normalisat)         │
+│ │   └─ TXChannel: RumlogNGIngest (NSAppleScript   │
+│ │       SaveAdif)                                 │
+│ ├─ Store (JSON, dedupe by hash)                   │
+│ ├─ Hub: FanoutEngine (Upload-Queue, Retry/Backoff)│
+│ │   ├─ RXChannel: UdpContactInfoChannel (N1MM)    │
+│ │   ├─ QSOFormatParser: N1MMContactInfoParser     │
+│ │   └─ TXChannel: QrzLogbookTX (HTTPS, 1 Call/QSO)│
+│ │       ├─ FanoutStore (fanout.json, State/QSO+TX)│
+│ │       └─ KeychainStore (QRZ API-Key)            │
+│ └─ MainWindow (Sidebar: General / RX / TX / About / Quit) │
+└────────────────────────────────────────────┘
+```
+
+**SetupWizard (FirstRun): zurückgestellt** (Entscheidung 15.12.2026) — Onboarding zur Apple-Event-Berechtigung läuft über awaitingPermission-Badge + System-Settings-Link (implementiert); der Wizard wird bei Bedarf später ergänzt. Basis: Review-Konsolidierung C-22 (`docs/reviews/2026-12-15-review-consolidation-GLM.md`).
+
+Architektur-Prinzip: **Channel-Protokolle (13.12.2026 implementiert,
+`Sources/Core/Channels/`):** `RXChannel` (liefert `AdifRecord`-Batches +
+`ChannelState`), `TXChannel` (`send(records)`), `QSOFormatParser`
+(Format → Normalisat, transport-unabhängig). Das Normalisat `AdifRecord` ist
+nicht ADIF-Parser-Output, sondern ein **normalisierter QSO mit ADIF-Feld-Map**
+(`rawFields`) — auch Nicht-ADIF-Formate (Cabrillo, N1MM-XML, WSJT-X UDP)
+normalisieren darauf, `adifText` rendert generisch daraus. Neue Kanäle =
+Protokoll implementieren + im Hub registrieren; Dedupe/Ingest/State bleiben
+unangetastet. Erster Kanal: `FldigiChannel` (verhaltensidentisch zum bisherigen
+fldigi-Pfad), erster TX: `RumlogNGIngest`. Stand 14.12.2026: Fan-out-Kanäle
+implementiert — `UdpContactInfoChannel` (N1MM ContactInfo) als RX und
+`QrzLogbookTX` (qrz.com Logbook-API) als TX; Phase 2b (Edit/Delete-Mirroring)
+implementiert und live bestätigt.
+
+### UI-Architektur
+
+Entscheidung vom 13.12.2026 (Vorbereitung auf Multi-Routing, WSJT-X/UDP);
+Stand v1.2 nach Live-Feedback:
+
+- **Menu-Bar-Icon:** nur Farbzustand — glanceable. Gesamtzustand über
+  alle Channels (22.12.2026, ersetzt die fldigi-Strecken-Sprache):
+  dreifarbig wie die Popover-Dots — rot = Fehler mit Handlungsbedarf,
+  grün = mind. ein Kanal aktiv und gesund (fldigi-warten
+  eingeschlossen), grau = alle Kanäle aus. Record-Zähler (pending /
+  Hauptfenster. **Resolver (22.12.2026):** `MenuBarSignal.resolve` =
+  `max()` über die `ChannelSeverity` aller Health-Provider (inkl.
+  `rumlogTarget`, der nie grün beiträgt — sonst bliebe grau unmöglich).
+
+  | Bedingung | Icon |
+  |---|---|
+  | RUMlogNG nicht laufend | rot |
+  | fldigi awaitingPermission | rot |
+  | fldigi error (z. B. Watch-Verzeichnis fehlt) | rot |
+  | UDP-Listener failed (z. B. Port-Konflikt) | rot |
+  | QRZ enabled, aber Auth-Halt (kein gültiger Key) | rot |
+  | clublog enabled, aber Auth-Halt (kein gültiger Token) | rot |
+  | alle Kanäle disabled, RUMlog up | grau |
+  | sonst — mind. ein Kanal aktiv & gesund | grün |
+- **Popover (transient):** Zeilenliste je Channel (Redesign 22.12.2026, ersetzt
+  die Ein-Block-Statusanzeige). Aufbau: Header-Zeile (Punkt + „PT7MS Bridge“ +
+  rechts „RUMlog up/down“) — Trennstrich — je eine Zeile pro Channel mit
+  Status-Kurztext und Statistik inline. Deaktivierte Channels zeigen „off“
+  grau, ohne Statistik, die Zeile bleibt sichtbar. Danach „Open Bridge…“ +
+  Quit. Keine History, keine Settings, keine Import-Aktionen — die leben im
+  Hauptfenster (Status-Tab).
+- **Channel-Health-Renderer (22.12.2026, ersetzt das Factory-Pattern):**
+  `ChannelHealth.swift` definiert `ChannelID` (fldigiRX, n1mmUDP, qrzTX,
+  clublogTX, rumlogTarget), `ChannelSeverity` (off < healthy < attention) und
+  `ChannelHealth` (id, severity, stateText, detailText, statsText,
+  statsFailedText). `ChannelRow` rendert einen `ChannelHealth`: Severity →
+  Farbe (off=grau, healthy=grün, attention=rot), Statistik inline, rote
+  Detailzeile nur bei attention. Die Status-Modelle liefern Provider:
+  `StatusModel.channelHealth` (fldigi), `StatusModel.rumlogHealth`,
+  `FanoutStatusModel.udpHealth(clublogEnabled:)`,
+  `FanoutStatusModel.qrzHealth(enabled:)`,
+  `FanoutStatusModel.clublogHealth(enabled:)`. Neue Channels binden nur
+  einen Provider + eine Zeile im Popover-Builder an — keine kopierte
+  View-Logik. **Dotsprache im Popover (dreifarbig, alle Zeilen,
+  22.12.2026):** Dot = Kanal-Gesundheit, grün heißt „keiner muss etwas
+  tun“; der Target-Zustand steht in der Header-Zeile.
+
+  | Dot | Bedeutung | fldigi (Kurztext) | N1MM UDP | qrz.com | clublog |
+  |---|---|---|---|---|---|
+  | grün | aktiviert und funktioniert | watching · importing · RUMlog down · waiting | waiting · receiving | up | up |
+  | rot | Handlungsbedarf | permission · error | error | auth hold | auth hold |
+  | grau | aus | off, ohne Statistik | off, ohne Statistik | off, ohne Statistik | off, ohne Statistik |
+
+  Details: fldigi ist auch bei wartender Quelle (`waitingForSource`, die
+  Datei entsteht mit dem ersten QSO) und bei „RUMlog down“ grün; UDP
+  zeigt `waiting` bis zum ersten empfangenen Broadcast, danach
+  `receiving` — beides grün („noch kein Broadcast“ ist ambiguent: kein
+  QSO geloggt vs. RUMlogNG sendet kein UDP; der Diagnose-Hinweis steht
+  im UDP-Status-Tab, kein roter Fehlalarm). Auth-Halte
+  der TX-Kanäle sind rot im Popover, mit Handlungstext (Entscheidung
+  22.12.2026: rot unter rotem Icon ist ehrlicher als grün; zuvor nur im
+  Hauptfenster). UDP-„uploaded“ aggregiert über die aktiven TX-Targets
+  (qrz.com immer, clublog wenn enabled) — die Per-Target-Zähler stehen
+  in den TX-Zeilen. Die Nuance trägt der State-Kurztext; Hauptfenster
+  behält die Strecken-Sprache (Amber für Warten); das Icon teilt die
+  Dreifarb-Sprache als Gesamtzustand über alle Channels (s.
+  Menu-Bar-Icon). `rumlogTarget` ist kein Popover-Row (steht in der
+  Header-Zeile) und versorgt nur den Icon-Resolver.
+  `NSHostingController.sizingOptions(.preferredContentSize)` lässt den
+  Popover mit der Zeilenzahl mitwachsen.
+- **Hauptfenster:** `NavigationSplitView`. Sidebar als explizite Button-Zeilen
+  (kein `List(selection:)` — Selection-API reagierte im Live-Test nicht zuverlässig):
+  - *General* → drei Punkte (24.12.2026): *Routing* (Default-Selection
+    beim Fensteröffnen — Beschreibung unten), *Settings* (Startup:
+    Autostart-Platzhalter, disabled, SMAppService kommt mit
+    Distribution; Diagnostics: Bridge-Log-Pfad, UTC-Toggle) und
+    *Log* (Live-Log-Tail, `BridgeLogTailView`, volle Fensterhöhe,
+    Pfad-Caption — der eine Log-Ort, 23.12.2026 aus den
+    TX-Status-Tabs konsolidiert; das Log ist ein Monitor, keine
+    Setting, deshalb eigener Punkt unter Settings).
+  - *Routing* → erster Punkt unter General (24.12.2026; zuvor eigene
+    Sidebar-Section, 23.12.2026 implementiert):
+    die volle Strecke als Z-Fluss-Diagramm — RX-Quelle (fldigi)
+    links, RUMlogNG als SSOT-Hub Mitte (Dual-Rolle: TX-Ziel des
+    Ingest, Quelle des Broadcasts), N1MM UDP als Broadcast-Kanal
+    darunter, TX-Ziele rechts: fldigi ─▶ RUMlogNG ─▶ (UDP-Broadcast)
+    ─▶ N1MM UDP ─▶ qrz.com/clublog. Kante = Dreisprache: grau, wenn
+    ein Endpunkt off ist; sonst schlimmste Endpunkt-Severity
+    (`ingestEdgeSeverity`/`broadcastEdgeSeverity`/
+    `fanoutEdgeSeverity`, gespeist aus den ChannelHealth-Providern —
+    eine Farb-Mapping-Stelle via `ChannelSeverity.dotColor`). Der
+    RUMlogNG-Knoten zeigt up/down direkt (die Provider-off-Mapping-
+    Regel gilt nur für den Icon-Resolver). Visualisierung first —
+    konfigurierbare Routings erst bei realem Bedarf, keine Änderung
+    an der Pipeline. Offen für die geplanten Kanäle (23.12.2026
+    geklärt): weitere RX-Quellen links (ADIF-Rückimport, Cabrillo,
+    WSJT-X), weitere TX-Ziele rechts (hamqth & Co, ADIF/Cabrillo-
+    Export); der ADIF-Abgleich wäre ein zweiter Kanal unter dem Hub
+    (statischer Broadcast-Ersatz parallel zu N1MM UDP). Die
+    Knoten-Positionen sind heute statisch — sobald eine Seite mehr
+    als ~3 Knoten hat, werden sie spaltenbasiert berechnet
+    ((i+0.5)/n) statt fix gesetzt.
+  - *RX* → „fldigi“ (Tabs Status | History | Settings; History mit
+    „Clear imported…“ und „Reset all…“ — Voll-Reset: Dedupe-Memory +
+    komplette History, Bestätigungsdialog mit Re-Import-Warnung, Inhalt
+    in log.adif wird neu importiert) und „N1MM UDP“ (Fan-out-Empfang,
+    gleiche Tabs; History-Tabelle zeigt den Upload-State pro QSO;
+    „Clear history…“ = kompletter Reset inkl. Dedupe-Memory — ein
+    Re-Broadcast führt den QSO neu zu).
+  - *TX* → „RUMlogNG“ (informativ: State, Target, Policy), „qrz.com“ und
+    „clublog“ je eine Seite ohne Tabs (keine History-Tabelle, die sie
+    verdiente — 23.12.2026): Status oben (Dot, Zähler, Beschreibung),
+    Settings darunter (opt-in-Toggle, Key-/Token-Feld → Keychain) —
+    Troubleshooting in einem Scroll (Halt-Status direkt über dem
+    Credential-Feld). Die Bridge-Log-Anzeige (`BridgeLogTailView`,
+    Auto-Scroll) lebt einmalig als eigener Sidebar-Punkt
+    (General → Log).
+  - *About* → Detail-View im Fenster (kein Standard-Popup): Version (Bundle),
+    Autor, GitHub-Link (derzeit Dummy).
+  - *Quit* → beendet die App.
+- **Settings-Scene (⌘,) entfallen** — General lebt in der Sidebar (Hygiene: kein
+  zweiter Ort für dieselben Settings).
+- Lifecycle: LSUIElement — Fensteröffnung aus dem Popover mit
+  `NSApp.activate(ignoringOtherApps: true)`, sonst erscheint das Fenster hinter
+  der aktiven App.
+
+### Datenfluss
+
+1. **FldigiChannel (RX):** FSEvents-Callback auf den konfigurierten fldigi-Log-Pfad
+   (`AppSettings.fldigiLogPath`, Default `~/.fldigi/temp/log.adif`). Pfadwechsel
+   im Settings-UI re-armt den Watcher live (`settingsChanged` → Store-Rebuild +
+   Re-Arm + sofortiger Poll); fehlerhafte Pfade führen zu sichtbarem Error-Status.
+   **Channel-Schalter `fldigiEnabled` (Default an, 22.12.2026):** „Aus ist Aus“ —
+   die ganze Strecke (Watch, Import, Retry) steht still, pendente Records bleiben
+   unangetastet liegen, der manuelle Retrigger ist blockiert; nichts geht
+   verloren. Wieder an: Watch resumed, Permission-Probe erneut, pendente
+   Records werden binnen 60 s nachgeholt. Status „Disabled“ (Popover-Zeile
+   „off“ grau ohne Statistik; Menübelt-Icon grau, rot wenn RUMlogNG
+   nicht läuft).
+2. **Parser:** Bei Ereignis nicht sofort parsen, sondern mit Debounce (500ms–2s)
+   Dateiende prüfen: Datei muss in Ruhe sein (mtime stabilization), um Partial-Records
+   zu vermeiden. Letzter Record ohne `<EOR>` wird verworfen und beim nächsten Watch nachgeholt.
+3. **Dedupe:** Hash aus Callsign+Datum+Bande+Mode (analog RUMlog „No Dupes"-Kriterien
+   time, band, mode + Callsign). Store hält zuletzt gesehene Hashes persistiert.
+4. **RumlogNGIngest (TX):** NSAppleScript `tell application "RUMlogNG" SaveAdif <text>` —
+   nur neue Records. **Wichtig:** RUMlogNG muss laufen; App prüft via
+   `NSRunningApplication` und zeigt im Menübelt-Zustand „RUMlogNG nicht gestartet".
+5. **Cleanup:** Nach erfolgreichem Import wird der Batch archiviert und — Einstellung
+   `clearSourceAfterImport` (Default an, Entscheidung 13.12.2026) — die Source-Datei
+   `~/.fldigi/temp/log.adif` **geleert** (löschen + sofort als leere Datei neu anlegen;
+   ursprünglich nur gelöscht, aber dann blieb der Status dauerhaft „waiting for
+   source“ — mit Leeren bleibt er „watching“/grün). Frisches Inode schließt das
+   NUL-Loch-Risiko eines Writers mit non-append-fd aus; fldigi appendet den nächsten
+   QSO-Record normal. Die temp-Datei ist fldigis Handoff-Export für externe Programme,
+   das Logbook (`logbook.adif`) bleibt unangetastet. Guards gegen Datenverlust:
+   Leeren nur bei vollständig erfolgreichem Import, leerem Dateiende (kein
+   Teil-Record) und Inhalts-Identität — die Datei muss beim Leeren noch exakt
+   den gelesenen und geparsten Text enthalten (C-10, Review 15.12.2026; ersetzt
+   den mtime-Vergleich, dessen nachträgliches Stat das Read-Fenster nicht
+   beschreibt). Bekanntes Restfenster: ein Schreiben exakt zwischen dem
+   identifizierenden Zweit-Read und dem Entfernen (Mikrosekunden, nie vollständig
+   schließbar) — ein dort verlorener Record ist aus fldigis `logbook.adif`
+   Bei Fehlern bleibt die Datei stehen, Records pending. Das Dedupe-Gedächtnis liegt unabhängig im Store
+   (store.json `{knownKeys, entries}`), History-Löschen berührt es nicht — nur der explizite
+   „Reset all…“ (History-Tab, Entscheidung 16.12.2026) löscht zusätzlich das Dedupe-Gedächtnis
+   (Re-Import-Risiko im Dialog benannt); der App-gestoppte Reset inkl. Archiv bleibt im
+   Dev-Skript `scripts/reset-state.sh`.
+7. **Fan-out (seit 14.12.2026):** `UdpContactInfoChannel` (NWListener, Port
+   konfigurierbar, Default 12060) empfängt N1MM-ContactInfo-Broadcasts;
+   `FanoutEngine` dedupliziert pro Strecke (`fanout.json`) und übergibt neue
+   Records dem aktivierten `QrzLogbookTX`: strikt sequenziell, ein
+   HTTP-INSERT pro QSO, Pacing ~1 QSO/s, Timeout 15 s, identifizierbarer
+   User-Agent (QRZ-Pflicht). Key-Auswahl pro Record anhand
+   `STATION_CALLSIGN` (Rufzeichen-Wechsel im sendenden Logger = anderes
+   Logbook = anderer Key); fehlender Call/Key hält die Queue (siehe
+   Credentials). Fehlerklassen: RESULT=AUTH bzw. 401/403 →
+   Queue-Halt bis zur nächsten Settings-Änderung; HTTP 429 (+Retry-After),
+   Netz-/Timeout-Fehler, 5xx → Record bleibt pending, Retry-Timer mit
+   Backoff (60 s Start, ×2 bis 15 min, Reset bei Erfolg); unbekannter
+   FAIL → failed. Kein `OPTION=REPLACE` (würde bestätigte QSOs
+   überschreiben). Der Broadcast-Beweis (QSO steht im sendenden Logger)
+   ist zugleich der Upload-Trigger. **Hub (22.12.2026):** `FanoutEngine`
+   legt bei Empfang Upload-States für beide Targets an
+   (`txTargets = ["qrz", "clublog"]`) und offeriert pendente Records je
+   Target nur bei enabled + ohne Auth-Halt (Gate mit Dedupe-Logzeile);
+   `scheduleRetry` offeriert beide. Enable von clublog backfillt fehlende
+   States via `FanoutStore.ensureTargets` — die komplette Bridge-History
+   wird pending („Clear history…“ leert sie wieder).
+8. **Edit/Delete-Mirroring (Phase 2b, live bestätigt 14.12.2026):**
+   RUMlogNGs Edit-Protokoll ist ein Paar von Datagrammen: ein
+   `<contactdelete>` mit den ALTEN Kontaktdaten plus nested
+   `<contactreplace>YES</contactreplace>`-Hinweis, dann ein
+   `<contactreplace>`-Datagramm mit den NEUEN Kontaktdaten in flacher
+   Struktur (Elementnamen wie `<contactinfo>`, kein `oldcall`/
+   `oldtimestamp`, QSO-Timestamp unverändert). Das N1MM+-Standardformat
+   (nested `<contactinfo>` + `oldcall`/`oldtimestamp`) wird ebenfalls
+   geparst; ein nacktes `<contactreplace>YES</contactreplace>` ist ein
+   inertes Announcement. Flow: die Deletion geht mit 2 s Debounce an den
+   TX-Kanal, das eintreffende Replacement cancelt sie und matcht die
+   bekannte Entry (N1MM-GUID zuerst, sonst Call+QSO-Datum+Time) →
+   pending → QRZ INSERT ersetzt in place (live: „replaced an existing
+   record“). Rufzeichen-Änderung: kein Match → DELETE + NEW (= REPLACE,
+   bewusste Entscheidung). Delete-Match (Revision 15.12.2026, Abend):
+   RUMlogNG sendet im `<contactdelete>` keine N1MM-GUID (Live-Befund; die
+   kurzlebige strikte GUID-Only-Policy aus WP-5/C-01 (b) blockte alle
+   realen Deletes) — Match daher wie beim Edit: GUID zuerst, sonst
+   Call+QSO-Datum+Time exakt; ohne Store-Treffer wird ignoriert (die
+   Bridge löscht nur QSOs, die sie selbst gesehen hat). Echter Delete:
+   FETCH (CALL/BETWEEN/
+   TYPE:ADIF) → clientseitiger Match (Call prefix-frei, Zeit ±90 s) →
+   `DELETE LOGIDS` (transient). FETCH-Paging statt Truncation-Guard
+   (C-06 gelöst, 23.12.2026, live bestätigt — Grundpfag: 1 kurze
+   Seite, Match per logid, DELETE): FETCH läuft mit AFTERLOGID-Paging
+   (QRZ-Doku: MAX 250 pro Seite, Cursor = höchste LOGID + 1, bis zur
+   kurzen Seite) — die Sicht ist nachweislich vollständig, „kein
+   Match“ ist eine verifizierte Abwesenheit. Rest-Check (Defensiv):
+   Server-`COUNT` > gesammelte Records → Sicht doch unvollständig
+   (Paging-Cap 20 Seiten oder COUNT-Mismatch) → `deleteFailed`, Store
+   behält `uploaded` — keine Erfolgsmeldung ohne Nachweis. QRZ-Besonderheiten
+   (Live-Befunde): das FETCH-ADIF ist HTML-escaped (`&lt;call:6&gt;…`) und frisst als Wert
+   den Rest des Response-Bodys; QRZ speichert `F/HB9HID` als `HB9HID`.
+   „None found“ beim DELETE = idempotenter Erfolg. Status `deleted` im
+   Store; ein Re-Edit belebt Deleted-Entries wieder (Match ignoriert den
+   Status). Die offizielle API-Doku
+   (docs.qrz.com/development/logbook-api/, gelesen 23.12.2026) bestätigt
+   alle Live-Befunde: RESULT=REPLACE bei Duplikat, DELETE FAIL/PARTIAL-
+   Semantik, FETCH-MAX-250 (mit empfohlenem AFTERLOGID-Paging),
+   Callsign-Signifikanz inkl. Suffixe (eigene Logbooks pro Call).
+
+### Cloud-TX: Club Log (REST API v1)
+
+Phase 1 = INSERT-only (22.12.2026) — das gilt für die **Bridge**, nicht
+die API (23.12.2026 verifiziert). `ClubLogTX`
+(`Sources/Core/Channels/ClubLogTX.swift`), TXChannel-Protokoll bleibt
+synchron, Netzwerk läuft im eigenen Task:
+
+- **Clublog API** (verbindliche Verhaltensregeln — „not suggestions“):
+  - https://clublog.org/api/docs/index.php (OpenAPI-Referenz, login-gated)
+  - https://clublog.org/support/knowledgebase/rest-api/ (Artikel-Index)
+  - https://clublog.org/support/knowledgebase/rest-api/for-llms/club-log-api-information-for-llms/ (Regeln + Operations-Tabelle)
+- **Endpoint:** `POST https://clublog.org/api/v1/qso`, JSON
+  `{"call": <STATION_CALLSIGN>, "adif": "<ein ADIF-Record>"}`,
+  `Authorization: Bearer cl_…`. Die Legacy-APIs `realtime.php`/
+  `putlogs.php` sind für neue Projekte geschlossen und werden nicht
+  genutzt.
+- **Antworten:** 201 `created` (+ `qsoid`, optional `warning` →
+  Logzeile) · 200 `duplicate`/`updated` (= Erfolg) · 422 = rejected →
+  `recordFailed` · 401/403 → Auth-Halt · 429 (+ Retry-After) ·
+  sonstige 200 ohne bekannten Status = failed (keine Erfolgsmeldung
+  ohne Nachweis). Fehler-Body strukturiert:
+  `{"error":{"code","message","details"}}` — bei Fehlern liegt die
+  Message in `error.message`, nicht top-level (Parsing-Fix ausstehend,
+  Backlog).
+- **Edit-Semantik (23.12.2026 verifiziert):** `POST /qso` auf einen
+  existierenden Kontakt → 200 `updated` — Club Log bringt den Kontakt
+  in place auf den neuesten Stand (gleiche Replace-Semantik wie QRZ).
+  Ein separates UPDATE-API existiert nicht; Edits sind über den
+  normalen Upload-Pfad abgedeckt, sobald der editierte QSO neu
+  gepostet wird.
+- **Delete-API (Phase 2):** `DELETE /qso/{qsoid}` (einzel) und
+  `POST /qso/deletions` (Batch, 1–100 qsoids, jeder einzeln gemeldet).
+  Delete ausschließlich per qsoid — „do not guess“. Lookup-Wege für
+  fehlende qsoids existieren (`POST /logs/{call}/qsos/query`,
+  `GET /logs/{call}/qsos`, `APP_CLUBLOG_QSOID` im Export) — von der
+  Bridge bewusst nicht genutzt (SSOT, siehe Delete-Mirroring).
+- **Queue:** strikt sequenziell, ein INSERT pro QSO, Pacing 1,2 s,
+  Timeout 15 s. Limits (23.12.2026 verifiziert): 60 req/min API-weit
+  (aktuelle UTC-Minute), 500 general/day, 10.000 QSO-Upload-Requests/
+  day (separat); ein Batch (bis 100 QSOs) zählt als EIN Request.
+  Backlogs (z. B. clublog-Enable-Backfill) sollen laut API-Regel über
+  `POST /qso/batch` laufen, nicht als ein Request pro QSO — der
+  Backfill macht das aktuell noch so (Backlog-Item).
+- **User-Agent (verbindliche Form):** Produkt/Version + Callsign des
+  Token-Owners in Klammern — `PT7MSBridge/1.0 (XX1XXX)`. Der
+  Software-Autor-Callsign ist kein Ersatz, wenn eine andere Person das
+  Programm nutzt: der aktuell hardcodete `PT7MS`-UA ist nur für Menos
+  eigenen Account konform; für die verteilte App muss der UA pro
+  Request den Callsign des Token-Owners tragen (Fix ausstehend,
+  Backlog).
+- **Log-Auswahl:** pro Record via `STATION_CALLSIGN`; ohne Call →
+  Queue-Halt wie ein Auth-Problem. Ein Bearer-Token dient allen
+  Rufzeichen des Accounts (Club Log → Settings → API). 403 hat zwei
+  Bedeutungen — Token-Problem oder Callsign-nicht-auf-dem-Account
+  (`error.code`/`message` differenzieren; Halt-Message anpassen).
+  Live belegt 23.12.2026: Upload als `PT7MS/M` mit einem Account ohne
+  dieses Log → 403 „That callsign is not on this account“ — der
+  Error-Body-Fix machte die Ursache sofort sichtbar.
+- **Fehlerklassen (23.12.2026 verifiziert):** 401/403/404/409/422 sind
+  FINAL („do not send that request again") — die Bridge muss 404/409
+  aus dem retryable-Zweig herausnehmen (aktuell noch retryable, Fix
+  ausstehend). 429: `Retry-After` vollständig abwarten (implementiert;
+  zusätzlich `details.retry_after` im Body). 444 (no body): Limit
+  ≥ 20× Allowance — Stop, kein Retry, keine neue Verbindung; die
+  Bridge kennt 444 noch nicht (Fix ausstehend). 500 nach Write:
+  denselben Write nicht sofort wiederholen. authFailed → Queue-Halt
+  bis zur nächsten Settings-Änderung; 429/Netz/5xx → pending, Retry
+  mit Backoff (60 s Start, ×2 bis 15 min); rejected → failed.
+- **Test-Mode-Token:** prüft Writes, speichert nichts — Reply `qsoid:
+  null` + `test_mode: true`. Die null-qsoid wird nie retentiert
+  (implementiert). Kein Test-Mode-Schalter in der Bridge (Entscheidung
+  23.12.2026): Test-Tokens sind Entwicklungswerkzeug — der prod-Token
+  wird in der UI gespeichert; ein Umschalter ließe versehentlich
+  produktiv im Test-Mode laufen („uploaded“-Statistik voll, Club Log
+  leer).
+- **Delete-Mirroring (Phase 2, implementiert 23.12.2026):**
+  `UploadState` erhält ein generisches `remoteID`-Feld (Club Log:
+  qsoid; QRZ bewusst ohne — FETCH-Lookup statt LOGID-Persistenz);
+  jeder Upload-Reply retentiert die ID, Test-Mode-null nie. Delete-Flow:
+  ID vorhanden → `DELETE /qso/{qsoid}` (404 = idempotenter Erfolg — die
+  eigene retentierte ID ist „already gone“); ID fehlt (Bestand vor
+  Phase 2) → `deleteFailed` mit SSOT-Handlungsanleitung (QSO im Source
+  Logger neu speichern → Re-Upload retentiert neue ID → erneut
+  löschen) — Recovery-Query bewusst verzichtet: RUMlogNG ist SSOT, der
+  Verlust ist selbstheilend. Einzel-DELETEs mit Pacing;
+  `POST /qso/deletions` (Batch) nur bei Bedarf. Engine-seitig lief die
+  Target-Registry generisch vor — clublog ist `supportsDeletes: true`.
+
+### Gemeinsame Cloud-TX-Bausteine (Entscheidung 23.12.2026, implementiert)
+
+Vorgabe für künftige Kanäle (hamqth, hrdlog, eqsl …): modularer Aufbau
+mit reusable blocks. `QrzLogbookTX` und `ClubLogTX` duplizierten bis
+dahin Queue, Drain-Loop, Pacing, shouldUpload-Gate, Retry-After-Handling
+und Session-Aufbau — bei vier weiteren Cloud-TX wäre das Muster 6×
+kopiert. **Implementiert und live bestätigt 23.12.2026** (QRZ inkl.
+Edit/Delete über den Baustein; Commits f8f195a/ee0d522):
+`TXUploadEvent` (gemeinsames Event-Modell), `SequencedTXQueue`
+(Baustein, 7 Tests), `CloudTXChannel`/`DeleteMirroringTX` (Protokolle),
+`FanoutTarget`-Registry in der Engine (Fake-Target-Test beweist:
+Target #3 = ein Registry-Eintrag). Zerlegung:
+
+- **Geteilter Baustein (ein Ort):** sequenzielle TX-Queue — Enqueue mit
+  Dedupe-Keys, Drain-Task, Pacing, shouldUpload-Gate pro Record,
+  Event-Reporting an die Engine, `reset()`. Kanal-agnostisch.
+- **Kanalspezifisch (bleibt pro TX):** Request-Bau (Endpoint, Body,
+  Header inkl. User-Agent), Response-Klassifikation als reine testbare
+  Funktion (Status + Body → Event), Log-/Credential-Auswahl pro
+  Record.
+- **Gemeinsames Fehlermodell (alle Cloud-TX):** `transport` (Netzwerk/
+  Timeout) → retryable · `httpFinal` (Club Log: 401/403/404/409/422;
+  QRZ-Spektrum nachziehen) → authHalt oder recordFailed ·
+  `httpRetryable` (429/5xx) → pending + Backoff, Retry-After ehrt ·
+  Ban-Zustände (Club Log 444) → Stop ohne Retry. Error-Body-Parsing
+  pro API als eigene kleine Dekodier-Einheit (Club Log
+  `{"error":{…}}`).
+- **Engine-Seite: Target-Registry statt Hand-Paare** — die Engine führ
+  heute pro Target handgeschriebene Paare (`offerPendingToQrz`/
+  `offerPendingToClublog`, `reportQrzGate`/`reportClublogGate`,
+  `handleQrzEvent`/`handleClublogEvent`, `setQrzAuthHalted`/
+  `setClublogAuthHalted`); jeder Trigger-Punkt muss an jedes Target
+  denken — der Review-Bug vom 23.12.2026 (Offers nur an QRZ) ist
+  genau so entstanden. Ziel: Targets als Registry-Liste (Deskriptor:
+  ID, TX-Instanz, Enabled-Gate, Auth-Halt-Zustand); Offers, Gates,
+  Event-Dispatch und Retry laufen generisch über die Liste — neues
+  Target = ein Registry-Eintrag statt N Stellen anfassen. **Umgesetzt**
+  als `FanoutTarget`-Registry (ID, displayName, TX, Enabled-Gate,
+  supportsDeletes, credentialsLabel, Auth-Halt, Retry-Backoff pro
+  Target, Delete-Queues) mit generischem `handleTXEvent` und einem
+  gemeinsamen Retry-Timer auf den frühesten Target-Deadline.
+- **Ordnung bleibt:** `FanoutEngine` bleibt der Orchestrator (Gates,
+  Offers, Retry-Timer, Store-Mutationen) — die Registry generalisiert
+  nur deren Form; der Baustein ersetzt nur die TX-interne
+  Warteschlange.
+- **Kein Message-Broker-Framework (Entscheidung 23.12.2026):** MQTT &
+  Co. lösen Verteilungsprobleme, die die In-Process-Bridge nicht hat —
+  strikt sequenzielle, gedrosselte Uploads pro Target, Store als
+  Wahrheit (ein Broker wäre eine zweite State-Halte), Deployment-
+  Realität (Zielgruppe ohne Terminal-Affinität). Der Eigenbaustein
+  (~100 Zeilen, getestet) ist kleiner als jede Library-Integration.
+
+### Datenmodell
+
+- `ImportRecord`: hash, callsign, datetime, band, mode, importiertAm, status(imported/pending/error)
+- Persistenz: **JSON** (Entscheidung vom 12.12.2026) unter
+  `~/Library/Application Support/PT7MS Bridge/store.json`.
+  Wechsel zu SQLite bleibt Option, falls der Bestand stark wächst (unwahrscheinlich).
+- **Settings** (`settings.json`, gleicher Ordner): archiveIngest
+  (fldigi-Batches archivieren), udpArchiveEnabled (UDP-Roh-Datagramme
+  archivieren), udpArchivePath (eigener Archiv-Pfad für die UDP-Strecke,
+  Default `~/Documents/PT7MSbridge/archive/udp`), verifyImports,
+  fldigiLogPath, bridgeLogPath, archivePath, clearSourceAfterImport,
+  udpPort, udpEnabled, qrzEnabled, clublogEnabled (Club-Log-TX opt-in,
+  Default aus), logTimestampUTC (bridge.log-Zeitstempel:
+  UTC mit `Z`-Suffix — Default — oder lokal mit Offset; Toggle in
+  General → Diagnostics) — Decoder
+  migrations-fähig (`decodeIfPresent` auf Default, alte Dateien ohne neue Keys
+  bleiben gültig; `saveQsos` ist ersetzt durch die History/Archiv-Trennung:
+  History immer an, Archiv opt-in, für beide Strecken — Entscheidung
+  14.12.2026).
+- **Fan-out-State** (`fanout.json`, gleicher Ordner): `{knownKeys, entries}` —
+  `FanoutEntry` = Record + `receivedAt` + `uploads: [UploadState]` (Status
+  pending/uploaded/failed, attempts, lastError, updatedAt; der State ist
+  bewusst pro QSO+TX). Phase 2 (Club Log): `UploadState` erhält
+  zusätzlich `qsoid` (Retention der Server-Antwort; Test-Mode-null
+  wird nie gespeichert). „Clear history“ leert Einträge **und** Dedupe-Memory:
+  ein Re-Broadcast fügt den QSO neu hinzu und uploadet ihn wieder (QRZ
+  ersetzt seinen eigenen Duplikat-Record per Call/Band/Mode/Datum-Match).
+- **Credentials:** QRZ-API-Keys ausschließlich im macOS Keychain
+  (`KeychainStore`, Security.framework/SecItem, Service „PT7MS Bridge“) —
+  nie im Klartext-State. Ein Account pro Rufzeichen:
+  `qrz.apikey.<CALL>` (Callsign uppercase, Suffixe wie `PT7MS/M` bleiben
+  unverändert — gültige Calls, keine Normalisierung). Der Upload wählt
+  den Key pro Record anhand `STATION_CALLSIGN` (= N1MM `<mycall>`);
+  fehlender Callsign oder fehlender Key hält die Queue wie ein
+  Auth-Problem (Records bleiben pending, Re-Offer nach der nächsten
+  Settings-Änderung).
+- **Club-Log-Token:** ebenfalls Keychain, Account `clublog.token` —
+  ein Bearer-Token für alle Rufzeichen des Accounts (Log-Auswahl pro
+  Record via `STATION_CALLSIGN`); save/load/delete via
+  `KeychainStore`, Eingabe im clublog-Settings-Tab (SecureField,
+  `.settingsChanged` nach Save/Delete).
+- **Keine LOGID-Persistenz (Entscheidung 14.12.2026):** die QRZ-LOGID wird
+  bewusst nicht gespeichert. Stattdessen nutzt die Bridge die
+  Duplikat-Replace-Semantik von QRZ (INSERT eines passenden Records
+  aktualisiert den Bestand; belegt u. a. durch DL2RUMs Utility, das ohne
+  LOGID auskommt) und — für Edits/Deletes (Phase 2b) — den
+  `FETCH`-Lookup (`CALL`/`BETWEEN`/`BAND`-Filter, exakter Zeit-Match
+  clientseitig) plus `ACTION=DELETE` (nimmt nur LOGIDS).
+- **Bridge-Log + Archiv** konfigurierbar (Entscheidung 13.12.2026), Defaults:
+  `~/Documents/PT7MSbridge/bridge.log` (Rotation bridge.log1…5 daneben;
+  Zeitstempel UTC — Default — oder lokal mit Offset, `logTimestampUTC`)
+  und
+  `~/Documents/PT7MSbridge/archive/` (Tagesordner, failed-Batches mit `failed-`-
+  Präfix). Bestehende Files alter Orte werden nicht automatisch migriert.
+- **Archiv = nur Debug (Entscheidung 14.12.2026, Neufassung 15.12.2026):** das
+  Archiv ist ein Debug-Werkzeug, kein Feature: Roh-Input-Mitschnitt der
+  RX-Kanäle — fldigi-ADIF-Batches und UDP-Roh-Datagramme — zur Fehleranalyse
+  (Protokoll-Befunde wie Edit/Delete-Parsing, mtime-Racen, Feldmapping). Es
+  ist kein Backup, keine zweite Datenhaltung und kein Export-Weg: RUMlogNG
+  ist der QSO-SSOT, die Bridge besitzt keinen Logbestand; das Archiv ist
+  jederzeit löschbar, ohne dass Pipeline oder Dedupe davon abhängen.
+  Default OFF (`archiveIngest: false`, `udpArchiveEnabled: false`); Enable
+  nur bei Troubleshooting oder Protokoll-Reverse-Engineering. Kein
+  Lifecycle: die Bridge rotiert, räumt oder migriert Archivinhalte nicht —
+  manuelle Pflege des Nutzers; Clear (History/imported) berührt das Archiv
+  nie (Variante b). Kein Konsumenten-Vertrag: Format und Benennung
+  (`failed-`-Präfix, Tagesordner) können sich ohne Migrationspflicht
+  ändern. Nicht verwechseln mit dem TX-Datei-Export (Roadmap): Export
+  produziert kuratierte ADIF-Dateien aus dem Normalisat; das Archiv speichert
+  rohen Input unverändert. TX-Kanäle archivieren nie. Pfad pro Strecke:
+  `archivePath` (fldigi) und `udpArchivePath` (UDP, Default
+  `~/Documents/PT7MSbridge/archive/udp` = der frühere effektive Ort,
+  Decoder-Migration auf den Default). Beide Tagesordner `<yyyy-MM-dd>/`:
+  fldigi-Batches als `<HHmmss>.adif` (bei Fehlschlag mit `failed-`-Präfix),
+  UDP-Datagramme als `<HHmmss-µs>.xml` (nur
+  contactinfo/contactdelete/contactreplace).
+- **Log-/State-Dateien:** `BridgeLog` liest den Pfad direkt aus settings.json
+  (kein Zirkelbezug zum SettingsStore) und wechselt bei Änderung live.
+  Unter XCTest (Unit-Tests) zielt `BridgeLog.shared` auf
+  `$(TMPDIR)/pt7ms-bridge-tests.log` — Testläufe schreiben nie in die
+  Produktions-log-Datei und lesen im Testprozess auch nicht die echte
+  settings.json.
+  `store.json`/`settings.json` bleiben als interne State-Dateien in
+  Application Support.
+- **Engine/Settings-Kopplung (Fix 13.12.2026):** `ImportEngine` baute seinen
+  Store ursprünglich mit `AppSettings.default` — Nutzer-Settings (z. B.
+  verifyImports) erreichten die Pipeline nicht. Jetzt liest der Engine-Store
+  `SettingsStore.shared.settings` und wird bei `settingsChanged` neu gebaut.
+- **verifyImports-Abgleich (Fix 13.12.2026):** drei Ursachen für dauerhaft
+  fehlgeschlagene Verifikation, alle per Live-Probe/`adifmt`-Vergleich belegt:
+  1. RUMlogNGs `ReadAdif`-Export hat einen Header, der mit `<EOH>` terminiert
+     (ADIF 3.1.7: case-insensitive). Der Parser strippt Header+`<EOH>` vor dem
+     Record-Splitting; ohne das wurde der erste Record als „malformed"
+     verworfen.
+  2. Der ReadAdif-Anker (SQL-Datetime) wird jetzt in **UTC** formatiert —
+     RUMlogNG vergleicht UTC; ohne Zeitzone wurde lokal (-0300) formatiert —
+     plus −60 s Vorlauf (Grenzverhalten `>=`/`>` undokumentiert).
+  3. RUMlogNG mappt beim Export unsere **TIME_OFF in `time_on`** (deterministisch
+     bei allen Test-Imports belegt). Exakter DedupeKey-Vergleich gegen den
+     Export schlägt daher immer fehl; der Verify-Match ist tolerant:
+     call/date/band/mode + remote `time_on` innerhalb unseres
+     [TIME_ON, TIME_OFF]-Fensters (`AdifRecord.isSameQso(as:)`). Der
+     Store-DedupeKey (fldigi-seitig) bleibt unverändert — fldigis TIME_ON ist
+     stabil (Minuten-auflösend, Sekunden 00).
+- **Referenz-Tool (nur Entwicklung):** `~/DATA/exec/adifmt` (adif-multitool,
+  ADIF 3.1.7) als unabhängiger Parser zum Gegenprüfen von fldigi-Log und
+  RUMlogNG-Export. Wird **nicht** mit der App ausgeliefert (kein Nutzen zur
+  Laufzeit, Binary-Provenienz, Lizenz-Ballast im Bundle).
+
+### Signierung / Distribution
+
+- Xcode-Projekt, Developer-ID Application cert, Notarization via `notarytool`,
+  Release-Scripting rein via Shell (`scripts/release.sh`), kein fastlane.
+- **Stand 22.12.2026:** Developer ID Application-Zertifikat angelegt
+  (Team-ID `J2752PCLNY`, Chain über Developer ID G2-Intermediate),
+  Notarytool-Keychain-Profil `PT7MS_NOTARY` eingerichtet (App-spezifisches
+  Passwort, Apple-ID meno@atremar.com).
+- Keine Sandboxing (App braucht FSEvents + Apple Events) — bewusste Entscheidung,
+  dokumentiert im Support.
+
+## Zielbild: Hub-and-Spoke mit RUMlogNG als QSO-SSOT
+
+Das Master-Logbook wird ausschließlich in RUMlogNG gepflegt; die Bridge
+verwaltet selbst keinen Logbestand — sie wartet, dedupliziert und routet.
+Architektur: **Hub-and-Spoke** — RUMlogNG ist der zentrale Hub, Kanäle sind
+austauschbare Spoke-Bausteine:
+
+```
+RX-Channels ──► Normalize ──► Dedupe ──(Ingest: SaveAdif)──► RUMlogNG (SSOT)
+  fldigi          (AdifRecord)  (Store)                        │
+  ADIF-Datei                                                   │ UDP-Broadcast
+  Cabrillo-Datei                                               ▼
+  UDP N1MM                                          UDP-Listener (Bridge)
+  UDP WSJT-X                                                 │
+                                                             ▼ Fan-out
+                                        Upload-State (pro QSO+TX, Retry)
+                                          │
+      qrz.com · clublog.org · hamqth.com · hrdlog.net · eqsl.cc
+                                          │
+                              ADIF-Datei · Cabrillo-Datei (Export)
+```
+
+- **RX-Channels (Input, Spokes):** liefern QSOs *in* den Hub.
+  - *fldigi* — File-Watch log.adif (ADIF), implementiert.
+  - *ADIF-Datei* — manueller Import (Datei wählen/Drag&Drop), z. B.
+    Rückimport aus anderen Loggern. Rolle: Rückimport → Ingest nach
+    RUMlogNG (der Cloud-Abgleich ist ein eigener Flow, siehe
+    „ADIF-Rollen“).
+  - *Cabrillo-Datei* — Contest-Log-Import, Parser wandelt in Records.
+  - *UDP N1MM* — ContactInfo (XML), Port konfigurierbar (N1MM+ default
+    2333; Meno: 12060), Quelle: RUMlogNG-Broadcast — **implementiert
+    13./14.12.2026** (Phase 1, live getestet).
+  - *UDP WSJT-X* — Port konfigurierbar (default 2237; Meno: 2222).
+    Offen: Quelle RUMlogNG oder WSJT-X direkt — vor Implementierung klären.
+- **TX-Channels (Output, Spokes):** empfangen QSOs *aus* dem Hub.
+  - *RUMlogNG* — SaveAdif (implementiert).
+  - *qrz.com Logbook* — HTTPS-API, Auth: API-Key allein (der Key
+    identifiziert das Logbook); **Achtung Live-Befund 14.12.2026:**
+    `STATION_CALLSIGN` im ADIF muss zum Logbook-Callsign passen, sonst
+    FAIL „wrong station_callsign for this logbook“. Upload implementiert
+    (Phase 2a, 14.12.2026): INSERT-only, keine LOGID-Persistenz (siehe
+    Datenmodell); Edit/Delete-Mirroring implementiert und live bestätigt
+    (Phase 2b, 14.12.2026 — Protokoll-Fakten siehe Datenfluss 8);
+    API-Key-Auswahl pro Rufzeichen (15.12.2026) live bestätigt
+    (23.12.2026, Upload/Edit/Delete als PT7MS/M); UA
+    `PT7MSBridge/<version>` ohne Callsign (Doku-Format für verteilte
+    Apps, 23.12.2026, live bestätigt — Club Log verlangt dagegen den
+    Operator-Callsign).
+  - *clublog.org* — REST API v1, Auth: Bearer-Token (22.12.2026
+    implementiert, Phase 1 = INSERT-only — die Bridge, nicht die API:
+    Edits laufen über `updated`, Delete per qsoid (Phase 2 implementiert
+    und live bestätigt 23.12.2026 — QSO angelegt und wieder gelöscht);
+    live bestätigt 23.12.2026 —
+    Test-Mode-Token (Pipeline-Check) und prod-Upload; Details siehe
+    „Cloud-TX: Club Log“).
+  - *hamqth.com* — HTTPS-API, Auth: Callsign + Password.
+  - *hrdlog.net* — HTTPS-Upload, Auth: Callsign + Code.
+  - *eqsl.cc* — HTTPS-Upload, Auth: Callsign + Password.
+  - *ADIF-Datei* — Datei-Export (Backup/Zweitlogger).
+  - *Cabrillo-Datei* — Contest-Report-Export.
+
+**Feste Topologie, erweiterbare Kanäle** (Entscheidung 13.12.2026):
+
+- Zwei Streckenklassen: **Ingest** (RX → RUMlogNG, via SaveAdif) und
+  **Fan-out** (RUMlogNG-UDP-Broadcast → Cloud-TX). Der Broadcast-Beleg,
+  dass ein QSO im Master-Logbook steht, ist zugleich der Upload-Trigger.
+- **Keine direkten RX→Cloud-Routen: Ein QSO, der nicht in RUMlogNG ist,
+  wird nicht hochgeladen. Die Loop-Falle (UDP-Paket zurück an RUMlogNG
+  routen) ist damit strukturell ausgeschlossen.
+- **ADIF-Rollen statt universellem Routing (Entscheidung 23.12.2026):**
+  Die Bridge ist strukturell eine Routing Engine (Channel-Protokolle,
+  Hub-and-Spoke), aber bewusst KEIN freies n:n-Routing — RUMlogNG
+  bleibt der Trennpunkt. Drei feste ADIF-Rollen: **Rückimport**
+  (fremdes Log → Ingest → RUMlogNG), **Abgleich** (RUMlogNG-Export →
+  Fan-out → aktivierte Cloud-TX: Re-Upload des Bestands, Server-Dedupe
+  `duplicate`/`updated` = „schon da“ — die Antworten sind der Report;
+  der Export ist der statische Broadcast-Ersatz, SSOT per Konstruktion
+  erfüllt) und **Export** (kuratiertes ADIF aus dem Normalisat). Keine
+  Route von beliebigen Files direkt in die Clouds — die Bridge kann
+  eine Datei-Ursprung nicht verifizieren, ein UDP-Broadcast schon.
+- **Quelle des Broadcasts ist austauschbar** (14.12.2026): der N1MM-UDP-
+  Listener akzeptiert jedes N1MM-kompatible Logger-Programm (RUMlogNG,
+  N1MM+, MacLoggerDX, …); die SSOT-Policy bleibt beim sendenden Logger —
+  die Bridge uploadet nur, was der Broadcast belegt. Die Doku nennt
+  RUMlogNG als Primärquelle, nicht als einzige.
+- **Erweiterbarkeit:** Jeder Kanal implementiert ein schmales
+  Channel-Protokoll (RX: `receive → AdifRecord`-artiges Normalisat;
+  TX: `send(record)` mit eigenem Status/Retry) — **implementiert 13.12.2026**
+  (`RXChannel`/`TXChannel`/`QSOFormatParser`, siehe Komponenten). Neue Kanäle =
+  Protokoll implementieren + registrieren — Hub und Pipeline-Kern bleiben
+  unangetastet. Konfigurierbar pro Kanal: aktiv/inaktiv, kanalspezifische
+  Settings (Pfade, Ports), pro Cloud-TX zusätzlich Credentials.
+- **Die zwei Stränge teilen den Record-Typ, aber nicht den State:**
+  `AdifRecord` ist das gemeinsame Normalisat (macht Kanäle interoperabel),
+  aber Dedupe/Store sind pro Strecke. Lektion vom 13.12.2026 (RUMlogNG
+  mappt TIME_OFF in sein exportiertes `time_on`): RUMlogNG-Verifikation
+  gehört in die Ingest-Strecke, nie in die Fan-out-Strecke.
+- **Credentials:** API-Keys/Passwörter ausschließlich im macOS Keychain —
+  nie im Repo, nie im Klartext in store.json/settings.json. Cloud-TX sind
+  opt-in (Toggle pro Target). Datei-basierte TX (ADIF/Cabrillo) brauchen
+  weder Netz noch Keychain — gute erste Protokoll-Erprobung nach Ingest.
+- **UI-Folge:** Sidebar-RX/TX-Gruppierung implementiert 13./14.12.2026
+  (RX: fldigi, N1MM UDP; TX: RUMlogNG, qrz.com; clublog 22.12.2026).
+
+## Risiken & Security
+
+- **Apple-Event-Berechtigung:** Beim ersten SaveAdif-Versuch macOS-Prompt; Hinweis über
+  awaitingPermission-Badge + System-Settings-Link in Menüleiste und Hauptfenster
+  (Setup-Wizard zurückgestellt, Entscheidung 15.12.2026). Ohne Freigabe → Status
+  „Warte auf Berechtigung" + Retry-Mechanismus.
+- **Privacy:** Keine externen Netzzugriffe in der Import-Pipeline.
+  Cloud-TX (QRZ, ClubLog, …) sind opt-in mit Keychain-Credentials und
+  ändern das — siehe Zielbild (Hub-and-Spoke). Bridge-Log und Archiv liegen per
+  Default in `~/Documents/PT7MSbridge/` (nutzer-konfigurierbar), interne
+  State-Dateien in `~/Library/Application Support/PT7MS Bridge/`.
+- **UDP-Fan-out ohne Absender-Authentifizierung (Protokoll-Gegebenheit,
+  akzeptiertes Restrisiko):** Der N1MM-Listener nimmt Broadcasts aus dem
+  lokalen Netz an ( Quelle austauschbar, Entscheidung 14.12.2026;
+  Absender-IP-Filter verworfen — Heimnetz-Bewertung, C-01 (a)). Möglich
+  bleibt: gefälschte `<contactinfo>` schleust QSOs in die QRZ-Spiegelung
+  ein (sichtbar, manuell löschbar); gefälschte `<contactdelete>` mit
+  geratener Call+QSO-Zeit kann eine Entry entfernen (irreversibel). Die
+  strikte GUID-Only-Delete-Policy (C-01 (b), WP-5) ist am Abend des
+  15.12.2026 revidiert — RUMlogNG sendet im `<contactdelete>` keine GUID
+  (Live-Befund), strikt GUID-only blockte alle realen Deletes. Match
+  seither GUID-zuerst, sonst Call+QSO-Datum+Time (= Edit-Semantik).
+  Schutzhülle: Store-Match Pflicht (die Bridge löscht nur selbst gesehene
+  QSOs, nur mit bekanntem Upload-State), 2-s-Debounce, FETCH ±90 s +
+  TYPE:ADIF-Filter, Truncation-Guard (C-06).
+- **Nicht-Sandboxed:** Bewusste Entscheidung, da FSEvents+AppleEvents ohne Sandbox
+  einfacher; restliches Risiko gering (keine Netzwerk-API, klare Input-Quelle =
+  lokale ADIF-Datei).
+- **fldigi-Sonderfälle:** fldigi schreibt log.adif teils kontinuierlich, der Watch muss
+  Ende-der-Datei-Checks und Pause-/Resume-Situationen aushalten (kein Hard-Fail,
+  sondern Graceful-Reschedule).
+
+## Rollout / Migration
+
+- v1: Parallelbetrieb möglich (alte LaunchAgents vs. PT7MS Bridge) — würde Dupes
+  erzeugen, daher:
+  - **Interner Rollout (Meno):** alte Agents unloaden (`launchctl unload`), Config
+    beibehalten, PT7MS Bridge installieren. Repo `fldigi_rumlog` wird deprecated
+    markiert (Frontmatter `status: deprecated`, `replaced_by: pt7ms-log-bridge`).
+  - **Externer Rollout (HAMs):** frische Installation, kein Legacy-Konflikt.
+- **Testing:** Unit-Tests für Parser (inkomplette Records, Encoding) + Store (Dedupe),
+  Integrationstest mit manuell hergestellter log.adif.
+- **Rollback:** alte LaunchAgents existieren noch (Backup), reaktivierbar.
+
+## Offene Punkte
+
+1. ~~App-Name~~ → **PT7MS Bridge** entschieden (12.12.2026).
+2. ~~Store-Format~~ → **JSON** entschieden (12.12.2026).
+3. **SaveAdif-Retry-Verhalten bei Dialogblockaden** (z.B. RUMlogNG hat Modal offen,
+   SaveAdif failen/hängen möglich): Retry-Mechanismus definieren (2–3 Versuche, dann
+   Warten + sichtbarer Fehlerstatus) — **Meno überlegt noch**.
+4. ~~Notarization/Enrollment~~ → **Enrollment abgeschlossen** (22.12.2026,
+   Membership aktiv, Zahlung erfolgreich) — Notarization nicht mehr blockiert;
+   Developer-ID-Zertifikat + Notarytool-Profil stehen (22.12.2026);
+   Release-Scripting folgt.
+5. **RUMlogNG automatisch mitstarten**, wenn nicht läuft? (Default: nein, nur Status
+   anzeigen; Nutzende entscheiden.)
+6. ~~Fan-out Phase 2b (Edit/Delete)~~ → implementiert und live bestätigt
+   (14.12.2026, d5f4413); RUMlog-Protokoll und QRZ-Besonderheiten sind in
+   Datenfluss 8 dokumentiert. ~~ClubLog-TX~~ → Phase 1 (INSERT-only)
+   implementiert (22.12.2026), live bestätigt (23.12.2026, prod-Upload);
+   API-Fakten verifiziert, Phase 2 konkretisiert
+   (23.12.2026, siehe „Cloud-TX: Club Log“). ~~ClubLog Phase 2~~ →
+   implementiert und live bestätigt (23.12.2026: remoteID-Retention +
+   Delete-Mirroring, Recovery verzichtet — SSOT; QSO angelegt und
+   gelöscht in Club Log und qrz.com). Weiter: WSJT-X-Quelle klären,
+   Duplikat-REASON-Wording von QRZ im Live-Test verifizieren.

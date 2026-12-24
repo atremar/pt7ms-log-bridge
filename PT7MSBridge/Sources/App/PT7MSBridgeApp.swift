@@ -1,0 +1,196 @@
+import SwiftUI
+import AppKit
+import Combine
+
+/// Scenes: the status-item popover (MenuBarController) plus the main
+/// management window (MainWindowView: General / Channels / About / Quit).
+/// MenuBarExtra was replaced by a direct NSStatusItem: its label only
+/// re-renders on interaction, so the icon color would not change on the fly.
+@main
+struct PT7MSBridgeApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+
+    var body: some Scene {
+        Window("PT7MS Bridge", id: "main") {
+            MainWindowView()
+                .environmentObject(StatusModel.shared)
+                .environmentObject(FanoutStatusModel.shared)
+                .environmentObject(SettingsStore.shared)
+        }
+    }
+}
+
+/// Backing delegate: owns the services and lifecycle.
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    let statusModel = StatusModel.shared
+    let fanoutModel = FanoutStatusModel.shared
+    private lazy var importEngine = ImportEngine()
+    private lazy var fanoutEngine = FanoutEngine()
+    private let menuBarController = MenuBarController()
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        importEngine.onStatusChange = { [weak self] state in
+            Task { @MainActor in self?.statusModel.apply(state) }
+        }
+        importEngine.onCountsChange = { [weak self] pending, imported, failed, entries, didImport in
+            Task { @MainActor in
+                self?.statusModel.pendingCount = pending
+                self?.statusModel.importedCount = imported
+                self?.statusModel.failedCount = failed
+                self?.statusModel.entries = entries
+                if didImport {
+                    self?.statusModel.lastImportAt = Date()
+                }
+            }
+        }
+        importEngine.start()
+
+        fanoutEngine.onStateChange = { [weak self] state in
+            Task { @MainActor in self?.fanoutModel.apply(state) }
+        }
+        fanoutEngine.onCountsChange = { [weak self] received, counts, entries in
+            Task { @MainActor in
+                self?.fanoutModel.updateCounts(received: received, counts: counts,
+                                                entries: entries)
+            }
+        }
+        fanoutEngine.onTargetAuthHalt = { [weak self] targetID, halted in
+            Task { @MainActor in self?.fanoutModel.setAuthHalted(targetID, halted) }
+        }
+        fanoutEngine.start()
+
+        menuBarController.setup(statusModel: statusModel, fanoutModel: fanoutModel)
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        importEngine.stop()
+        fanoutEngine.stop()
+    }
+}
+
+/// Owns the menu bar status item and its popover. Updates the tinted icon
+/// immediately whenever the status or fanout model changes, or settings
+/// flip, plus a periodic probe so RUMlog start/stop shows on the fly
+/// (no click needed).
+@MainActor
+final class MenuBarController: NSObject {
+    private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+    private let popover = NSPopover()
+    private weak var statusModel: StatusModel?
+    private weak var fanoutModel: FanoutStatusModel?
+    private var cancellables = Set<AnyCancellable>()
+    private var probeTimer: Timer?
+    /// Tinted icon cache per overall signal: `nsColor` spawns fresh NSColor
+    /// instances on every call (NSColor is not Hashable), but only a handful
+    /// of discrete colors exist — keyed here by the hashable signal.
+    private var iconCache: [MenuBarSignal: NSImage] = [:]
+
+    func setup(statusModel: StatusModel, fanoutModel: FanoutStatusModel) {
+        self.statusModel = statusModel
+        self.fanoutModel = fanoutModel
+
+        popover.contentSize = NSSize(width: 296, height: 200)
+        popover.behavior = .transient
+        let popoverRoot = NSHostingController(rootView:
+            MenuBarView()
+                .environmentObject(statusModel)
+                .environmentObject(fanoutModel)
+                .environmentObject(SettingsStore.shared)
+        )
+        // Auto-size the popover to the SwiftUI content so it grows with the
+        // channel list (clublog comes later).
+        popoverRoot.sizingOptions = .preferredContentSize
+        popover.contentViewController = popoverRoot
+
+        if let button = statusItem.button {
+            button.action = #selector(togglePopover(_:))
+            button.target = self
+        }
+        updateIcon()
+
+        // Redraw the icon on every status-model, fanout-model or settings
+        // mutation (the overall signal reads all three).
+        statusModel.objectWillChange
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.updateIcon() }
+            .store(in: &cancellables)
+        fanoutModel.objectWillChange
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.updateIcon() }
+            .store(in: &cancellables)
+        SettingsStore.shared.objectWillChange
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.updateIcon() }
+            .store(in: &cancellables)
+
+        // Periodic probe: RUMlogNG start/stop without any import event
+        // still flips the icon color within ~5 s.
+        probeTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.statusModel?.refreshTargetStatus() }
+        }
+    }
+
+    private func updateIcon() {
+        guard let model = statusModel, let fanout = fanoutModel else { return }
+        let settings = SettingsStore.shared.settings
+        let signal = MenuBarSignal.resolve(healths: MenuBarSignal.currentHealths(
+            status: model, fanout: fanout,
+            qrzEnabled: settings.qrzEnabled,
+            clublogEnabled: settings.clublogEnabled))
+        if let cached = iconCache[signal] {
+            statusItem.button?.image = cached
+            return
+        }
+        let icon = Self.tintedMenuBarIcon(color: signal.nsColor)
+        iconCache[signal] = icon
+        statusItem.button?.image = icon
+    }
+
+    @objc private func togglePopover(_ sender: Any?) {
+        guard let button = statusItem.button else { return }
+        if popover.isShown {
+            popover.performClose(sender)
+        } else {
+            popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+            popover.contentViewController?.view.window?.makeKey()
+        }
+    }
+
+    /// macOS renders menu-bar icons as templates (forced monochrome), so we
+    /// hand over a pre-tinted NSImage with isTemplate=false instead. Never
+    /// force-unwraps: a missing SF Symbol falls back to a plainer symbol and,
+    /// as a last resort, to a plain tinted bitmap — a menu-bar app must not
+    /// crash at startup over an icon.
+    static func tintedMenuBarIcon(color: NSColor) -> NSImage {
+        let base = NSImage(systemSymbolName: "antenna.radiowaves.left.and.right",
+                           accessibilityDescription: "PT7MS Bridge")
+            ?? NSImage(systemSymbolName: "dot.radiowaves.left.and.right",
+                       accessibilityDescription: "PT7MS Bridge")
+        guard let base else {
+            let shape = NSImage(size: NSSize(width: 16, height: 16))
+            shape.lockFocus()
+            color.setFill()
+            NSRect(origin: .zero, size: shape.size).fill()
+            shape.unlockFocus()
+            shape.isTemplate = false
+            return shape
+        }
+        let configured = base.withSymbolConfiguration(.init(pointSize: 14, weight: .regular)) ?? base
+        let tinted = configured.tinted(with: color)
+        tinted.isTemplate = false
+        return tinted
+    }
+}
+
+extension NSImage {
+    /// Returns a copy tinted with the given color (source-atop fill).
+    func tinted(with color: NSColor) -> NSImage {
+        let result = copy() as! NSImage
+        result.lockFocus()
+        color.set()
+        NSRect(origin: .zero, size: result.size).fill(using: .sourceAtop)
+        result.unlockFocus()
+        return result
+    }
+}
