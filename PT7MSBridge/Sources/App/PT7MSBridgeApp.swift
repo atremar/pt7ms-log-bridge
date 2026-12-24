@@ -17,6 +17,7 @@ struct PT7MSBridgeApp: App {
                 .environmentObject(FanoutStatusModel.shared)
                 .environmentObject(SettingsStore.shared)
                 .environmentObject(LegacyAgentStatus.shared)
+                .environmentObject(QsoUploadUtilityMonitor.shared)
         }
     }
 }
@@ -61,6 +62,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         fanoutEngine.start()
 
+        // Rival-uploader gate: QSO Upload Utility uploads the same
+        // RUMlogNG broadcasts — parallel runs would upload every QSO
+        // twice. The engine gates offers while it runs and re-offers
+        // pending records once it quits.
+        fanoutEngine.conflictGate = {
+            QsoUploadUtilityMonitor.shared.isRunning
+                ? "QSO Upload Utility is running" : nil
+        }
+        QsoUploadUtilityMonitor.shared.onRunningChange = { [weak self] running in
+            guard !running else { return }
+            self?.fanoutEngine.conflictCleared()
+        }
+
         menuBarController.setup(statusModel: statusModel, fanoutModel: fanoutModel)
 
         // Legacy AutoImport agents duplicate imports into RUMlogNG —
@@ -102,6 +116,7 @@ final class MenuBarController: NSObject {
                 .environmentObject(statusModel)
                 .environmentObject(fanoutModel)
                 .environmentObject(SettingsStore.shared)
+                .environmentObject(QsoUploadUtilityMonitor.shared)
         )
         // Auto-size the popover to the SwiftUI content so it grows with the
         // channel list (clublog comes later).
@@ -128,6 +143,10 @@ final class MenuBarController: NSObject {
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.updateIcon() }
             .store(in: &cancellables)
+        QsoUploadUtilityMonitor.shared.objectWillChange
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.updateIcon() }
+            .store(in: &cancellables)
 
         // Periodic probe: RUMlogNG start/stop without any import event
         // still flips the icon color within ~5 s.
@@ -142,7 +161,8 @@ final class MenuBarController: NSObject {
         let signal = MenuBarSignal.resolve(healths: MenuBarSignal.currentHealths(
             status: model, fanout: fanout,
             qrzEnabled: settings.qrzEnabled,
-            clublogEnabled: settings.clublogEnabled))
+            clublogEnabled: settings.clublogEnabled,
+            conflict: QsoUploadUtilityMonitor.shared.isRunning))
         if let cached = iconCache[signal] {
             statusItem.button?.image = cached
             return

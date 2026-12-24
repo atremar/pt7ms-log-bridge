@@ -28,6 +28,10 @@ final class FanoutEngine {
     /// Emitted when a target's auth gate flips (an auth failure sets it, a
     /// settings change clears it).
     var onTargetAuthHalt: ((_ targetID: String, _ halted: Bool) -> Void)?
+    /// Injected conflict gate: returns a reason while a rival uploader
+    /// (QSO Upload Utility) is running, nil otherwise. Injected by the
+    /// AppDelegate — keeps Core free of AppKit and the gate testable.
+    var conflictGate: (() -> String?)?
 
     /// One registered cloud TX target (design doc "Target-Registry statt
     /// Hand-Paare"): identity, the channel, the enablement gate and the
@@ -264,6 +268,10 @@ final class FanoutEngine {
             reportGate(target, "disabled in settings", pending: pending.count)
             return
         }
+        if let conflict = conflictGate?() {
+            reportGate(target, conflict, pending: pending.count)
+            return
+        }
         if target.authHalted {
             reportGate(target, "waiting for a valid \(target.credentialsLabel)", pending: pending.count)
             return
@@ -325,6 +333,10 @@ final class FanoutEngine {
         let settings = SettingsStore.shared.settings
         guard target.isEnabled(settings), !target.authHalted else {
             BridgeLog.shared.info("\(target.displayName) delete waiting (disabled or missing \(target.credentialsLabel)): \(target.pendingDeletes.count) queued.")
+            return
+        }
+        if let conflict = conflictGate?() {
+            BridgeLog.shared.info("\(target.displayName) delete waiting (\(conflict)): \(target.pendingDeletes.count) queued.")
             return
         }
         guard let deleteTX = target.tx as? DeleteMirroringTX else { return }
@@ -519,6 +531,15 @@ final class FanoutEngine {
         guard target.authHalted != halted else { return }
         target.authHalted = halted
         onTargetAuthHalt?(target.id, halted)
+    }
+
+    /// Conflict cleared (QSO Upload Utility quit): re-offer everything
+    /// that piled up while the rival uploader was running. Wired to the
+    /// monitor's onRunningChange by the AppDelegate.
+    func conflictCleared() {
+        guard isRunning else { return }
+        offerPendingToAllTargets()
+        offerPendingDeletes()
     }
 
     // MARK: - Counts

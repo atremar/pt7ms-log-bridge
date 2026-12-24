@@ -14,6 +14,7 @@ struct RoutingView: View {
     @EnvironmentObject private var status: StatusModel
     @EnvironmentObject private var fanout: FanoutStatusModel
     @EnvironmentObject private var settings: SettingsStore
+    @EnvironmentObject private var conflict: QsoUploadUtilityMonitor
 
     var body: some View {
         VStack(spacing: 16) {
@@ -30,8 +31,10 @@ struct RoutingView: View {
 
                 let fldigi = status.channelHealth
                 let udp = fanout.udpHealth(clublogEnabled: settings.settings.clublogEnabled)
-                let qrz = fanout.qrzHealth(enabled: settings.settings.qrzEnabled)
-                let clublog = fanout.clublogHealth(enabled: settings.settings.clublogEnabled)
+                let qrz = fanout.qrzHealth(enabled: settings.settings.qrzEnabled,
+                                            conflict: conflict.isRunning)
+                let clublog = fanout.clublogHealth(enabled: settings.settings.clublogEnabled,
+                                                   conflict: conflict.isRunning)
                 // The hub node shows up/down directly — the target
                 // provider's "up = .off" mapping serves the menu bar icon
                 // resolver, not node dots.

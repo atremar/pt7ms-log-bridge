@@ -123,12 +123,13 @@ enum MenuBarSignal: Hashable {
     /// Main-actor only: reads @MainActor-isolated status model properties.
     @MainActor
     static func currentHealths(status: StatusModel, fanout: FanoutStatusModel,
-                               qrzEnabled: Bool, clublogEnabled: Bool) -> [ChannelHealth] {
+                               qrzEnabled: Bool, clublogEnabled: Bool,
+                               conflict: Bool = false) -> [ChannelHealth] {
         [status.rumlogHealth,
          status.channelHealth,
          fanout.udpHealth(clublogEnabled: clublogEnabled),
-         fanout.qrzHealth(enabled: qrzEnabled),
-         fanout.clublogHealth(enabled: clublogEnabled)]
+         fanout.qrzHealth(enabled: qrzEnabled, conflict: conflict),
+         fanout.clublogHealth(enabled: clublogEnabled, conflict: conflict)]
     }
 }
 
@@ -181,6 +182,7 @@ private struct ChannelListPane: View {
     @EnvironmentObject private var status: StatusModel
     @EnvironmentObject private var fanout: FanoutStatusModel
     @EnvironmentObject private var settings: SettingsStore
+    @EnvironmentObject private var conflict: QsoUploadUtilityMonitor
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -207,8 +209,10 @@ private struct ChannelListPane: View {
                     .foregroundStyle(.secondary)
             }
             ChannelRow(data: fanout.udpHealth(clublogEnabled: settings.settings.clublogEnabled))
-            ChannelRow(data: fanout.qrzHealth(enabled: settings.settings.qrzEnabled))
-            ChannelRow(data: fanout.clublogHealth(enabled: settings.settings.clublogEnabled))
+            ChannelRow(data: fanout.qrzHealth(enabled: settings.settings.qrzEnabled,
+                                             conflict: conflict.isRunning))
+            ChannelRow(data: fanout.clublogHealth(enabled: settings.settings.clublogEnabled,
+                                                  conflict: conflict.isRunning))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, 4)

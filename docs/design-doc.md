@@ -1,7 +1,7 @@
 ---
 title: DesignDoc — PT7MS Bridge
-version: '1.50'
-timestamp: '2026-12-24T09:46:09-0300'
+version: '1.51'
+timestamp: '2026-12-24T09:57:57-0300'
 type: design-doc
 created: '2026-12-12'
 author: meno
@@ -708,6 +708,17 @@ RX-Channels ──► Normalize ──► Dedupe ──(Ingest: SaveAdif)──�
   N1MM+, MacLoggerDX, …); die SSOT-Policy bleibt beim sendenden Logger —
   die Bridge uploadet nur, was der Broadcast belegt. Die Doku nennt
   RUMlogNG als Primärquelle, nicht als einzige.
+- **Rival-Uploader-Gate (Entscheidung 24.12.2026):** QSO Upload Utility
+  (`de.dl2rum.QSO-Upload-Utility`, das Companion-Tool des RUMlogNG-Autors)
+  lauscht auf demselben UDP-Broadcast und lädt in dieselben Clouds —
+  Parallelbetrieb würde jedes QSO doppelt hochladen. Vier Schichten:
+  `QsoUploadUtilityMonitor` (NSWorkspace-Beobachtung, Bundle-ID primär,
+  Namens-Fallback; hidden gilt als laufend, nur Quit hebt das Gate),
+  Engine-Gate (`conflictGate` vor jedem Offer, Records bleiben pending),
+  Arm-Block (Upload-Toggles verweigern das Scharfschalten solange das
+  Tool läuft, inkl. Quit-Button) und Auto-Reoffer nach Beenden
+  (`conflictCleared`). Der Menu-Bar-Icon zeigt Attention, solange TX
+  scharf + Konflikt aktiv.
 - **Erweiterbarkeit:** Jeder Kanal implementiert ein schmales
   Channel-Protokoll (RX: `receive → AdifRecord`-artiges Normalisat;
   TX: `send(record)` mit eigenem Status/Retry) — **implementiert 13.12.2026**

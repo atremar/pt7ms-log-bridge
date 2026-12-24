@@ -163,9 +163,16 @@ extension FanoutStatusModel {
     /// qrz.com channel health, driven by the settings opt-in. An auth hold
     /// (missing/invalid key) is attention and shown here: the menu bar icon
     /// already turns red for it, and a green row under a red icon would be
-    /// misleading (decision 22.12.2026).
-    func qrzHealth(enabled: Bool) -> ChannelHealth {
+    /// misleading (decision 22.12.2026). A rival-uploader conflict (QSO
+    /// Upload Utility running) is attention too (decision 24.12.2026).
+    func qrzHealth(enabled: Bool, conflict: Bool = false) -> ChannelHealth {
         guard enabled else { return .off(.qrzTX) }
+        if conflict {
+            return ChannelHealth(id: .qrzTX, severity: .attention,
+                                 stateText: "conflict",
+                                 detailText: "QSO Upload Utility is running — quit it (TX → qrz.com → Settings)",
+                                 statsText: qrzStats, statsFailedText: qrzFailedSuffix)
+        }
         if qrzAuthHalted {
             return ChannelHealth(id: .qrzTX, severity: .attention,
                                  stateText: "auth hold",
@@ -186,9 +193,16 @@ extension FanoutStatusModel {
 
     /// clublog channel health, driven by the settings opt-in. An auth hold
     /// (missing/invalid token) is attention and shown here, mirroring
-    /// qrz.com.
-    func clublogHealth(enabled: Bool) -> ChannelHealth {
+    /// qrz.com. A rival-uploader conflict (QSO Upload Utility running) is
+    /// attention too (decision 24.12.2026).
+    func clublogHealth(enabled: Bool, conflict: Bool = false) -> ChannelHealth {
         guard enabled else { return .off(.clublogTX) }
+        if conflict {
+            return ChannelHealth(id: .clublogTX, severity: .attention,
+                                 stateText: "conflict",
+                                 detailText: "QSO Upload Utility is running — quit it (TX → clublog → Settings)",
+                                 statsText: clublogStats, statsFailedText: clublogFailedSuffix)
+        }
         if clublogAuthHalted {
             return ChannelHealth(id: .clublogTX, severity: .attention,
                                  stateText: "auth hold",

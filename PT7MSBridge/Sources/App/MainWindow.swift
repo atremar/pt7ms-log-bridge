@@ -918,6 +918,7 @@ private struct QrzChannelDetailView: View {
 private struct QrzStatusSection: View {
     @EnvironmentObject private var fanout: FanoutStatusModel
     @EnvironmentObject private var settings: SettingsStore
+    @EnvironmentObject private var conflict: QsoUploadUtilityMonitor
     @State private var keyCallsigns: [String] = []
 
     var body: some View {
@@ -955,12 +956,14 @@ private struct QrzStatusSection: View {
     private var statusColor: Color {
         if !settings.settings.qrzEnabled { return Color(red: 1.0, green: 0.72, blue: 0.0) }
         if keyCallsigns.isEmpty { return .red }
+        if conflict.isRunning { return .orange }
         return fanout.qrzAuthHalted ? .orange : .green
     }
 
     private var statusText: String {
         if !settings.settings.qrzEnabled { return "Upload disabled" }
         if keyCallsigns.isEmpty { return "API key missing" }
+        if conflict.isRunning { return "Uploads waiting \u{2014} QSO Upload Utility is running" }
         return fanout.qrzAuthHalted
             ? "Uploads halted \u{2014} check the API key"
             : "Enabled \u{2014} waiting for broadcasts"
@@ -969,6 +972,7 @@ private struct QrzStatusSection: View {
 
 private struct QrzSettingsView: View {
     @EnvironmentObject private var settings: SettingsStore
+    @EnvironmentObject private var conflict: QsoUploadUtilityMonitor
     @State private var callText = ""
     @State private var keyText = ""
     @State private var keyCallsigns: [String] = []
@@ -976,7 +980,17 @@ private struct QrzSettingsView: View {
     private var qrzEnabledBinding: Binding<Bool> {
         Binding(
             get: { settings.settings.qrzEnabled },
-            set: { settings.update(settings.settings.with(qrzEnabled: $0)) }
+            set: { enabled in
+                // Arming is blocked while the rival uploader runs — the
+                // engine would gate every upload anyway; the refusal plus
+                // the red caption below explain why. Disarming is always
+                // allowed.
+                guard !enabled || !conflict.isRunning else {
+                    BridgeLog.shared.info("qrz.com enable refused: QSO Upload Utility is running.")
+                    return
+                }
+                settings.update(settings.settings.with(qrzEnabled: enabled))
+            }
         )
     }
 
@@ -989,6 +1003,15 @@ private struct QrzSettingsView: View {
                 Text("Opt-in. Requires a QRZ subscription with the \"XML Logbook Data\" feature. Every QSO is uploaded as its own INSERT call, paced at about one per second.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                if conflict.isRunning {
+                    Text("QSO Upload Utility is running — quit it before enabling uploads. Parallel runs would upload every QSO twice.")
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                    Button("Quit QSO Upload Utility") {
+                        conflict.requestQuit()
+                    }
+                    .controlSize(.small)
+                }
             }
             settingsSection("API keys") {
                 // One key per callsign: the QSO's STATION_CALLSIGN picks
@@ -1188,6 +1211,7 @@ private struct ClublogChannelDetailView: View {
 private struct ClublogStatusSection: View {
     @EnvironmentObject private var fanout: FanoutStatusModel
     @EnvironmentObject private var settings: SettingsStore
+    @EnvironmentObject private var conflict: QsoUploadUtilityMonitor
     @State private var hasToken = false
 
     var body: some View {
@@ -1220,12 +1244,14 @@ private struct ClublogStatusSection: View {
     private var statusColor: Color {
         if !settings.settings.clublogEnabled { return Color(red: 1.0, green: 0.72, blue: 0.0) }
         if !hasToken { return .red }
+        if conflict.isRunning { return .orange }
         return fanout.clublogAuthHalted ? .orange : .green
     }
 
     private var statusText: String {
         if !settings.settings.clublogEnabled { return "Upload disabled" }
         if !hasToken { return "API token missing" }
+        if conflict.isRunning { return "Uploads waiting \u{2014} QSO Upload Utility is running" }
         return fanout.clublogAuthHalted
             ? "Uploads halted \u{2014} check the token"
             : "Enabled \u{2014} waiting for broadcasts"
@@ -1234,13 +1260,24 @@ private struct ClublogStatusSection: View {
 
 private struct ClublogSettingsView: View {
     @EnvironmentObject private var settings: SettingsStore
+    @EnvironmentObject private var conflict: QsoUploadUtilityMonitor
     @State private var tokenText = ""
     @State private var hasToken = false
 
     private var clublogEnabledBinding: Binding<Bool> {
         Binding(
             get: { settings.settings.clublogEnabled },
-            set: { settings.update(settings.settings.with(clublogEnabled: $0)) }
+            set: { enabled in
+                // Arming is blocked while the rival uploader runs — the
+                // engine would gate every upload anyway; the refusal plus
+                // the red caption below explain why. Disarming is always
+                // allowed.
+                guard !enabled || !conflict.isRunning else {
+                    BridgeLog.shared.info("Club Log enable refused: QSO Upload Utility is running.")
+                    return
+                }
+                settings.update(settings.settings.with(clublogEnabled: enabled))
+            }
         )
     }
 
@@ -1253,6 +1290,15 @@ private struct ClublogSettingsView: View {
                 Text("Opt-in. One QSO per REST call (INSERT only), paced above one per second. Enabling queues the QSOs the bridge has already seen for upload.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                if conflict.isRunning {
+                    Text("QSO Upload Utility is running — quit it before enabling uploads. Parallel runs would upload every QSO twice.")
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                    Button("Quit QSO Upload Utility") {
+                        conflict.requestQuit()
+                    }
+                    .controlSize(.small)
+                }
             }
             settingsSection("API token") {
                 HStack(spacing: 8) {
