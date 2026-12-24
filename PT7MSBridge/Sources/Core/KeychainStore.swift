@@ -77,9 +77,24 @@ enum KeychainStore {
         delete(account: clublogTokenAccount)
     }
 
-    /// True when a non-empty token is stored.
+    /// True when a token item exists. Attribute-only check on purpose:
+    /// reading the secret (kSecReturnData) trips the keychain ACL prompt
+    /// whenever the calling build's signature differs from the item's —
+    /// with ad-hoc dev builds that is every rebuild. The token data is
+    /// read by the engine at upload time instead.
     static func hasClubLogToken() -> Bool {
-        !(loadClubLogToken() ?? "").isEmpty
+        var query = baseQuery(account: clublogTokenAccount)
+        query[kSecReturnAttributes as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
+        var item: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &item)
+        switch status {
+        case errSecSuccess: return true
+        case errSecItemNotFound: return false
+        default:
+            BridgeLog.shared.error("Keychain existence check failed (OSStatus \(status)).")
+            return false
+        }
     }
 
     // MARK: - Generic SecItem helpers
