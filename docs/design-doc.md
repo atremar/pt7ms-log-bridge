@@ -1,7 +1,7 @@
 ---
 title: DesignDoc — PT7MS Bridge
-version: '1.58'
-timestamp: '2026-12-25T09:41:00-0300'
+version: '1.59'
+timestamp: '2026-12-25T16:28:01-0300'
 type: design-doc
 created: '2026-12-12'
 author: meno
@@ -204,11 +204,12 @@ Stand v1.2 nach Live-Feedback:
     Setting, deshalb eigener Punkt unter Settings).
   - *Routing* → erster Punkt unter General (24.12.2026; zuvor eigene
     Sidebar-Section, 23.12.2026 implementiert):
-    die volle Strecke als Z-Fluss-Diagramm — RX-Quelle (fldigi)
-    links, RUMlogNG als SSOT-Hub Mitte (Dual-Rolle: TX-Ziel des
-    Ingest, Quelle des Broadcasts), N1MM UDP als Broadcast-Kanal
-    darunter, TX-Ziele rechts: fldigi ─▶ RUMlogNG ─▶ (UDP-Broadcast)
-    ─▶ N1MM UDP ─▶ qrz.com/clublog. Kante = Dreisprache: grau, wenn
+    die volle Strecke als Z-Fluss-Diagramm — die UDP-Listener links
+    (fldigi, UDP In, N1MM UDP — alle Eingänge zur Bridge), RUMlogNG
+    als SSOT-Hub Mitte (Dual-Rolle: TX-Ziel des Ingest, Quelle des
+    Broadcasts), TX-Ziele rechts: fldigi ─▶ RUMlogNG; UDP In ─▶
+    RUMlogNG (Ingest) bzw. ─▶ Clouds (Routing); RUMlogNG ─▶
+    (UDP-Broadcast) ─▶ N1MM UDP ─▶ qrz.com/clublog. Kante = Dreisprache: grau, wenn
     ein Endpunkt off ist; sonst schlimmste Endpunkt-Severity
     (`ingestEdgeSeverity`/`broadcastEdgeSeverity`/
     `fanoutEdgeSeverity`, gespeist aus den ChannelHealth-Providern —
@@ -238,10 +239,14 @@ Stand v1.2 nach Live-Feedback:
     *Status* immer sichtbar — Listener-Health, Port, Zähler, je nach
     Rolle der Ingest-Block (Counters, TCC-Badge, „Send pending now“)
     oder der Observation-Hinweis —, darunter zwei Tabs: *History*
-    (Default; die eigenen udp-ingest-Einträge, in Rolle Beobachtung
-    mit dem Hinweis „History fills in role Ingest“) und *Settings*
-    mit Mode-Picker (Beobachtung/Ingest, wirksam ohne Neustart),
-    Listener-Toggle, Port und Raw-Archive; 25.12.2026).
+    (Default; je Mode eine eigene Tabelle: Ingest — die udp-ingest-
+    Einträge mit Call, Date/Time, **Format** (das gesniffte Drahtformat:
+    N1MM / Envelope / ADIF) und Status, Header mit „Reset all…“
+    (Entries + Dedupe-Memory); Routing — die Fan-out-Tabelle
+    wiederverwendet (geteilter Store); Beobachtung — der Hinweis)
+    und *Settings* mit Mode-Picker (Beobachtung/Ingest/Routing,
+    wirksam ohne Neustart), Listener-Toggle, Port und Raw-Archive;
+    25.12.2026).
   - *TX* → „RUMlogNG“ (informativ: State, Target, Policy), „qrz.com“ und
     „clublog“ je eine Seite ohne Tabs (keine History-Tabelle, die sie
     verdiente — 23.12.2026): Status oben (Dot, Zähler, Beschreibung),
@@ -367,6 +372,18 @@ Stand v1.2 nach Live-Feedback:
    alle Live-Befunde: RESULT=REPLACE bei Duplikat, DELETE FAIL/PARTIAL-
    Semantik, FETCH-MAX-250 (mit empfohlenem AFTERLOGID-Paging),
    Callsign-Signifikanz inkl. Suffixe (eigene Logbooks pro Call).
+9. **UDP-In-Ingest (Rolle Ingest, seit 25.12.2026):** der UDP-In-Listener
+   (2333) liefert im Mode Ingest Records an `UdpIngestEngine` — eigener
+   Dedupe/History (`udp-ingest.json`, eigene History pro Channel, keine
+   Vermischung mit `store.json`/`fanout.json`), dann SaveAdif nach
+   RUMlogNG (RumlogNGIngest). Never-Launch-Policy: RUMlogNG muss laufen,
+   sonst bleiben die QSOs pending (Retry-Timer 60 s, manueller Retrigger
+   „Send pending now“). Echo-Regel: QSO bereits im eigenen Store →
+   loggen + ignorieren. Auto-Drain: während eines Imports gequeueute
+   Ankünfte werden sofort nach dessen Abschluss gesendet (der Store ist
+   die Queue). Kein ReadAdif-Verify — der Loop verifiziert: RUMlogNG
+   broadcastet den QSO zurück und der Fan-out-Listener routet ihn in
+   die Clouds. Reset all… (History-Tab) leert Entries + Dedupe-Memory.
 
 ### Cloud-TX: Club Log (REST API v1)
 
@@ -535,6 +552,12 @@ Target #3 = ein Registry-Eintrag). Zerlegung:
   wird nie gespeichert). „Clear history“ leert Einträge **und** Dedupe-Memory:
   ein Re-Broadcast fügt den QSO neu hinzu und uploadet ihn wieder (QRZ
   ersetzt seinen eigenen Duplikat-Record per Call/Band/Mode/Datum-Match).
+- **UDP-Ingest-State** (`udp-ingest.json`, gleicher Ordner): gleiche
+  Struktur wie `store.json` (`{knownKeys, entries}`) — der eigene
+  Dedupe/History des UDP-In-Strangs (Rolle Ingest); `ImportEntry` trägt
+  optional `sourceFormat` (das gesniffte Drahtformat, History-Spalte).
+  „Reset all…“ (History-Tab) leert Entries + Dedupe-Memory — ein
+  Re-Send des QSO wird erneut importiert (RUMlogNG dedupet).
 - **Credentials:** QRZ-API-Keys ausschließlich im macOS Keychain
   (`KeychainStore`, Security.framework/SecItem, Service „PT7MS Bridge“) —
   nie im Klartext-State. Ein Account pro Rufzeichen:

@@ -1,15 +1,18 @@
 import SwiftUI
 
 /// Routing page (design doc "Routing-Visualisierung"): the full route at
-/// a glance as a Z-flow — RX source (fldigi) left, RUMlogNG as the SSOT
+/// a glance as a Z-flow — RX sources (fldigi, UDP In) left, RUMlogNG as the SSOT
 /// hub in the center, the N1MM UDP broadcast channel below it, cloud
 /// targets right: fldigi ─▶ RUMlogNG ─▶ (UDP broadcast) ─▶ N1MM UDP ─▶
-/// qrz.com / clublog. RUMlogNG has the dual role (TX target of the
-/// ingest, source of the broadcast) — the hub position shows both. Edges
-/// carry activity and health: gray when either endpoint is off, otherwise
-/// the worse endpoint severity — fed from the ChannelHealth providers,
-/// no second color mapping. The topology is fixed, so node positions are
-/// derived from the view size; no layout algorithm.
+/// qrz.com / clublog. The UDP In node's edges follow its live mode
+/// (Observe: none — log only; Ingest: ─▶ RUMlogNG; Routing: ─▶ the clouds
+/// directly, hub bypassed) and its card carries the mode badge.
+/// RUMlogNG has the dual role (TX target of the ingest, source of the
+/// broadcast) — the hub position shows both. Edges carry activity and
+/// health: gray when either endpoint is off, otherwise the worse endpoint
+/// severity — fed from the ChannelHealth providers, no second color
+/// mapping. The topology is fixed, so node positions are derived from the
+/// view size; no layout algorithm.
 struct RoutingView: View {
     @EnvironmentObject private var status: StatusModel
     @EnvironmentObject private var fanout: FanoutStatusModel
@@ -21,15 +24,20 @@ struct RoutingView: View {
             GeometryReader { geo in
                 let w = geo.size.width
                 let h = geo.size.height
-                // Z-flow positions: source left, hub center-top, the
-                // broadcast channel below the hub, targets right.
-                let fldigiPos = CGPoint(x: w * 0.14, y: h * 0.32)
-                let rumlogPos = CGPoint(x: w * 0.50, y: h * 0.22)
-                let udpPos = CGPoint(x: w * 0.50, y: h * 0.70)
-                let qrzPos = CGPoint(x: w * 0.86, y: h * 0.52)
-                let clublogPos = CGPoint(x: w * 0.86, y: h * 0.84)
+                // Z-flow positions: the UDP listeners left (fldigi, UDP In,
+                // N1MM UDP — all inputs to the bridge), the hub center, the
+                // targets right. The broadcast edge (hub → N1MM UDP) reads
+                // backwards by design — the arrow carries the direction.
+                let fldigiPos = CGPoint(x: w * 0.14, y: h * 0.18)
+                let udpInPos = CGPoint(x: w * 0.14, y: h * 0.82)
+                let rumlogPos = CGPoint(x: w * 0.50, y: h * 0.30)
+                let udpPos = CGPoint(x: w * 0.14, y: h * 0.50)
+                let qrzPos = CGPoint(x: w * 0.86, y: h * 0.35)
+                let clublogPos = CGPoint(x: w * 0.86, y: h * 0.75)
 
                 let fldigi = status.channelHealth
+                let udpIn = fanout.adifUdpHealth()
+                let udpInRole = settings.settings.adifUdpRole
                 let udp = fanout.udpHealth(clublogEnabled: settings.settings.clublogEnabled)
                 let qrz = fanout.qrzHealth(enabled: settings.settings.qrzEnabled,
                                             conflict: conflict.isRunning)
@@ -60,6 +68,24 @@ struct RoutingView: View {
                                 color: ChannelSeverity.fanoutEdgeSeverity(
                                     channel: udp.severity, target: clublog.severity).dotColor)
 
+                    // UDP In edges follow the live mode (design doc
+                    // "UDP-Listener-Rollen"): Observe = none (log only),
+                    // Ingest = into the hub, Routing = straight to the clouds.
+                    if udpInRole == .ingest {
+                        RoutingEdge(from: udpInPos, to: rumlogPos,
+                                    color: ChannelSeverity.ingestEdgeSeverity(
+                                        source: udpIn.severity,
+                                        targetRunning: status.rumlogRunning).dotColor)
+                    }
+                    if udpInRole == .routing {
+                        RoutingEdge(from: udpInPos, to: qrzPos,
+                                    color: ChannelSeverity.fanoutEdgeSeverity(
+                                        channel: udpIn.severity, target: qrz.severity).dotColor)
+                        RoutingEdge(from: udpInPos, to: clublogPos,
+                                    color: ChannelSeverity.fanoutEdgeSeverity(
+                                        channel: udpIn.severity, target: clublog.severity).dotColor)
+                    }
+
                     Text("RX")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.secondary)
@@ -70,6 +96,7 @@ struct RoutingView: View {
                         .position(x: w * 0.86, y: 12)
 
                     RoutingNode(health: fldigi).position(fldigiPos)
+                    RoutingNode(health: udpIn, badge: udpInRole.shortLabel).position(udpInPos)
                     RoutingNode(health: rumlog).position(rumlogPos)
                     RoutingNode(health: udp).position(udpPos)
                     RoutingNode(health: qrz).position(qrzPos)
@@ -99,9 +126,11 @@ struct RoutingView: View {
     }
 }
 
-/// One node card: dot, name, state text.
+/// One node card: dot, name, state text — plus an optional role badge
+/// (the UDP In node shows its live mode).
 private struct RoutingNode: View {
     let health: ChannelHealth
+    var badge: String? = nil
 
     var body: some View {
         VStack(spacing: 4) {
@@ -113,6 +142,11 @@ private struct RoutingNode: View {
             Text(health.stateText)
                 .font(.caption)
                 .foregroundStyle(.secondary)
+            if let badge {
+                Text(badge)
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.tint)
+            }
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
