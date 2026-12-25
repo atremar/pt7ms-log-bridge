@@ -22,6 +22,7 @@
 		411B8E046A20DC871A414D14 /* UdpBroadcastChannelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 866887DF406D0BFF6D80E25C /* UdpBroadcastChannelTests.swift */; };
 		44ED54E5439A19F3989BE599 /* AdifFormatParserTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1340FFE38DD47F927DB65010 /* AdifFormatParserTests.swift */; };
 		46E7995FADE86C19821EFB66 /* N1MMContactInfoParserTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A61D49E39F77D261CB015CC /* N1MMContactInfoParserTests.swift */; };
+		487D9E7CB2B49F2D92B9D632 /* FileInChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 086FFB9CF8BBC2040515A385 /* FileInChannel.swift */; };
 		4D33A8A1ADC3CD79A7CBCDFB /* LoginItemServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B9C06BE3F53828FDDDB34F0 /* LoginItemServiceTests.swift */; };
 		4E20AF8C0EFC039F3BDA81E7 /* RoutingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAA51631BB626D0098CA4753 /* RoutingView.swift */; };
 		57D69216CE742466C02C2763 /* ImportEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6BB82460D2125CAB5D68DFEC /* ImportEngine.swift */; };
@@ -71,6 +72,7 @@
 /* Begin PBXFileReference section */
 		0107F13F356B42A94CD8810E /* QrzKeyResolutionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QrzKeyResolutionTests.swift; sourceTree = "<group>"; };
 		03B8492E6E9F8C54C89C374F /* FanoutStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FanoutStore.swift; sourceTree = "<group>"; };
+		086FFB9CF8BBC2040515A385 /* FileInChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileInChannel.swift; sourceTree = "<group>"; };
 		08DC17A6404AFF0AE8A3D2E0 /* SequencedTXQueue.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SequencedTXQueue.swift; sourceTree = "<group>"; };
 		0A61D49E39F77D261CB015CC /* N1MMContactInfoParserTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = N1MMContactInfoParserTests.swift; sourceTree = "<group>"; };
 		0F2115AA8D86BE53005F51DA /* BridgeLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BridgeLog.swift; sourceTree = "<group>"; };
@@ -206,6 +208,7 @@
 			children = (
 				AE6BF3CEFC3E1764C1EE7205 /* AdifFormatParser.swift */,
 				6518822A2A9CB4DD6882DFD9 /* ClubLogTX.swift */,
+				086FFB9CF8BBC2040515A385 /* FileInChannel.swift */,
 				10FB7634733C61B54D92E839 /* FldigiChannel.swift */,
 				D36FDE5EAA9A84C46B7B154D /* N1MMContactInfoParser.swift */,
 				BE8D0E464F032A652345431F /* QrzLogbookTX.swift */,
@@ -322,6 +325,7 @@
 				C2198F2818B572BBB80DF7FC /* FanoutEngine.swift in Sources */,
 				787A0DE01BA12F2CB9F547B5 /* FanoutStatusModel.swift in Sources */,
 				F0293DDC9ED5F7A910730443 /* FanoutStore.swift in Sources */,
+				487D9E7CB2B49F2D92B9D632 /* FileInChannel.swift in Sources */,
 				E8407C8274702A772D9CB892 /* FldigiChannel.swift in Sources */,
 				57D69216CE742466C02C2763 /* ImportEngine.swift in Sources */,
 				2C2F2196D18D63F5DB10E712 /* KeychainStore.swift in Sources */,
