@@ -246,7 +246,12 @@ Stand v1.2 nach Live-Feedback:
     wiederverwendet (geteilter Store); Beobachtung — der Hinweis)
     und *Settings* mit Mode-Picker (Beobachtung/Ingest/Routing,
     wirksam ohne Neustart), Listener-Toggle, Port und Raw-Archive;
-    25.12.2026).
+    25.12.2026) und „File In“ (gleiches Muster: *Status* immer sichtbar
+    — Mode, Datei, Record-Count, das Compare-Ergebnis bzw. die Ingest-
+    Zähler —, darunter zwei Tabs: *History* (Default; je Mode die
+    eigenen Einträge: Compare — die Fan-out-Einträge, RUMlogNG Ingest —
+    die file-ingest-Einträge) und *Settings* mit Mode-Picker
+    (Compare/RUMlogNG Ingest) und dem File-Picker; 25.12.2026).
   - *TX* → „RUMlogNG“ (informativ: State, Target, Policy), „qrz.com“ und
     „clublog“ je eine Seite ohne Tabs (keine History-Tabelle, die sie
     verdiente — 23.12.2026): Status oben (Dot, Zähler, Beschreibung),
@@ -695,10 +700,15 @@ RX-Channels ──► Normalize ──► Dedupe ──(Ingest: SaveAdif)──�
 
 - **RX-Channels (Input, Spokes):** liefern QSOs *in* den Hub.
   - *fldigi* — File-Watch log.adif (ADIF), implementiert.
-  - *ADIF-Datei* — manueller Import (Datei wählen/Drag&Drop), z. B.
-    Rückimport aus anderen Loggern. Rolle: Rückimport → Ingest nach
-    RUMlogNG (der Cloud-Abgleich ist ein eigener Flow, siehe
-    „ADIF-Rollen“).
+  - *ADIF-Datei* — der Kanal „File In“ (**implementiert 25.12.2026**):
+    Datei wählen (Open-Panel) → parsen → Role-Dispatch. Zwei Modes
+    (Mode-Picker, wirksam ohne Neustart): *Compare* — die Datei-QSOs
+    → FanoutEngine (der geteilte Dedupe; der Server reportet
+    created/duplicate/updated — der Abgleich-Report; nur mit einem
+    RUMlogNG-ADIF-Export nutzen, die Caption warnt) und *RUMlogNG
+    Ingest* — die Datei-QSOs → eigener Store (`file-ingest.json`) →
+    SaveAdif nach RUMlogNG (der Rückimport für fremde Logs).
+    Drag&Drop und Cabrillo-Parser: offen (Backlog).
   - *Cabrillo-Datei* — Contest-Log-Import, Parser wandelt in Records.
   - *UDP N1MM* — ContactInfo (XML), Port konfigurierbar (N1MM-Default
     12060), Quelle: RUMlogNG-Broadcast — **implementiert
@@ -778,7 +788,15 @@ RX-Channels ──► Normalize ──► Dedupe ──(Ingest: SaveAdif)──�
   (RUMlogNG oder eine andere UDP-Quelle, je Listener-Rolle). Die
   Loop-Falle (UDP → RUMlogNG → Broadcast → erneut Ingest) ist durch
   die Echo-Regel (QSO bereits im eigenen Store → ignoriert) und
-  RUMlogNGs „No Dupes“ abgedeckt.
+  RUMlogNGs „No Dupes“ abgedeckt. **Der File-In-Compare-Mode
+  (25.12.2026):** der Upload ist schaltbar — **Import all** (jeder
+  Datei-QSO wird angeboten; qrz/clublog **aktualisieren bestehende**
+  Records — QRZ `RESULT=REPLACE` — und **importieren fehlende**; der
+  ehrliche Hinweis steht im UI, inkl. des Downgrade-Risikos bei einer
+  älteren Datei) und **Dry run** (kein Upload — der Vergleich gegen den
+  Cloud-Ist-Zustand via QRZ `FETCH` (die Delete-Pfad-Maschinerie,
+  CALL/BETWEEN-Paging), der Report: present/missing je QSO; qrz.com
+  zuerst, der Club-Log-Query-Endpoint im Backlog).
 - **ADIF-Rollen statt universellem Routing (Entscheidung 23.12.2026):**
   Die Bridge ist strukturell eine Routing Engine (Channel-Protokolle,
   Hub-and-Spoke), aber bewusst KEIN freies n:n-Routing — RUMlogNG
@@ -959,10 +977,11 @@ RX-Channels ──► Normalize ──► Dedupe ──(Ingest: SaveAdif)──�
    Developer-ID-Zertifikat + Notarytool-Profil stehen (22.12.2026);
    Release-Scripting steht (`scripts/release.sh`); erster Release-Lauf
    (v0.5.0) ausstehend.
-5. ~~RUMlogNG automatisch mitstarten~~ → **entschieden (25.12.2026):**
-   Setting-Toggle „RUMlogNG automatisch mitstarten“ (Default **aus**) —
-   die Bridge startet RUMlogNG, wenn sie es down erkennt.
-   Implementierung offen (Backlog).
+5. ~~RUMlogNG automatisch mitstarten~~ → **entschieden und implementiert
+   (25.12.2026):** Setting-Toggle „Start RUMlogNG automatically“ in
+   General → Startup (Default **aus**) — der 5-s-Probe-Hook startet
+   RUMlogNG per NSWorkspace, wenn sie down ist (max. ein Launch pro
+   Down-Periode, der Loop-Schutz; nie Apple Events).
 6. ~~Fan-out Phase 2b (Edit/Delete)~~ → implementiert und live bestätigt
    (14.12.2026, d5f4413); RUMlog-Protokoll und QRZ-Besonderheiten sind in
    Datenfluss 8 dokumentiert. ~~ClubLog-TX~~ → Phase 1 (INSERT-only)
@@ -977,3 +996,8 @@ RX-Channels ──► Normalize ──► Dedupe ──(Ingest: SaveAdif)──�
    Routing-Mode live testen (QSO auf 2333 im Mode Routing, die Cloud-
    Pending prüfen), Duplikat-REASON-Wording von QRZ im Live-Test
    verifizieren.
+7. **File-In-Compare-Upload-Picker** — „Import all“ ist implementiert
+   (der per-QSO-Pfad über die TX-Kanäle); offen: der **Dry run** (kein
+   Upload — der FETCH-Vergleich gegen den Cloud-Ist-Zustand, qrz.com
+   zuerst via die Delete-Pfad-Maschinerie; der Club-Log-Query-Endpoint
+   im Backlog).

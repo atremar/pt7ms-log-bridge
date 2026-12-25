@@ -79,6 +79,11 @@ struct AppSettings: Codable, Equatable {
     /// Bridge launches RUMlogNG whenever it detects it down. Off by default
     /// — the user decides (the Bridge never launches it uninvited).
     var rumlogAutostart: Bool
+    /// Role of the File In channel (design doc "ADIF-Rollen"): Compare (the
+    /// RUMlogNG ADIF export → the cloud logbooks, the server dedupe
+    /// reports) or RUMlogNG Ingest (a foreign log → SaveAdif). Compare
+    /// assumes the file is a RUMlogNG export — the caption warns.
+    var fileInRole: FileInRole
 
     static let `default` = AppSettings(
         archiveIngest: false,
@@ -96,6 +101,7 @@ struct AppSettings: Codable, Equatable {
         clublogEnabled: false,
         logTimestampUTC: true,
         rumlogAutostart: false,
+        fileInRole: .compare,
         adifUdpEnabled: false,
         adifUdpPort: 2333,
         adifUdpArchiveEnabled: false,
@@ -110,6 +116,7 @@ struct AppSettings: Codable, Equatable {
          udpEnabled: Bool, qrzEnabled: Bool, clublogEnabled: Bool,
          logTimestampUTC: Bool,
          rumlogAutostart: Bool = false,
+         fileInRole: FileInRole = .compare,
          adifUdpEnabled: Bool = false, adifUdpPort: Int = 2333,
          adifUdpArchiveEnabled: Bool = false,
          adifUdpArchivePath: String = "~/Documents/PT7MSbridge/archive/udp-in",
@@ -134,6 +141,7 @@ struct AppSettings: Codable, Equatable {
         self.clublogEnabled = clublogEnabled
         self.logTimestampUTC = logTimestampUTC
         self.rumlogAutostart = rumlogAutostart
+        self.fileInRole = fileInRole
     }
 
     /// Legacy archive-directory defaults from before the 24.12.2026 rename
@@ -204,6 +212,11 @@ struct AppSettings: Codable, Equatable {
             ?? AppSettings.default.logTimestampUTC
         rumlogAutostart = try container.decodeIfPresent(Bool.self, forKey: .rumlogAutostart)
             ?? AppSettings.default.rumlogAutostart
+        // Lenient role decode: an unknown value (a future role) must never
+        // break settings loading.
+        fileInRole = FileInRole(
+            rawValue: try container.decodeIfPresent(String.self, forKey: .fileInRole) ?? ""
+        ) ?? AppSettings.default.fileInRole
     }
 
     func with(archiveIngest: Bool? = nil, udpArchiveEnabled: Bool? = nil,
@@ -218,7 +231,8 @@ struct AppSettings: Codable, Equatable {
               adifUdpRole: UdpInRole? = nil,
               qrzEnabled: Bool? = nil,
               clublogEnabled: Bool? = nil, logTimestampUTC: Bool? = nil,
-              rumlogAutostart: Bool? = nil) -> AppSettings {
+              rumlogAutostart: Bool? = nil,
+              fileInRole: FileInRole? = nil) -> AppSettings {
         AppSettings(
             archiveIngest: archiveIngest ?? self.archiveIngest,
             udpArchiveEnabled: udpArchiveEnabled ?? self.udpArchiveEnabled,
@@ -235,6 +249,7 @@ struct AppSettings: Codable, Equatable {
             clublogEnabled: clublogEnabled ?? self.clublogEnabled,
             logTimestampUTC: logTimestampUTC ?? self.logTimestampUTC,
             rumlogAutostart: rumlogAutostart ?? self.rumlogAutostart,
+            fileInRole: fileInRole ?? self.fileInRole,
             adifUdpEnabled: adifUdpEnabled ?? self.adifUdpEnabled,
             adifUdpPort: adifUdpPort ?? self.adifUdpPort,
             adifUdpArchiveEnabled: adifUdpArchiveEnabled ?? self.adifUdpArchiveEnabled,
@@ -272,6 +287,14 @@ enum UdpInRole: String, Codable {
     case observation
     case ingest
     case routing
+}
+
+/// Role of the File In channel (design doc "ADIF-Rollen"): Compare (the
+/// RUMlogNG ADIF export → the cloud logbooks directly, the server dedupe
+/// reports) or RUMlogNG Ingest (a foreign log → SaveAdif into RUMlogNG).
+enum FileInRole: String, Codable {
+    case compare
+    case ingest
 }
 
 extension UdpInRole {

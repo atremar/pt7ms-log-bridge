@@ -1,7 +1,7 @@
 ---
 title: Backlog — PT7MS Bridge
-version: '0.63'
-timestamp: '2026-12-25T16:59:38-0300'
+version: '0.64'
+timestamp: '2026-12-25T18:10:27-0300'
 type: backlog
 created: '2026-12-12'
 author: meno
@@ -24,9 +24,12 @@ status: active
 ## Distribution
 
 ☐ **App-Icon + Assets.xcassets** — eigenes Icon statt Systemsymbol
-☐ **RUMlogNG-Autostart** — Setting-Toggle „RUMlogNG automatisch
-  mitstarten“ (Default aus, Entscheidung 25.12.2026): die Bridge startet
-  RUMlogNG, wenn sie es down erkennt (NSWorkspace/Apple Events)
+☐ **File-In-Compare Dry run** — kein Upload: der FETCH-Vergleich gegen
+  den Cloud-Ist-Zustand (qrz.com zuerst — die Delete-Pfad-Maschinerie;
+  Club Log mit dem Query-Endpoint, siehe nächstes Item)
+☐ **Club-Log-Query-Endpoint** — `POST /logs/{call}/qsos/query`
+  implementieren (bisher „bewusst nicht genutzt — SSOT“); der legitime
+  erste Einsatz: der File-In-Compare-Dry-Run
 ☐ **Homebrew Tap** — optional, eigener Tap (Cask auf die Release-DMG), erst
   bei Nachfrage (Entscheidung 24.12.2026, design-doc)
 

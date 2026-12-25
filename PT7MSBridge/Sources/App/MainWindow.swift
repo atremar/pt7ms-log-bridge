@@ -16,6 +16,7 @@ enum SidebarItem: String, Hashable {
     case fldigi
     case udpN1MM
     case adifUdp
+    case fileRX
     case rumlogNG
     case qrz
     case clublog
@@ -47,6 +48,9 @@ struct MainWindowView: View {
                                selection: $selection)
                     SidebarRow(item: .adifUdp, title: "UDP In",
                                icon: "arrow.down.doc",
+                               selection: $selection)
+                    SidebarRow(item: .fileRX, title: "File In",
+                               icon: "doc.badge.plus",
                                selection: $selection)
                 }
                 Section("TX") {
@@ -84,6 +88,7 @@ struct MainWindowView: View {
                 case .fldigi: ChannelDetailView()
                 case .udpN1MM: UdpChannelDetailView()
                 case .adifUdp: AdifUdpChannelDetailView()
+                case .fileRX: FileInChannelDetailView()
                 case .rumlogNG: RumlogTargetView()
                 case .qrz: QrzChannelDetailView()
                 case .clublog: ClublogChannelDetailView()
@@ -809,6 +814,12 @@ private struct UdpHistoryList: View {
                         .font(.callout)
                 }
                 .width(min: 90, ideal: 110)
+                TableColumn("Format") { row in
+                    Text(row.entry.sourceFormat ?? "\u{2013}")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .width(min: 70, ideal: 90)
                 // Upload state per target (store model: state per QSO+TX).
                 // A disabled target's records stay pending by design — they
                 // upload once it is enabled.
@@ -1251,6 +1262,239 @@ private struct AdifUdpSettingsView: View {
         guard let value = Int(trimmed), (1...65535).contains(value) else { return }
         guard value != settings.settings.adifUdpPort else { return }
         settings.update(settings.settings.with(adifUdpPort: value))
+    }
+}
+
+// MARK: - RX channel (File In)
+
+/// File In channel page: status always visible (the picked file, the
+/// record count, the result per role), below tabs History (default) and
+/// Settings (the mode picker and the file picker).
+private struct FileInChannelDetailView: View {
+    enum ChannelTab: String, Hashable {
+        case history, settings
+    }
+
+    @EnvironmentObject private var fanout: FanoutStatusModel
+    @EnvironmentObject private var settings: SettingsStore
+    @State private var tab: ChannelTab = .history
+
+    var body: some View {
+        VStack(spacing: 0) {
+            FileInStatusSection()
+            Divider()
+            Picker("Channel pane", selection: $tab) {
+                Label("History", systemImage: "clock.arrow.circlepath").tag(ChannelTab.history)
+                Label("Settings", systemImage: "gearshape").tag(ChannelTab.settings)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .padding(8)
+            Divider()
+            switch tab {
+            case .history: FileInHistorySection()
+            case .settings: FileInSettingsView()
+            }
+        }
+        .frame(maxHeight: .infinity, alignment: .top)
+        .navigationTitle("Channel: File In")
+    }
+}
+
+private struct FileInStatusSection: View {
+    @EnvironmentObject private var fanout: FanoutStatusModel
+    @EnvironmentObject private var settings: SettingsStore
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                Text("Mode: \(modeLabel)")
+                    .font(.headline)
+            }
+            if let fileName = fanout.fileInFileName {
+                Text(fileName)
+                    .font(.callout)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            } else {
+                Text("No file imported yet — pick one in Settings.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+            if case .error(let message) = fanout.fileInState {
+                Text(message)
+                    .font(.callout)
+                    .foregroundStyle(.red)
+            }
+            HStack(spacing: 6) {
+                Text("\(fanout.fileInRecordCount, format: .number.grouping(.never)) records in file")
+                    .font(.callout)
+                switch settings.settings.fileInRole {
+                case .compare:
+                    Text("· \(fanout.pendingCount, format: .number.grouping(.never)) pending · \(fanout.uploadedCount, format: .number.grouping(.never)) uploaded")
+                        .font(.callout)
+                case .ingest:
+                    Text("· \(fanout.fileInIngestPending, format: .number.grouping(.never)) pending · \(fanout.fileInIngestImported, format: .number.grouping(.never)) imported")
+                        .font(.callout)
+                }
+            }
+            switch settings.settings.fileInRole {
+            case .compare:
+                Text("Mode: Compare — the file's QSOs are compared against the enabled cloud logbooks; the server reports what was missing (created) and what was already there (duplicate). Use only with a RUMlogNG ADIF export.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            case .ingest:
+                Text("Mode: RUMlogNG Ingest — the file's QSOs are imported into RUMlogNG; duplicates are skipped. Use it for logs from other programs.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(EdgeInsets(top: 12, leading: 16, bottom: 8, trailing: 16))
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var modeLabel: String {
+        switch settings.settings.fileInRole {
+        case .compare: return "Compare"
+        case .ingest: return "RUMlogNG Ingest"
+        }
+    }
+}
+
+private struct FileInHistorySection: View {
+    @EnvironmentObject private var fanout: FanoutStatusModel
+    @EnvironmentObject private var settings: SettingsStore
+    @State private var confirmReset = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Import history")
+                    .font(.headline)
+                Spacer()
+                Button("Reset all…") { confirmReset = true }
+                    .disabled(fanout.fileInIngestPending == 0
+                              && fanout.fileInIngestImported == 0
+                              && fanout.fileInIngestFailed == 0)
+                    .controlSize(.small)
+            }
+            switch settings.settings.fileInRole {
+            case .compare:
+                if fanout.entries.isEmpty {
+                    Text("No QSOs routed yet.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(fanout.entries.reversed(), id: \.record.dedupeKey) { entry in
+                        HStack(spacing: 6) {
+                            Text(entry.record.call)
+                                .font(.callout)
+                            if let fmt = entry.sourceFormat {
+                                Text(fmt)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Text("\(entry.record.band) \(entry.record.mode)")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            Text(qsoTimestamp(entry.record))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            case .ingest:
+                if fanout.fileInIngestEntries.isEmpty {
+                    Text("No QSOs imported yet.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(fanout.fileInIngestEntries, id: \.record.dedupeKey) { entry in
+                        HStack(spacing: 6) {
+                            Circle()
+                                .fill(statusColor(entry.status))
+                                .frame(width: 8, height: 8)
+                            Text(entry.record.call)
+                                .font(.callout)
+                            Text("\(entry.record.band) \(entry.record.mode)")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            Text(statusLabel(entry.status))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+        }
+        .padding(EdgeInsets(top: 12, leading: 16, bottom: 16, trailing: 16))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .confirmationDialog(
+            "Reset all?",
+            isPresented: $confirmReset,
+            titleVisibility: .visible
+        ) {
+            Button("Reset \(fanout.fileInIngestPending + fanout.fileInIngestImported + fanout.fileInIngestFailed, format: .number.grouping(.never)) entries and forget all QSOs",
+                   role: .destructive) {
+                NotificationCenter.default.post(name: .fileIngestReset, object: nil)
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("The bridge forgets every QSO it has imported from files on this channel: importing the same file again adds the QSOs to RUMlogNG again — as duplicates.")
+        }
+    }
+
+    private func statusLabel(_ status: ImportEntry.Status) -> String {
+        switch status {
+        case .imported: return "imported"
+        case .pending: return "pending"
+        case .error: return "failed"
+        }
+    }
+}
+
+private struct FileInSettingsView: View {
+    @EnvironmentObject private var settings: SettingsStore
+    @EnvironmentObject private var fanout: FanoutStatusModel
+
+    private var fileInRoleBinding: Binding<FileInRole> {
+        Binding(
+            get: { settings.settings.fileInRole },
+            set: { settings.update(settings.settings.with(fileInRole: $0)) }
+        )
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            settingsSection("Mode") {
+                Picker("Mode", selection: fileInRoleBinding) {
+                    Text("Compare (qrz, clublog)").tag(FileInRole.compare)
+                    Text("RUMlogNG Ingest").tag(FileInRole.ingest)
+                }
+                .pickerStyle(.segmented)
+                Text("Compare: the file's QSOs are compared against the enabled cloud logbooks; the server reports what was missing (created) and what was already there (duplicate). Use only with a RUMlogNG ADIF export. RUMlogNG Ingest: the file's QSOs are imported into RUMlogNG; duplicates are skipped. Use it for logs from other programs. Applies immediately, no restart.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            settingsSection("File") {
+                Button("Import ADIF file…") {
+                    let panel = NSOpenPanel()
+                    panel.canChooseFiles = true
+                    panel.canChooseDirectories = false
+                    panel.allowsMultipleSelection = false
+                    panel.begin { response in
+                        guard response == .OK, let url = panel.url else { return }
+                        NotificationCenter.default.post(name: .fileInProcess, object: url)
+                    }
+                }
+                Text("The file is read and parsed — nothing is modified.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(20)
     }
 }
 

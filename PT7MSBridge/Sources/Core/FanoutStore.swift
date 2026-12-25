@@ -49,6 +49,9 @@ struct FanoutEntry: Codable, Equatable {
     var record: AdifRecord
     var receivedAt: Date
     var uploads: [UploadState]
+    /// The sniffed wire format of the datagram this record arrived in
+    /// (N1MM / Envelope / ADIF); nil for entries from before the field.
+    var sourceFormat: String? = nil
 
     func uploadState(for tx: String) -> UploadState? {
         uploads.first { $0.tx == tx }
@@ -111,8 +114,10 @@ final class FanoutStore: @unchecked Sendable {
     }
 
     /// Adds records not seen before; every configured TX target starts as
-    /// pending. Returns the actually-new records.
-    func add(_ records: [AdifRecord], txTargets: [String]) -> [AdifRecord] {
+    /// pending. Returns the actually-new records. `sourceFormat` carries the
+    /// sniffed wire format (the History column).
+    func add(_ records: [AdifRecord], txTargets: [String],
+             sourceFormat: String? = nil) -> [AdifRecord] {
         var fresh: [AdifRecord] = []
         for r in records where !knownKeys.contains(r.dedupeKey) {
             knownKeys.insert(r.dedupeKey)
@@ -122,7 +127,8 @@ final class FanoutStore: @unchecked Sendable {
                 receivedAt: Date(),
                 uploads: txTargets.map {
                     UploadState(tx: $0, status: .pending, attempts: 0, lastError: nil, updatedAt: nil)
-                }
+                },
+                sourceFormat: sourceFormat
             ))
             for tx in txTargets {
                 txCounts[tx, default: TxCounts()].pending += 1

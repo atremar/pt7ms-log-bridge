@@ -65,6 +65,30 @@ final class FanoutStatusModel: ObservableObject {
         adifUdpIngestEntries = entries
     }
 
+    // MARK: - File In channel (role dispatch)
+
+    @Published var fileInState: FileInChannel.State = .idle
+    @Published var fileInFileName: String?
+    @Published var fileInRecordCount = 0
+    @Published var fileInIngestPending = 0
+    @Published var fileInIngestImported = 0
+    @Published var fileInIngestFailed = 0
+    @Published var fileInIngestEntries: [ImportEntry] = []
+
+    func applyFileIn(_ state: FileInChannel.State, fileName: String?, recordCount: Int) {
+        fileInState = state
+        if let fileName { fileInFileName = fileName }
+        fileInRecordCount = recordCount
+    }
+
+    func applyFileInIngestCounts(pending: Int, imported: Int, failed: Int,
+                                 entries: [ImportEntry]) {
+        fileInIngestPending = pending
+        fileInIngestImported = imported
+        fileInIngestFailed = failed
+        fileInIngestEntries = entries
+    }
+
     /// Health provider for the ADIF UDP observation channel (mirrors
     /// `udpHealth`): off when disabled, healthy with waiting/receiving
     /// nuance, attention with the failure detail.

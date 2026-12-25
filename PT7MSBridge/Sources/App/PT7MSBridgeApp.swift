@@ -45,6 +45,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Ingest pipeline for the UDP In listener in role Ingest (design doc
     /// "Rollen-Konfiguration und Ingest-Infrastruktur").
     private lazy var udpIngestEngine = UdpIngestEngine()
+    /// Ingest pipeline for the File In channel in role RUMlogNG Ingest —
+    /// the channel's own store (`file-ingest.json`), no mixing.
+    private lazy var fileInIngestEngine = UdpIngestEngine(
+        store: Store(fileURL: FileManager.default
+            .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("PT7MS Bridge", isDirectory: true)
+            .appendingPathComponent("file-ingest.json")),
+        manualRetryNotification: .fileIngestManualRetry,
+        resetNotification: .fileIngestReset)
+    /// File In channel: pick-and-process (design doc "ADIF-Rollen").
+    private lazy var fileInChannel = FileInChannel()
     private let menuBarController = MenuBarController()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -97,7 +108,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             case .ingest:
                 self.udpIngestEngine.handleRecords(records, kind: kind)
             case .routing:
-                self.fanoutEngine.handleRecords(records)
+                self.fanoutEngine.handleRecords(records,
+                                                 sourceFormat: UdpIngestEngine.formatLabel(for: kind))
             case .observation:
                 break
             }
@@ -114,7 +126,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         udpIngestEngine.start()
+        fileInIngestEngine.start()
         adifUdpChannel.start()
+
+        // File In: the records flow per role (Compare → the fan-out hub,
+        // RUMlogNG Ingest → the channel's own ingest store).
+        fileInChannel.onRecords = { [weak self] records, format in
+            guard let self else { return }
+            switch SettingsStore.shared.settings.fileInRole {
+            case .compare:
+                self.fanoutEngine.handleRecords(records,
+                                                sourceFormat: format)
+            case .ingest:
+                self.fileInIngestEngine.handleRecords(records,
+                                                      kind: .rawAdif)
+            }
+        }
+        fileInChannel.onState = { [weak self] state, fileName, recordCount in
+            Task { @MainActor in
+                self?.fanoutModel.applyFileIn(state, fileName: fileName,
+                                              recordCount: recordCount)
+            }
+        }
+        fileInIngestEngine.onCountsChange = { [weak self] pending, imported, failed, entries in
+            Task { @MainActor in
+                self?.fanoutModel.applyFileInIngestCounts(pending: pending,
+                                                          imported: imported,
+                                                          failed: failed,
+                                                          entries: entries)
+            }
+        }
 
         // Rival-uploader gate: QSO Upload Utility uploads the same
         // RUMlogNG broadcasts — parallel runs would upload every QSO
@@ -141,6 +182,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         fanoutEngine.stop()
         adifUdpChannel.stop()
         udpIngestEngine.stop()
+        fileInIngestEngine.stop()
     }
 }
 

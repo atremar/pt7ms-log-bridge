@@ -34,6 +34,10 @@ final class UdpIngestEngine {
     let store: Store
     private let sender: ([AdifRecord]) async throws -> Void
     private let isRumlogRunning: () -> Bool
+    /// Per-instance notification names: two engine instances (UDP In ingest,
+    /// File In ingest) must not react to each other's reset/retry.
+    private let manualRetryNotification: Notification.Name
+    private let resetNotification: Notification.Name
     private var isRunning = false
     private var isImporting = false
     /// Set when records arrive while an import is in flight — the defer's
@@ -52,7 +56,11 @@ final class UdpIngestEngine {
     /// pipeline without AppleScript or a running RUMlogNG.
     init(store: Store? = nil,
          sender: (([AdifRecord]) async throws -> Void)? = nil,
-         isRumlogRunning: (() -> Bool)? = nil) {
+         isRumlogRunning: (() -> Bool)? = nil,
+         manualRetryNotification: Notification.Name = .udpIngestManualRetry,
+         resetNotification: Notification.Name = .udpIngestReset) {
+        self.manualRetryNotification = manualRetryNotification
+        self.resetNotification = resetNotification
         self.store = store ?? Store(fileURL: Self.defaultStoreURL(),
                                     settings: AppSettings.default)
         self.sender = sender ?? { records in
@@ -70,7 +78,7 @@ final class UdpIngestEngine {
     /// Manual retrigger from the channel page ("Send pending now").
     private func observeManualRetry() {
         NotificationCenter.default.addObserver(
-            forName: .udpIngestManualRetry, object: nil, queue: .main
+            forName: manualRetryNotification, object: nil, queue: .main
         ) { [weak self] _ in
             Task { @MainActor in self?.retryAll() }
         }
@@ -80,7 +88,7 @@ final class UdpIngestEngine {
     /// dedupe memory — a re-send of the same QSO is imported again.
     private func observeReset() {
         NotificationCenter.default.addObserver(
-            forName: .udpIngestReset, object: nil, queue: .main
+            forName: resetNotification, object: nil, queue: .main
         ) { [weak self] _ in
             Task { @MainActor in self?.resetAll() }
         }
@@ -245,4 +253,6 @@ final class UdpIngestEngine {
 extension Notification.Name {
     static let udpIngestManualRetry = Notification.Name("udpIngestManualRetry")
     static let udpIngestReset = Notification.Name("udpIngestReset")
+    static let fileIngestManualRetry = Notification.Name("fileIngestManualRetry")
+    static let fileIngestReset = Notification.Name("fileIngestReset")
 }
