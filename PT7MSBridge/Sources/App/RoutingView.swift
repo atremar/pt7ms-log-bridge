@@ -14,6 +14,7 @@ import SwiftUI
 /// mapping. The topology is fixed, so node positions are derived from the
 /// view size; no layout algorithm.
 struct RoutingView: View {
+    @Binding var selection: SidebarItem?
     @EnvironmentObject private var status: StatusModel
     @EnvironmentObject private var fanout: FanoutStatusModel
     @EnvironmentObject private var settings: SettingsStore
@@ -95,12 +96,18 @@ struct RoutingView: View {
                         .foregroundStyle(.secondary)
                         .position(x: w * 0.86, y: 12)
 
-                    RoutingNode(health: fldigi).position(fldigiPos)
-                    RoutingNode(health: udpIn, badge: udpInRole.shortLabel).position(udpInPos)
-                    RoutingNode(health: rumlog).position(rumlogPos)
-                    RoutingNode(health: udp).position(udpPos)
-                    RoutingNode(health: qrz).position(qrzPos)
-                    RoutingNode(health: clublog).position(clublogPos)
+                    RoutingNode(health: fldigi,
+                                action: { selection = .fldigi }).position(fldigiPos)
+                    RoutingNode(health: udpIn, badge: udpInRole.shortLabel,
+                                action: { selection = .adifUdp }).position(udpInPos)
+                    RoutingNode(health: rumlog,
+                                action: { selection = .rumlogNG }).position(rumlogPos)
+                    RoutingNode(health: udp,
+                                action: { selection = .udpN1MM }).position(udpPos)
+                    RoutingNode(health: qrz,
+                                action: { selection = .qrz }).position(qrzPos)
+                    RoutingNode(health: clublog,
+                                action: { selection = .clublog }).position(clublogPos)
                 }
             }
             legend
@@ -127,10 +134,12 @@ struct RoutingView: View {
 }
 
 /// One node card: dot, name, state text — plus an optional role badge
-/// (the UDP In node shows its live mode).
+/// (the UDP In node shows its live mode). Clickable: the card opens the
+/// channel's page (hover shows the pointing-hand cursor).
 private struct RoutingNode: View {
     let health: ChannelHealth
     var badge: String? = nil
+    var action: (() -> Void)? = nil
 
     var body: some View {
         VStack(spacing: 4) {
@@ -158,6 +167,15 @@ private struct RoutingNode: View {
             RoundedRectangle(cornerRadius: 8)
                 .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 1)
         )
+        .contentShape(RoundedRectangle(cornerRadius: 8))
+        .onTapGesture { action?() }
+        .onHover { hovering in
+            if hovering {
+                NSCursor.pointingHand.push()
+            } else {
+                NSCursor.pop()
+            }
+        }
     }
 }
 

@@ -24,6 +24,9 @@ status: active
 ## Distribution
 
 ☐ **App-Icon + Assets.xcassets** — eigenes Icon statt Systemsymbol
+☐ **RUMlogNG-Autostart** — Setting-Toggle „RUMlogNG automatisch
+  mitstarten“ (Default aus, Entscheidung 25.12.2026): die Bridge startet
+  RUMlogNG, wenn sie es down erkennt (NSWorkspace/Apple Events)
 ☐ **Homebrew Tap** — optional, eigener Tap (Cask auf die Release-DMG), erst
   bei Nachfrage (Entscheidung 24.12.2026, design-doc)
 

@@ -7,20 +7,22 @@ import AppKit
 /// clublog) follow, plus About/Quit. A channel
 /// shows tabs (Status / History / Settings); the fixed TX target RUMlogNG
 /// has an informational page.
-struct MainWindowView: View {
-    enum SidebarItem: String, Hashable {
-        case general
-        case log
-        case routing
-        case fldigi
-        case udpN1MM
-        case adifUdp
-        case rumlogNG
-        case qrz
-        case clublog
-        case about
-    }
+/// Sidebar destinations (file scope: the Routing page's clickable nodes
+/// navigate via the same selection).
+enum SidebarItem: String, Hashable {
+    case general
+    case log
+    case routing
+    case fldigi
+    case udpN1MM
+    case adifUdp
+    case rumlogNG
+    case qrz
+    case clublog
+    case about
+}
 
+struct MainWindowView: View {
     @State private var selection: SidebarItem? = .routing
     @EnvironmentObject private var legacy: LegacyAgentStatus
 
@@ -78,7 +80,7 @@ struct MainWindowView: View {
                 switch selection {
                 case .general, nil: GeneralSettingsView()
                 case .log: BridgeLogView()
-                case .routing: RoutingView()
+                case .routing: RoutingView(selection: $selection)
                 case .fldigi: ChannelDetailView()
                 case .udpN1MM: UdpChannelDetailView()
                 case .adifUdp: AdifUdpChannelDetailView()
@@ -124,10 +126,10 @@ private struct LegacyAgentBanner: View {
 /// API proved unreliable here (only plain Buttons responded to clicks), so the
 /// row sets the selection itself and draws its own highlight.
 private struct SidebarRow: View {
-    let item: MainWindowView.SidebarItem
+    let item: SidebarItem
     let title: String
     let icon: String
-    @Binding var selection: MainWindowView.SidebarItem?
+    @Binding var selection: SidebarItem?
 
     private var isSelected: Bool { selection == item }
 
@@ -152,6 +154,13 @@ private struct GeneralSettingsView: View {
     @EnvironmentObject private var legacy: LegacyAgentStatus
     @State private var logPathText = ""
     @State private var loginItemState: LoginItemService.State = .off
+
+    private var autostartBinding: Binding<Bool> {
+        Binding(
+            get: { settings.settings.rumlogAutostart },
+            set: { settings.update(settings.settings.with(rumlogAutostart: $0)) }
+        )
+    }
 
     var body: some View {
         ScrollView {
@@ -179,6 +188,10 @@ private struct GeneralSettingsView: View {
                                 .foregroundStyle(.secondary)
                         }
                     }
+                    Toggle("Start RUMlogNG automatically", isOn: autostartBinding)
+                    Text("When RUMlogNG is not running, the Bridge launches it for you. Off by default.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                     if !legacy.agents.isEmpty {
                         Divider()
                         Text("Legacy AutoImport agents: "

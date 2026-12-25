@@ -29,6 +29,9 @@ final class StatusModel: ObservableObject {
     @Published var lastError: String?
     /// Direct probe: is RUMlogNG currently running? (Independent from engine state.)
     @Published var rumlogRunning: Bool = false
+    /// Set when the autostart launched RUMlogNG during a down-period;
+    /// resets when RUMlogNG comes up (loop protection).
+    private var autostartLaunched = false
 
     /// Strong amber for idle / waiting-for-source in `statusDotColor`
     /// (main window status tabs), defined in sRGB for predictable
@@ -52,6 +55,48 @@ final class StatusModel: ObservableObject {
     func refreshTargetStatus() {
         rumlogRunning = NSWorkspace.shared.runningApplications.contains {
             $0.bundleIdentifier == "de.dl2rum.RUMlogNG"
+        }
+        autostartCheck()
+    }
+
+    /// RUMlogNG autostart (opt-in, design doc Offene Punkt 5): when the
+    /// toggle is on and RUMlogNG is down, launch it — at most once per
+    /// down-period (the flag resets when RUMlogNG comes up), so a failing
+    /// launch cannot loop.
+    private func autostartCheck() {
+        if rumlogRunning {
+            autostartLaunched = false
+            return
+        }
+        guard Self.shouldAutostart(enabled: SettingsStore.shared.settings.rumlogAutostart,
+                                    running: rumlogRunning,
+                                    alreadyLaunched: autostartLaunched) else { return }
+        autostartLaunched = true
+        launchRumlog()
+    }
+
+    /// The autostart decision (pure, testable): launch when the toggle is
+    /// on, RUMlogNG is down and we have not launched during this
+    /// down-period.
+    static func shouldAutostart(enabled: Bool, running: Bool,
+                                alreadyLaunched: Bool) -> Bool {
+        enabled && !running && !alreadyLaunched
+    }
+
+    /// Launches RUMlogNG via NSWorkspace — never via Apple Events (the
+    /// Bridge only controls a running RUMlogNG).
+    private func launchRumlog() {
+        guard let appURL = NSWorkspace.shared.urlForApplication(
+            withBundleIdentifier: "de.dl2rum.RUMlogNG") else {
+            BridgeLog.shared.error("RUMlogNG autostart: app not found for bundle ID de.dl2rum.RUMlogNG.")
+            return
+        }
+        BridgeLog.shared.info("RUMlogNG autostart: launching RUMlogNG.")
+        NSWorkspace.shared.openApplication(at: appURL,
+                                           configuration: NSWorkspace.OpenConfiguration()) { _, error in
+            if let error {
+                BridgeLog.shared.error("RUMlogNG autostart failed: \(error.localizedDescription)")
+            }
         }
     }
 

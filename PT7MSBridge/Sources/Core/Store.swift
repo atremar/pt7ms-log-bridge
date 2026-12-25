@@ -75,6 +75,10 @@ struct AppSettings: Codable, Equatable {
     /// Bridge-log timestamp style: UTC with `Z` suffix (default) or local
     /// time with numeric offset.
     var logTimestampUTC: Bool
+    /// RUMlogNG autostart (opt-in, design doc Offene Punkt 5): when on, the
+    /// Bridge launches RUMlogNG whenever it detects it down. Off by default
+    /// — the user decides (the Bridge never launches it uninvited).
+    var rumlogAutostart: Bool
 
     static let `default` = AppSettings(
         archiveIngest: false,
@@ -91,6 +95,7 @@ struct AppSettings: Codable, Equatable {
         qrzEnabled: false,
         clublogEnabled: false,
         logTimestampUTC: true,
+        rumlogAutostart: false,
         adifUdpEnabled: false,
         adifUdpPort: 2333,
         adifUdpArchiveEnabled: false,
@@ -104,6 +109,7 @@ struct AppSettings: Codable, Equatable {
          clearSourceAfterImport: Bool, fldigiEnabled: Bool, udpPort: Int,
          udpEnabled: Bool, qrzEnabled: Bool, clublogEnabled: Bool,
          logTimestampUTC: Bool,
+         rumlogAutostart: Bool = false,
          adifUdpEnabled: Bool = false, adifUdpPort: Int = 2333,
          adifUdpArchiveEnabled: Bool = false,
          adifUdpArchivePath: String = "~/Documents/PT7MSbridge/archive/udp-in",
@@ -127,6 +133,7 @@ struct AppSettings: Codable, Equatable {
         self.qrzEnabled = qrzEnabled
         self.clublogEnabled = clublogEnabled
         self.logTimestampUTC = logTimestampUTC
+        self.rumlogAutostart = rumlogAutostart
     }
 
     /// Legacy archive-directory defaults from before the 24.12.2026 rename
@@ -195,6 +202,8 @@ struct AppSettings: Codable, Equatable {
             ?? AppSettings.default.clublogEnabled
         logTimestampUTC = try container.decodeIfPresent(Bool.self, forKey: .logTimestampUTC)
             ?? AppSettings.default.logTimestampUTC
+        rumlogAutostart = try container.decodeIfPresent(Bool.self, forKey: .rumlogAutostart)
+            ?? AppSettings.default.rumlogAutostart
     }
 
     func with(archiveIngest: Bool? = nil, udpArchiveEnabled: Bool? = nil,
@@ -208,7 +217,8 @@ struct AppSettings: Codable, Equatable {
               adifUdpArchiveEnabled: Bool? = nil, adifUdpArchivePath: String? = nil,
               adifUdpRole: UdpInRole? = nil,
               qrzEnabled: Bool? = nil,
-              clublogEnabled: Bool? = nil, logTimestampUTC: Bool? = nil) -> AppSettings {
+              clublogEnabled: Bool? = nil, logTimestampUTC: Bool? = nil,
+              rumlogAutostart: Bool? = nil) -> AppSettings {
         AppSettings(
             archiveIngest: archiveIngest ?? self.archiveIngest,
             udpArchiveEnabled: udpArchiveEnabled ?? self.udpArchiveEnabled,
@@ -224,6 +234,7 @@ struct AppSettings: Codable, Equatable {
             qrzEnabled: qrzEnabled ?? self.qrzEnabled,
             clublogEnabled: clublogEnabled ?? self.clublogEnabled,
             logTimestampUTC: logTimestampUTC ?? self.logTimestampUTC,
+            rumlogAutostart: rumlogAutostart ?? self.rumlogAutostart,
             adifUdpEnabled: adifUdpEnabled ?? self.adifUdpEnabled,
             adifUdpPort: adifUdpPort ?? self.adifUdpPort,
             adifUdpArchiveEnabled: adifUdpArchiveEnabled ?? self.adifUdpArchiveEnabled,

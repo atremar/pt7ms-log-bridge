@@ -959,8 +959,10 @@ RX-Channels ──► Normalize ──► Dedupe ──(Ingest: SaveAdif)──�
    Developer-ID-Zertifikat + Notarytool-Profil stehen (22.12.2026);
    Release-Scripting steht (`scripts/release.sh`); erster Release-Lauf
    (v0.5.0) ausstehend.
-5. **RUMlogNG automatisch mitstarten**, wenn nicht läuft? (Default: nein, nur Status
-   anzeigen; Nutzende entscheiden.)
+5. ~~RUMlogNG automatisch mitstarten~~ → **entschieden (25.12.2026):**
+   Setting-Toggle „RUMlogNG automatisch mitstarten“ (Default **aus**) —
+   die Bridge startet RUMlogNG, wenn sie es down erkennt.
+   Implementierung offen (Backlog).
 6. ~~Fan-out Phase 2b (Edit/Delete)~~ → implementiert und live bestätigt
    (14.12.2026, d5f4413); RUMlog-Protokoll und QRZ-Besonderheiten sind in
    Datenfluss 8 dokumentiert. ~~ClubLog-TX~~ → Phase 1 (INSERT-only)
@@ -969,8 +971,9 @@ RX-Channels ──► Normalize ──► Dedupe ──(Ingest: SaveAdif)──�
    (23.12.2026, siehe „Cloud-TX: Club Log“). ~~ClubLog Phase 2~~ →
    implementiert und live bestätigt (23.12.2026: remoteID-Retention +
    Delete-Mirroring, Recovery verzichtet — SSOT; QSO angelegt und
-   gelöscht in Club Log und qrz.com). Weiter: UDP-In-Rollen-Verdrahtung
-   implementieren (Plan: Zielbild „Rollen-Konfiguration und
-   Ingest-Infrastruktur“ — Ingest-Store, Role-Feld, Echo-Regel;
-   Universalisierung done), Duplikat-REASON-Wording von QRZ im
-   Live-Test verifizieren.
+   gelöscht in Club Log und qrz.com). ~~UDP-In-Rollen-Verdrahtung~~ →
+   implementiert (25.12.2026: Mode-Picker mit Live-Dispatch, Ingest-
+   Store, Echo-Regel; 203 Tests grün, live verifiziert). Weiter: der
+   Routing-Mode live testen (QSO auf 2333 im Mode Routing, die Cloud-
+   Pending prüfen), Duplikat-REASON-Wording von QRZ im Live-Test
+   verifizieren.
