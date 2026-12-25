@@ -238,4 +238,26 @@ final class UdpIngestEngineTests: XCTestCase {
             AppSettings.self, from: Data(#"{"adifUdpRole": "ingest"}"#.utf8))
         XCTAssertEqual(ingest.adifUdpRole, .ingest)
     }
+
+    // MARK: - RUMlogNG autostart decision
+
+    func testAutostartDecision() {
+        // Opt-in on + RUMlogNG down + not yet launched → launch.
+        XCTAssertTrue(StatusModel.shouldAutostart(enabled: true, running: false,
+                                                  alreadyLaunched: false))
+        // Already launched during this down-period → no second launch.
+        XCTAssertFalse(StatusModel.shouldAutostart(enabled: true, running: false,
+                                                   alreadyLaunched: true))
+        // RUMlogNG up → nothing to do.
+        XCTAssertFalse(StatusModel.shouldAutostart(enabled: true, running: true,
+                                                   alreadyLaunched: false))
+        // Opt-in off → never.
+        XCTAssertFalse(StatusModel.shouldAutostart(enabled: false, running: false,
+                                                   alreadyLaunched: false))
+    }
+
+    func testRumlogAutostartDefaultOff() throws {
+        let settings = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
+        XCTAssertFalse(settings.rumlogAutostart)
+    }
 }
