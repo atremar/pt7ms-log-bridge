@@ -14,6 +14,7 @@ struct MainWindowView: View {
         case routing
         case fldigi
         case udpN1MM
+        case adifUdp
         case rumlogNG
         case qrz
         case clublog
@@ -41,6 +42,9 @@ struct MainWindowView: View {
                                selection: $selection)
                     SidebarRow(item: .udpN1MM, title: "N1MM UDP",
                                icon: "antenna.radiowaves.left.and.right",
+                               selection: $selection)
+                    SidebarRow(item: .adifUdp, title: "UDP In",
+                               icon: "arrow.down.doc",
                                selection: $selection)
                 }
                 Section("TX") {
@@ -77,6 +81,7 @@ struct MainWindowView: View {
                 case .routing: RoutingView()
                 case .fldigi: ChannelDetailView()
                 case .udpN1MM: UdpChannelDetailView()
+                case .adifUdp: AdifUdpChannelDetailView()
                 case .rumlogNG: RumlogTargetView()
                 case .qrz: QrzChannelDetailView()
                 case .clublog: ClublogChannelDetailView()
@@ -658,7 +663,7 @@ private func qsoTimestamp(_ record: AdifRecord) -> String {
 /// switch instead of TabView.
 private struct UdpChannelDetailView: View {
     enum ChannelTab: String, Hashable {
-        case status, history, settings
+        case status, history
     }
 
     @State private var tab: ChannelTab = .status
@@ -668,23 +673,35 @@ private struct UdpChannelDetailView: View {
             Picker("Channel pane", selection: $tab) {
                 Label("Status", systemImage: "waveform.path.ecg").tag(ChannelTab.status)
                 Label("History", systemImage: "clock.arrow.circlepath").tag(ChannelTab.history)
-                Label("Settings", systemImage: "gearshape").tag(ChannelTab.settings)
             }
             .pickerStyle(.segmented)
             .labelsHidden()
             .padding(8)
             Divider()
             switch tab {
-            case .settings: UdpSettingsView()
+            case .status: UdpOverviewTab()
             case .history: UdpHistoryList()
-            case .status: UdpStatusTab()
             }
         }
         .navigationTitle("Channel: N1MM UDP")
     }
 }
 
-/// Status tab: listener health plus the upload queue counters.
+/// Status + settings on one page (QRZ/Clublog pattern) — the former
+/// Status and Settings tabs merged.
+private struct UdpOverviewTab: View {
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                UdpStatusTab()
+                UdpSettingsView()
+            }
+            .padding(20)
+        }
+    }
+}
+
+/// Status section: listener health plus the upload queue counters.
 private struct UdpStatusTab: View {
     @EnvironmentObject private var fanout: FanoutStatusModel
     @EnvironmentObject private var settings: SettingsStore
@@ -735,15 +752,13 @@ private struct UdpStatusTab: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
-            Spacer()
         }
-        .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
 /// History of received broadcasts. The Upload column shows the qrz.com
-/// state; "Clear history" removes ALL entries (pending, uploaded, failed)
+/// state; "Reset all…" removes ALL entries (pending, uploaded, failed)
 /// and the dedupe memory — a re-broadcast re-adds the QSO.
 private struct UdpHistoryList: View {
     @EnvironmentObject private var fanout: FanoutStatusModel
@@ -906,6 +921,150 @@ private struct UdpSettingsView: View {
         guard let value = Int(trimmed), (1...65535).contains(value) else { return }
         guard value != settings.settings.udpPort else { return }
         settings.update(settings.settings.with(udpPort: value))
+    }
+}
+
+// MARK: - RX channel (ADIF UDP, observation)
+
+/// ADIF UDP observation channel page: status on top, settings below — one
+/// page, no tabs (observation phase: nothing is routed yet, so there is no
+/// history to show; the per-datagram evidence lives in the bridge log and
+/// the opt-in raw archive).
+private struct AdifUdpChannelDetailView: View {
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                AdifUdpStatusSection()
+                AdifUdpSettingsView()
+            }
+            .padding(20)
+        }
+        .navigationTitle("Channel: UDP In")
+    }
+}
+
+private struct AdifUdpStatusSection: View {
+    @EnvironmentObject private var fanout: FanoutStatusModel
+    @EnvironmentObject private var settings: SettingsStore
+
+    var body: some View {
+        settingsSection("Status") {
+            HStack(spacing: 8) {
+                Circle()
+                    .fill(statusColor)
+                    .frame(width: 10, height: 10)
+                Text(statusText)
+                    .font(.headline)
+                Text("port \(settings.settings.adifUdpPort, format: .number.grouping(.never))")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            if case .failed(let message) = fanout.adifUdpState {
+                Text(message)
+                    .font(.callout)
+                    .foregroundStyle(.red)
+            }
+            Text("\(fanout.adifUdpReceivedCount, format: .number.grouping(.never)) received")
+                .font(.callout)
+            if let at = fanout.adifUdpLastReceivedAt {
+                Text("Last datagram: \(at.formatted(date: .abbreviated, time: .standard))")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Text("Observation mode: every datagram is logged to the bridge log (raw + parsed fields); nothing is routed yet.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private var statusColor: Color {
+        switch fanout.adifUdpState {
+        case .disabled: return Color(red: 1.0, green: 0.72, blue: 0.0)
+        case .listening: return .green
+        case .failed: return .red
+        }
+    }
+
+    private var statusText: String {
+        switch fanout.adifUdpState {
+        case .disabled: return "Listener disabled"
+        case .listening: return fanout.adifUdpReceivedCount > 0 ? "Receiving" : "Waiting for datagrams"
+        case .failed: return "Listener error"
+        }
+    }
+}
+
+private struct AdifUdpSettingsView: View {
+    @EnvironmentObject private var settings: SettingsStore
+    @State private var portText = ""
+    @State private var archivePathText = ""
+
+    private var adifUdpEnabledBinding: Binding<Bool> {
+        Binding(
+            get: { settings.settings.adifUdpEnabled },
+            set: { settings.update(settings.settings.with(adifUdpEnabled: $0)) }
+        )
+    }
+
+    private var adifUdpArchiveBinding: Binding<Bool> {
+        Binding(
+            get: { settings.settings.adifUdpArchiveEnabled },
+            set: { settings.update(settings.settings.with(adifUdpArchiveEnabled: $0)) }
+        )
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            settingsSection("Listener") {
+                Toggle("Receive ADIF broadcasts", isOn: adifUdpEnabledBinding)
+                Text("Observation channel: receives plain-ADIF datagrams (WSJT-X \"logged contact ADIF broadcast\" convention) and logs every one to the bridge log — raw text plus the parsed fields. Nothing is deduplicated, stored or routed yet.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            settingsSection("Port") {
+                HStack(spacing: 8) {
+                    TextField(AppSettings.default.adifUdpPort.description, text: $portText)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(maxWidth: 120)
+                        .onSubmit(applyPort)
+                    Button("Reset to default") {
+                        portText = AppSettings.default.adifUdpPort.description
+                        applyPort()
+                    }
+                }
+                Text("Applied on Return. Default \(AppSettings.default.adifUdpPort, format: .number.grouping(.never)) (WSJT-X Secondary UDP Server convention) — point the sending logger's ADIF target here.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            settingsSection("Archive") {
+                Toggle("Archive raw datagrams (RX debug only)", isOn: adifUdpArchiveBinding)
+                PathField(label: "Directory",
+                          placeholder: AppSettings.default.adifUdpArchivePath,
+                          text: $archivePathText,
+                          defaultValue: AppSettings.default.adifUdpArchivePath,
+                          onSubmit: { applyArchivePath() })
+                Text("RX debug only, off by default. Stores every datagram unmodified before parsing, one subfolder per day — the evidence for the format analysis.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .onAppear {
+            portText = settings.settings.adifUdpPort.description
+            archivePathText = settings.settings.adifUdpArchivePath
+        }
+    }
+
+    private func applyArchivePath() {
+        let trimmed = archivePathText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed != settings.settings.adifUdpArchivePath else { return }
+        settings.update(settings.settings.with(adifUdpArchivePath: trimmed))
+    }
+
+    private func applyPort() {
+        let trimmed = portText.trimmingCharacters(in: .whitespaces)
+        guard let value = Int(trimmed), (1...65535).contains(value) else { return }
+        guard value != settings.settings.adifUdpPort else { return }
+        settings.update(settings.settings.with(adifUdpPort: value))
     }
 }
 

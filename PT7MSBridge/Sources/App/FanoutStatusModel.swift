@@ -30,6 +30,38 @@ final class FanoutStatusModel: ObservableObject {
     @Published var entries: [FanoutEntry] = []
     @Published var lastReceivedAt: Date?
 
+    // MARK: - ADIF UDP observation channel (design doc "UDP ADIF")
+
+    @Published var adifUdpState: UdpBroadcastChannel.State = .disabled
+    @Published var adifUdpReceivedCount = 0
+    @Published var adifUdpLastReceivedAt: Date?
+
+    func applyAdifUdp(_ state: UdpBroadcastChannel.State) {
+        adifUdpState = state
+    }
+
+    func adifUdpDatagramReceived() {
+        adifUdpReceivedCount += 1
+        adifUdpLastReceivedAt = Date()
+    }
+
+    /// Health provider for the ADIF UDP observation channel (mirrors
+    /// `udpHealth`): off when disabled, healthy with waiting/receiving
+    /// nuance, attention with the failure detail.
+    func adifUdpHealth() -> ChannelHealth {
+        switch adifUdpState {
+        case .disabled:
+            return .off(.adifUdpRX)
+        case .listening:
+            let stateText = adifUdpReceivedCount > 0 ? "receiving" : "waiting"
+            return .healthy(.adifUdpRX, stateText: stateText)
+        case .failed(let message):
+            return ChannelHealth(id: .adifUdpRX, severity: .attention,
+                                 stateText: "error", detailText: message,
+                                 statsText: nil, statsFailedText: nil)
+        }
+    }
+
     // MARK: - Per-target accessors (UI providers stay channel-specific)
 
     var qrzAuthHalted: Bool { authHalts["qrz"] ?? false }

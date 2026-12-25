@@ -21,7 +21,7 @@ struct AppSettings: Codable, Equatable {
     var udpArchiveEnabled: Bool
     /// Directory for archived UDP datagrams. Stored with `~` like the other
     /// paths; the default mirrors the pre-setting location (`archivePath`
-    /// plus `/udp`).
+    /// plus `/udp-n1mm`).
     var udpArchivePath: String
     /// Verify imports by re-reading RUMlogNG's log after each batch.
     var verifyImports: Bool
@@ -46,6 +46,20 @@ struct AppSettings: Codable, Equatable {
     var udpPort: Int
     /// Whether the N1MM UDP listener is active.
     var udpEnabled: Bool
+    /// Whether the ADIF UDP observation listener is active (design doc
+    /// "UDP ADIF": receive + log only, no routing yet).
+    var adifUdpEnabled: Bool
+    /// UDP port of the ADIF broadcast listener. 2333 is the WSJT-X
+    /// "Secondary UDP Server – logged contact ADIF broadcast" default —
+    /// the de-facto reference (fldigi, GridTracker, CQRLog, Winlog32);
+    /// not an ADIF standard (the spec defines no transport).
+    var adifUdpPort: Int
+    /// Raw-datagram archive of the UDP In observation channel — RX debug
+    /// evidence for the format analysis, off by default.
+    var adifUdpArchiveEnabled: Bool
+    /// Directory for archived UDP In datagrams (tilde-prefixed like the other
+    /// paths; the default mirrors `archivePath` plus `/udp-in`).
+    var adifUdpArchivePath: String
     /// Cloud-TX opt-in: upload fan-out records to the qrz.com logbook.
     var qrzEnabled: Bool
     /// Cloud-TX opt-in: upload fan-out records to Club Log (REST API v1,
@@ -58,7 +72,7 @@ struct AppSettings: Codable, Equatable {
     static let `default` = AppSettings(
         archiveIngest: false,
         udpArchiveEnabled: false,
-        udpArchivePath: "~/Documents/PT7MSbridge/archive/udp",
+        udpArchivePath: "~/Documents/PT7MSbridge/archive/udp-n1mm",
         verifyImports: false,
         fldigiLogPath: "~/.fldigi/temp/log.adif",
         bridgeLogPath: "~/Documents/PT7MSbridge/bridge.log",
@@ -69,7 +83,11 @@ struct AppSettings: Codable, Equatable {
         udpEnabled: true,
         qrzEnabled: false,
         clublogEnabled: false,
-        logTimestampUTC: true
+        logTimestampUTC: true,
+        adifUdpEnabled: false,
+        adifUdpPort: 2333,
+        adifUdpArchiveEnabled: false,
+        adifUdpArchivePath: "~/Documents/PT7MSbridge/archive/udp-in"
     )
 
     init(archiveIngest: Bool, udpArchiveEnabled: Bool, udpArchivePath: String,
@@ -77,7 +95,10 @@ struct AppSettings: Codable, Equatable {
          fldigiLogPath: String, bridgeLogPath: String, archivePath: String,
          clearSourceAfterImport: Bool, fldigiEnabled: Bool, udpPort: Int,
          udpEnabled: Bool, qrzEnabled: Bool, clublogEnabled: Bool,
-         logTimestampUTC: Bool) {
+         logTimestampUTC: Bool,
+         adifUdpEnabled: Bool = false, adifUdpPort: Int = 2333,
+         adifUdpArchiveEnabled: Bool = false,
+         adifUdpArchivePath: String = "~/Documents/PT7MSbridge/archive/udp-in") {
         self.archiveIngest = archiveIngest
         self.udpArchiveEnabled = udpArchiveEnabled
         self.udpArchivePath = udpArchivePath
@@ -89,6 +110,10 @@ struct AppSettings: Codable, Equatable {
         self.fldigiEnabled = fldigiEnabled
         self.udpPort = udpPort
         self.udpEnabled = udpEnabled
+        self.adifUdpEnabled = adifUdpEnabled
+        self.adifUdpPort = adifUdpPort
+        self.adifUdpArchiveEnabled = adifUdpArchiveEnabled
+        self.adifUdpArchivePath = adifUdpArchivePath
         self.qrzEnabled = qrzEnabled
         self.clublogEnabled = clublogEnabled
         self.logTimestampUTC = logTimestampUTC
@@ -122,6 +147,14 @@ struct AppSettings: Codable, Equatable {
             ?? AppSettings.default.udpPort
         udpEnabled = try container.decodeIfPresent(Bool.self, forKey: .udpEnabled)
             ?? AppSettings.default.udpEnabled
+        adifUdpEnabled = try container.decodeIfPresent(Bool.self, forKey: .adifUdpEnabled)
+            ?? AppSettings.default.adifUdpEnabled
+        adifUdpPort = try container.decodeIfPresent(Int.self, forKey: .adifUdpPort)
+            ?? AppSettings.default.adifUdpPort
+        adifUdpArchiveEnabled = try container.decodeIfPresent(Bool.self, forKey: .adifUdpArchiveEnabled)
+            ?? AppSettings.default.adifUdpArchiveEnabled
+        adifUdpArchivePath = try container.decodeIfPresent(String.self, forKey: .adifUdpArchivePath)
+            ?? AppSettings.default.adifUdpArchivePath
         qrzEnabled = try container.decodeIfPresent(Bool.self, forKey: .qrzEnabled)
             ?? AppSettings.default.qrzEnabled
         clublogEnabled = try container.decodeIfPresent(Bool.self, forKey: .clublogEnabled)
@@ -136,7 +169,10 @@ struct AppSettings: Codable, Equatable {
               bridgeLogPath: String? = nil, archivePath: String? = nil,
               clearSourceAfterImport: Bool? = nil, fldigiEnabled: Bool? = nil,
               udpPort: Int? = nil,
-              udpEnabled: Bool? = nil, qrzEnabled: Bool? = nil,
+              udpEnabled: Bool? = nil,
+              adifUdpEnabled: Bool? = nil, adifUdpPort: Int? = nil,
+              adifUdpArchiveEnabled: Bool? = nil, adifUdpArchivePath: String? = nil,
+              qrzEnabled: Bool? = nil,
               clublogEnabled: Bool? = nil, logTimestampUTC: Bool? = nil) -> AppSettings {
         AppSettings(
             archiveIngest: archiveIngest ?? self.archiveIngest,
@@ -152,7 +188,11 @@ struct AppSettings: Codable, Equatable {
             udpEnabled: udpEnabled ?? self.udpEnabled,
             qrzEnabled: qrzEnabled ?? self.qrzEnabled,
             clublogEnabled: clublogEnabled ?? self.clublogEnabled,
-            logTimestampUTC: logTimestampUTC ?? self.logTimestampUTC
+            logTimestampUTC: logTimestampUTC ?? self.logTimestampUTC,
+            adifUdpEnabled: adifUdpEnabled ?? self.adifUdpEnabled,
+            adifUdpPort: adifUdpPort ?? self.adifUdpPort,
+            adifUdpArchiveEnabled: adifUdpArchiveEnabled ?? self.adifUdpArchiveEnabled,
+            adifUdpArchivePath: adifUdpArchivePath ?? self.adifUdpArchivePath
         )
     }
 
@@ -171,6 +211,10 @@ struct AppSettings: Codable, Equatable {
 
     var udpArchiveDirURL: URL {
         URL(fileURLWithPath: (udpArchivePath as NSString).expandingTildeInPath)
+    }
+
+    var adifUdpArchiveDirURL: URL {
+        URL(fileURLWithPath: (adifUdpArchivePath as NSString).expandingTildeInPath)
     }
 }
 

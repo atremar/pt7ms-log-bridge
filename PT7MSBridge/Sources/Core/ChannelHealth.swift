@@ -6,6 +6,7 @@ import Foundation
 enum ChannelID: Hashable {
     case fldigiRX
     case n1mmUDP
+    case adifUdpRX
     case qrzTX
     case clublogTX
     case rumlogTarget
@@ -15,6 +16,7 @@ enum ChannelID: Hashable {
         switch self {
         case .fldigiRX: return "fldigi"
         case .n1mmUDP: return "N1MM UDP"
+        case .adifUdpRX: return "UDP In"
         case .qrzTX: return "qrz.com"
         case .clublogTX: return "Clublog"
         case .rumlogTarget: return "RUMlogNG"

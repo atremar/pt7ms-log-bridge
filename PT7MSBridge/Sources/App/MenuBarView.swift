@@ -128,6 +128,7 @@ enum MenuBarSignal: Hashable {
         [status.rumlogHealth,
          status.channelHealth,
          fanout.udpHealth(clublogEnabled: clublogEnabled),
+         fanout.adifUdpHealth(),
          fanout.qrzHealth(enabled: qrzEnabled, conflict: conflict),
          fanout.clublogHealth(enabled: clublogEnabled, conflict: conflict)]
     }
@@ -209,6 +210,7 @@ private struct ChannelListPane: View {
                     .foregroundStyle(.secondary)
             }
             ChannelRow(data: fanout.udpHealth(clublogEnabled: settings.settings.clublogEnabled))
+            ChannelRow(data: fanout.adifUdpHealth())
             ChannelRow(data: fanout.qrzHealth(enabled: settings.settings.qrzEnabled,
                                              conflict: conflict.isRunning))
             ChannelRow(data: fanout.clublogHealth(enabled: settings.settings.clublogEnabled,

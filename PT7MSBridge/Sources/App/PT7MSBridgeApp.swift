@@ -29,6 +29,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let fanoutModel = FanoutStatusModel.shared
     private lazy var importEngine = ImportEngine()
     private lazy var fanoutEngine = FanoutEngine()
+    /// Observation channel (design doc "UDP ADIF"): receives and logs only —
+    /// deliberately not wired into the fan-out hub yet.
+    private lazy var adifUdpChannel = UdpBroadcastChannel()
     private let menuBarController = MenuBarController()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -62,6 +65,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         fanoutEngine.start()
 
+        // ADIF UDP observation channel: state + per-datagram ticks into the
+        // fanout status model; records stay unwired (no routing yet).
+        adifUdpChannel.onStateChange = { [weak self] state in
+            Task { @MainActor in self?.fanoutModel.applyAdifUdp(state) }
+        }
+        adifUdpChannel.onDatagram = { [weak self] in
+            Task { @MainActor in self?.fanoutModel.adifUdpDatagramReceived() }
+        }
+        adifUdpChannel.start()
+
         // Rival-uploader gate: QSO Upload Utility uploads the same
         // RUMlogNG broadcasts — parallel runs would upload every QSO
         // twice. The engine gates offers while it runs and re-offers
@@ -85,6 +98,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         importEngine.stop()
         fanoutEngine.stop()
+        adifUdpChannel.stop()
     }
 }
 

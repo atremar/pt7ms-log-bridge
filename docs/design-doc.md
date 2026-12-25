@@ -1,7 +1,7 @@
 ---
 title: DesignDoc — PT7MS Bridge
-version: '1.52'
-timestamp: '2026-12-24T16:47:07-0300'
+version: '1.53'
+timestamp: '2026-12-24T19:43:20-0300'
 type: design-doc
 created: '2026-12-12'
 author: meno
@@ -309,7 +309,11 @@ Stand v1.2 nach Live-Feedback:
    Target nur bei enabled + ohne Auth-Halt (Gate mit Dedupe-Logzeile);
    `scheduleRetry` offeriert beide. Enable von clublog backfillt fehlende
    States via `FanoutStore.ensureTargets` — die komplette Bridge-History
-   wird pending („Clear history…“ leert sie wieder).
+   wird pending („Clear history…“ leert sie wieder). Seit 24.12.2026
+   beobachtet ein zweiter UDP-Eingang (ADIF-Broadcast, Port 2333) das
+   RUMlogNG-ADIF-Format — bewusst OHNE Anbindung an Dedupe/Offers
+   (Beobachtungsphase, siehe Zielbild „UDP In“); der Datenfluss
+   ändert sich erst mit der Routing-Entscheidung.
 8. **Edit/Delete-Mirroring (Phase 2b, live bestätigt 14.12.2026):**
    RUMlogNGs Edit-Protokoll ist ein Paar von Datagrammen: ein
    `<contactdelete>` mit den ALTEN Kontaktdaten plus nested
@@ -660,11 +664,47 @@ RX-Channels ──► Normalize ──► Dedupe ──(Ingest: SaveAdif)──�
     RUMlogNG (der Cloud-Abgleich ist ein eigener Flow, siehe
     „ADIF-Rollen“).
   - *Cabrillo-Datei* — Contest-Log-Import, Parser wandelt in Records.
-  - *UDP N1MM* — ContactInfo (XML), Port konfigurierbar (N1MM+ default
-    2333; Meno: 12060), Quelle: RUMlogNG-Broadcast — **implementiert
+  - *UDP N1MM* — ContactInfo (XML), Port konfigurierbar (N1MM-Default
+    12060), Quelle: RUMlogNG-Broadcast — **implementiert
     13./14.12.2026** (Phase 1, live getestet).
+  - *UDP In* — zweiter UDP-Eingang, Default-Port 2333 (WSJT-X
+    „Secondary UDP Server – logged contact ADIF broadcast“; die
+    De-facto-Referenz für fldigi/GridTracker/CQRLog/Winlog32 — kein
+    ADIF-Standard, die Spec definiert keinen Transport).
+    **Beobachtungsphase (Entscheidung 24.12.2026):** der Kanal
+    empfängt und loggt (bridge.log: Roh-Datagramm + geparste Felder),
+    aber KEIN Routing — kein Dedupe, kein Store, keine Fan-out-Offers,
+    bis geklärt ist, was ankommt. **Beobachtet (24.12.2026,
+    RUMlogNG 6.6.2, BEIDES):** beide Formate landen im selben Ziel —
+    N1MM-`<contactinfo>`-XML UND `QsoLoggedInfoAdif`-Envelope (XML mit
+    HTML-escaped ADIF, Felder leerzeichengetrennt, lowercase `<eor>`,
+    FREQ in MHz ADIF-konform); Content-Sniffing ist also Pflicht. Der
+    Kanal ist daher **universell** (`UdpBroadcastChannel`): sniffed
+    alle drei Formate (contactinfo via N1MMContactInfoParser, Envelope
+    via Extract+Unescape, rohes ADIF direkt — WSJT-X-Stil bleibt
+    kompatibel) und loggt das Format-Etikett mit. Dedupe-Äquivalenz
+    über Formate verifiziert (capturiertes Paar HB9HID/M): contactinfo
+    und Envelope desselben QSO ergeben denselben `dedupeKey`
+    (FREQ-Präzision weicht — „7.13300“ vs „7.133000“ —, fließt aber
+    nicht in den Key). Edit/Delete existiert nur im N1MM-Protokoll —
+    die Kopplung des Delete-Mirrorings an N1MM wird mit der
+    Routing-Entscheidung festgelegt. Der bewährte N1MM-Listener
+    („UDP N1MM“, 12060) bleibt unangetastet; ihn auf die universelle
+    Klasse umzustellen ist die Phase 2 (Envelopes auf 12060 wären dann
+    Records — der Hub-Dedupe kollabiert Doppelte). **Zielbild:** die
+    Bridge als universeller UDP-Hub — mehrere Quellen (WSJT-X, VarAC,
+    Contest-Logger, Windows), Rollen je Listener (Fan-out / Ingest /
+    Beobachtung), Ingest-Loop zurück zu RUMlogNG (SaveAdif) hält
+    RUMlogNG als SSOT; die Rollen-Policy folgt nach der
+    Beobachtung. Port-Landschaft:
+    2333 ADIF-Broadcast, 2237 WSJT-X Primary (binär/Status, nicht
+    ADIF), 12060 N1MM (XML; oft auch ADIF von VarAC/Log4OM —
+    Sniffing-Thema für später), 2234/2241 Log4OM/JTAlert.
   - *UDP WSJT-X* — Port konfigurierbar (default 2237; Meno: 2222).
-    Offen: Quelle RUMlogNG oder WSJT-X direkt — vor Implementierung klären.
+    Offen: Quelle RUMlogNG oder WSJT-X direkt — vor Implementierung
+    klären. (24.12.2026: der ADIF-UDP-Kanal ist das Vehikel —
+    WSJT-X „logged contact ADIF broadcast“ landet auf 2333; die
+    Routing-Entscheidung folgt nach der Beobachtungsphase.)
 - **TX-Channels (Output, Spokes):** empfangen QSOs *aus* dem Hub.
   - *RUMlogNG* — SaveAdif (implementiert).
   - *qrz.com Logbook* — HTTPS-API, Auth: API-Key allein (der Key

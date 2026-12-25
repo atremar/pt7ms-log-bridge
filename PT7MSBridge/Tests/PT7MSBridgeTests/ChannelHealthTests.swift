@@ -381,6 +381,6 @@ final class ChannelHealthTests: XCTestCase {
         let healths = MenuBarSignal.currentHealths(
             status: status, fanout: fanout, qrzEnabled: true, clublogEnabled: true)
         XCTAssertEqual(healths.map(\.id),
-                       [.rumlogTarget, .fldigiRX, .n1mmUDP, .qrzTX, .clublogTX])
+                       [.rumlogTarget, .fldigiRX, .n1mmUDP, .adifUdpRX, .qrzTX, .clublogTX])
     }
 }

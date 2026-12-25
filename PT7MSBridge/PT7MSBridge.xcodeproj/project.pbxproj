@@ -19,11 +19,13 @@
 		2C2F2196D18D63F5DB10E712 /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A48341B2C509BE7341FBD19C /* KeychainStore.swift */; };
 		2D5FA3D26B7EE4752019D180 /* ChannelHealthTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EDDDFC7A0C4D5312562B15A /* ChannelHealthTests.swift */; };
 		376A2DFC52CB7F346290A527 /* TXUploadEvent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6DE12746AF650645AD1F63C8 /* TXUploadEvent.swift */; };
+		411B8E046A20DC871A414D14 /* UdpBroadcastChannelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 866887DF406D0BFF6D80E25C /* UdpBroadcastChannelTests.swift */; };
 		44ED54E5439A19F3989BE599 /* AdifFormatParserTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1340FFE38DD47F927DB65010 /* AdifFormatParserTests.swift */; };
 		46E7995FADE86C19821EFB66 /* N1MMContactInfoParserTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A61D49E39F77D261CB015CC /* N1MMContactInfoParserTests.swift */; };
 		4D33A8A1ADC3CD79A7CBCDFB /* LoginItemServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B9C06BE3F53828FDDDB34F0 /* LoginItemServiceTests.swift */; };
 		4E20AF8C0EFC039F3BDA81E7 /* RoutingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAA51631BB626D0098CA4753 /* RoutingView.swift */; };
 		57D69216CE742466C02C2763 /* ImportEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6BB82460D2125CAB5D68DFEC /* ImportEngine.swift */; };
+		57E71739D291721204F579A0 /* UdpBroadcastChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C786575BE93024A72E2628EC /* UdpBroadcastChannel.swift */; };
 		62F6CC99E103373B098A3FE3 /* QsoUploadUtilityMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A9C6A477AFF6AC2D57FF89B /* QsoUploadUtilityMonitor.swift */; };
 		663AE43D14974C66DDE9B3E7 /* TXChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = AEA07E5D0664E6C2107B7C70 /* TXChannel.swift */; };
 		717702AC89BDA1574EF37444 /* FanoutEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2425E4CB8F77D3B84B752873 /* FanoutEngineTests.swift */; };
@@ -95,6 +97,7 @@
 		719370E8899BD5A547A31571 /* PT7MSBridgeApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PT7MSBridgeApp.swift; sourceTree = "<group>"; };
 		79AD25A675591A70640C5BAE /* AdifRecord.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdifRecord.swift; sourceTree = "<group>"; };
 		7D0C7AAB2B63254E2ECAB811 /* MenuBarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuBarView.swift; sourceTree = "<group>"; };
+		866887DF406D0BFF6D80E25C /* UdpBroadcastChannelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UdpBroadcastChannelTests.swift; sourceTree = "<group>"; };
 		8CFD264BB6070F5DCE1F1EB4 /* FanoutEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FanoutEngine.swift; sourceTree = "<group>"; };
 		9382760254BC463A6C41F2D2 /* UdpContactInfoChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UdpContactInfoChannel.swift; sourceTree = "<group>"; };
 		A48341B2C509BE7341FBD19C /* KeychainStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainStore.swift; sourceTree = "<group>"; };
@@ -105,6 +108,7 @@
 		BE8D0E464F032A652345431F /* QrzLogbookTX.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QrzLogbookTX.swift; sourceTree = "<group>"; };
 		C1424539DFF835ACEBC66FD2 /* RumlogNGIngest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RumlogNGIngest.swift; sourceTree = "<group>"; };
 		C2D55EEC941851BCCBF3BED6 /* ChannelHealth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChannelHealth.swift; sourceTree = "<group>"; };
+		C786575BE93024A72E2628EC /* UdpBroadcastChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UdpBroadcastChannel.swift; sourceTree = "<group>"; };
 		CBF611C191ACEE91E3BEE5E6 /* QrzResponseParserTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QrzResponseParserTests.swift; sourceTree = "<group>"; };
 		D22F9BC720B59D59939DECBF /* QsoUploadUtilityMonitorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QsoUploadUtilityMonitorTests.swift; sourceTree = "<group>"; };
 		D36FDE5EAA9A84C46B7B154D /* N1MMContactInfoParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = N1MMContactInfoParser.swift; sourceTree = "<group>"; };
@@ -171,6 +175,7 @@
 				D22F9BC720B59D59939DECBF /* QsoUploadUtilityMonitorTests.swift */,
 				389E26D6CE225E21A554174A /* SequencedTXQueueTests.swift */,
 				FEE2587DBA8DF9026112A6D6 /* StoreTests.swift */,
+				866887DF406D0BFF6D80E25C /* UdpBroadcastChannelTests.swift */,
 			);
 			path = PT7MSBridgeTests;
 			sourceTree = "<group>";
@@ -206,6 +211,7 @@
 				08DC17A6404AFF0AE8A3D2E0 /* SequencedTXQueue.swift */,
 				AEA07E5D0664E6C2107B7C70 /* TXChannel.swift */,
 				6DE12746AF650645AD1F63C8 /* TXUploadEvent.swift */,
+				C786575BE93024A72E2628EC /* UdpBroadcastChannel.swift */,
 				9382760254BC463A6C41F2D2 /* UdpContactInfoChannel.swift */,
 			);
 			path = Channels;
@@ -334,6 +340,7 @@
 				D128FCD57C6E1DD363270580 /* Store.swift in Sources */,
 				663AE43D14974C66DDE9B3E7 /* TXChannel.swift in Sources */,
 				376A2DFC52CB7F346290A527 /* TXUploadEvent.swift in Sources */,
+				57E71739D291721204F579A0 /* UdpBroadcastChannel.swift in Sources */,
 				1EB3A48C27C6CEC18DDE66CA /* UdpContactInfoChannel.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -357,6 +364,7 @@
 				FB18C736FC2A27C272DCFA65 /* QsoUploadUtilityMonitorTests.swift in Sources */,
 				122B74DACE1F89E0FF53EF94 /* SequencedTXQueueTests.swift in Sources */,
 				B77FD32D73F2A69D952FC21B /* StoreTests.swift in Sources */,
+				411B8E046A20DC871A414D14 /* UdpBroadcastChannelTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
