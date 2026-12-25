@@ -1,43 +1,60 @@
 # PT7MS Bridge
 
-A macOS menu bar app that bridges digital-mode logging into
-[RUMlogNG](https://rumlogng.swiss) and mirrors confirmed QSOs to cloud
-logbooks.
+A macOS menu bar app that connects your logging programs with
+[RUMlogNG](https://dl2rum.de/rumsoft/RUMLog.html) and mirrors your QSOs
+to the cloud logbooks — automatically, in real time, while you operate.
 
-PT7MS Bridge watches fldigi's ADIF log file, deduplicates new QSOs and
-imports them into RUMlogNG via AppleScript. It also listens to
-RUMlogNG's N1MM-compatible UDP broadcast — the proof that a QSO made it
-into the master logbook — and fans those QSOs out to the cloud logbooks
-you enable.
+The Bridge listens to UDP broadcasts from your logging programs
+(N1MM-style XML or ADIF — both work), checks each QSO against its own
+duplicate memory and routes it where it belongs: into RUMlogNG, the
+master logbook, or straight to the cloud logbooks you enable. QSOs made
+in fldigi arrive the same way — the Bridge watches fldigi's ADIF log
+file and imports new QSOs into RUMlogNG.
 
-## Features
+RUMlogNG stays the single source of truth: the Bridge never starts it,
+never writes its files directly, and only touches a QSO when a broadcast
+proves it is in the logbook.
 
-- **fldigi watcher** — watches `log.adif`, parses and dedupes, imports
-  new QSOs into RUMlogNG (`SaveAdif`)
-- **UDP listener** — N1MM-compatible `<contactinfo>` broadcast from
-  RUMlogNG (add/edit/delete) as the fan-out trigger
-- **Cloud fan-out** (opt-in per target):
-  - [qrz.com](https://www.qrz.com) Logbook API — insert, edit and delete
-    mirroring, API key per callsign
-  - [Club Log](https://clublog.org) REST API — insert, edit and delete
-    mirroring, Bearer token
+## How it fits together
+
+- **fldigi** — the Bridge watches fldigi's ADIF log file, deduplicates
+  new QSOs and imports them into RUMlogNG.
+- **N1MM UDP (port 12060)** — RUMlogNG broadcasts every logged, edited
+  or deleted QSO N1MM-style; the Bridge mirrors it to the cloud
+  logbooks you enable.
+- **UDP In (port 2333)** — a second listener for any logger that
+  broadcasts ADIF (WSJT-X, VarAC, …). Three modes, switchable any time:
+  - **Observe** — everything goes to the bridge log; nothing is
+    forwarded. Use it to see what a logger sends.
+  - **RUMlog Ingest** — new QSOs are imported into RUMlogNG; from there
+    they reach the cloud logbooks.
+  - **Routing** — new QSOs go straight to the enabled cloud logbooks;
+    RUMlogNG is not involved.
+
+## Cloud logbooks (opt-in per target)
+
+- [qrz.com](https://www.qrz.com) Logbook API — insert, edit and delete
+  mirroring, API key per callsign
+- [Club Log](https://clublog.org) REST API — insert, edit and delete
+  mirroring, Bearer token
+
+## Also included
+
 - **Credentials in the macOS Keychain only** — never in files
 - **Start at login** (opt-in) — registered via SMAppService
 - **Upgrade guards** — detects and offers to remove the retired
   AutoImport LaunchAgents; gates cloud uploads while QSO Upload Utility
   (the RUMlogNG companion uploader) is running
 - **Menu bar UI** — channel status, pending queue, bridge log
-
-RUMlogNG stays the single source of truth: the bridge never starts it,
-never writes its files directly, and only uploads what the broadcast
-proves is in the logbook.
+- **Raw archive** (opt-in per channel) — saves incoming data exactly as
+  it arrived, for troubleshooting
 
 ## Requirements
 
 - macOS 13 or later
-- [RUMlogNG](https://rumlogng.swiss) — the bridge imports into it;
-  Apple Events permission is requested on first use
-- [fldigi](https://fldigi.sourceforge.io) (optional, for the file watcher)
+- [RUMlogNG](https://dl2rum.de/rumsoft/RUMLog.html) — the Bridge imports
+  into it; Apple Events permission is requested on first use
+- [fldigi](https://www.w1hkj.org) (optional, for the file watcher)
 
 ## Install
 

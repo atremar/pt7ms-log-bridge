@@ -1,7 +1,7 @@
 ---
 title: Backlog — PT7MS Bridge
-version: '0.62'
-timestamp: '2026-12-25T07:23:25-0300'
+version: '0.63'
+timestamp: '2026-12-25T16:59:38-0300'
 type: backlog
 created: '2026-12-12'
 author: meno
@@ -45,12 +45,6 @@ status: active
   Server. UI-Ort offen (RX „ADIF-Datei“ mit Rollenwahl vs. eigener
   Abgleich-Eingang). Kein freies RX→Cloud-Routing (Entscheidung
   23.12.2026, design-doc „ADIF-Rollen“).
-☐ **UDP-In-Mode Routing** — UDP → Clouds direkt (RUMlogNG ausgespart),
-  Dispatch → FanoutEngine (geteilter Dedupe kollabiert Doppelte);
-  Entscheidung 25.12.2026, design-doc „UDP-Listener-Rollen“
-☐ **Routing-Visualisierung rollenbewusst** — der Z-Flow zeigt die
-  konfigurierten Rollen und Kanten (design-doc „Rollen-Konfiguration
-  und Ingest-Infrastruktur“, Schritt 3)
 ☐ **Datei-RX/TX: ADIF + Cabrillo** — Import (RX; Rolle: Rückimport →
   Ingest nach RUMlogNG — der Cloud-Abgleich ist das eigene
   ADIF-Abgleich-Item) und Export (TX); gute Protokoll-Erprobung ohne
