@@ -1,7 +1,7 @@
 ---
 title: DesignDoc — PT7MS Bridge
-version: '1.55'
-timestamp: '2026-12-24T23:29:12-0300'
+version: '1.56'
+timestamp: '2026-12-25T07:23:09-0300'
 type: design-doc
 created: '2026-12-12'
 author: meno
@@ -87,11 +87,13 @@ FSEvents-Watch. Begründung:
 │ │       SaveAdif)                                 │
 │ ├─ Store (JSON, dedupe by hash)                   │
 │ ├─ Hub: FanoutEngine (Upload-Queue, Retry/Backoff)│
-│ │   ├─ RXChannel: UdpContactInfoChannel (N1MM)    │
+│ │   ├─ RXChannel: UdpBroadcastChannel (2× UDP)     │
 │ │   ├─ QSOFormatParser: N1MMContactInfoParser     │
-│ │   └─ TXChannel: QrzLogbookTX (HTTPS, 1 Call/QSO)│
+│ │   └─ TXChannel: QrzLogbookTX + ClubLogTX        │
 │ │       ├─ FanoutStore (fanout.json, State/QSO+TX)│
 │ │       └─ KeychainStore (QRZ API-Key)            │
+│ ├─ Hub: UdpIngestEngine (role Ingest, SaveAdif    │
+│ │   → RUMlogNG, Store: udp-ingest.json)           │
 │ └─ MainWindow (Sidebar: General / RX / TX / About / Quit) │
 └────────────────────────────────────────────┘
 ```
@@ -107,10 +109,11 @@ nicht ADIF-Parser-Output, sondern ein **normalisierter QSO mit ADIF-Feld-Map**
 normalisieren darauf, `adifText` rendert generisch daraus. Neue Kanäle =
 Protokoll implementieren + im Hub registrieren; Dedupe/Ingest/State bleiben
 unangetastet. Erster Kanal: `FldigiChannel` (verhaltensidentisch zum bisherigen
-fldigi-Pfad), erster TX: `RumlogNGIngest`. Stand 14.12.2026: Fan-out-Kanäle
-implementiert — `UdpContactInfoChannel` (N1MM ContactInfo) als RX und
-`QrzLogbookTX` (qrz.com Logbook-API) als TX; Phase 2b (Edit/Delete-Mirroring)
-implementiert und live bestätigt.
+fldigi-Pfad), erster TX: `RumlogNGIngest`. Stand 24.12.2026: Fan-out-Kanäle
+implementiert — `QrzLogbookTX`/`ClubLogTX` als TX; die UDP-Listener sind
+universell (`UdpBroadcastChannel`, 2 Instanzen — N1MM/Envelope/ADIF-Sniffing,
+siehe „UDP-Listener-Rollen“) und der Ingest für UDP-Quellen läuft über
+`UdpIngestEngine` (eigener Store, Rolle Ingest).
 
 ### UI-Architektur
 
@@ -226,11 +229,17 @@ Stand v1.2 nach Live-Feedback:
     24.12.2026; History mit „Clear history…“ — Entries raus, Dedupe
     bleibt — und „Reset all…“ — Voll-Reset: Dedupe-Memory + komplette
     History, Bestätigungsdialog mit Re-Import-Warnung, Inhalt in
-    log.adif wird neu importiert) und „N1MM UDP“ (Fan-out-Empfang,
-    gleiche Tabs; History-Tabelle zeigt den Upload-State pro QSO;
+    log.adif wird neu importiert), „N1MM UDP“ (zwei Tabs: *Status* —
+    Listener-Health, Queue-Counters und Settings gemerged, QRZ/Clublog-
+    Muster, 24.12.2026 — und *History* mit dem Upload-State pro QSO;
     „Reset all…“ = kompletter Reset inkl. Dedupe-Memory — ein
-    Re-Broadcast führt den QSO neu zu; Button-Name an fldigi
-    angeglichen, 24.12.2026).
+    Re-Broadcast führt den QSO neu zu) und „UDP In“ (eine Seite ohne
+    Tabs: *Status* — Listener-Health, Port, Zähler, je nach Rolle der
+    Ingest-Block (Counters, TCC-Badge, „Send pending now“) oder der
+    Observation-Hinweis —, *History* nur in Rolle Ingest (die eigenen
+    udp-ingest-Einträge) und *Settings* mit Role-Picker
+    (Beobachtung/Ingest, wirksam ohne Neustart), Listener-Toggle, Port
+    und Raw-Archive; 24.12.2026).
   - *TX* → „RUMlogNG“ (informativ: State, Target, Policy), „qrz.com“ und
     „clublog“ je eine Seite ohne Tabs (keine History-Tabelle, die sie
     verdiente — 23.12.2026): Status oben (Dot, Zähler, Beschreibung),
@@ -289,7 +298,8 @@ Stand v1.2 nach Live-Feedback:
    „Reset all…“ (History-Tab, Entscheidung 16.12.2026) löscht zusätzlich das Dedupe-Gedächtnis
    (Re-Import-Risiko im Dialog benannt); der App-gestoppte Reset inkl. Archiv bleibt im
    Dev-Skript `scripts/reset-state.sh`.
-7. **Fan-out (seit 14.12.2026):** `UdpContactInfoChannel` (NWListener, Port
+7. **Fan-out (seit 14.12.2026):** `UdpBroadcastChannel` (universell —
+   N1MM/Envelope/ADIF-Sniffing; seit Phase 2, 24.12.2026, NWListener, Port
    konfigurierbar, Default 12060) empfängt N1MM-ContactInfo-Broadcasts;
    `FanoutEngine` dedupliziert pro Strecke (`fanout.json`) und übergibt neue
    Records dem aktivierten `QrzLogbookTX`: strikt sequenziell, ein

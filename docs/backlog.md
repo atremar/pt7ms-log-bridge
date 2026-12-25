@@ -1,7 +1,7 @@
 ---
 title: Backlog — PT7MS Bridge
-version: '0.61'
-timestamp: '2026-12-24T14:48:41-0300'
+version: '0.62'
+timestamp: '2026-12-25T07:23:25-0300'
 type: backlog
 created: '2026-12-12'
 author: meno
@@ -45,8 +45,9 @@ status: active
   Server. UI-Ort offen (RX „ADIF-Datei“ mit Rollenwahl vs. eigener
   Abgleich-Eingang). Kein freies RX→Cloud-Routing (Entscheidung
   23.12.2026, design-doc „ADIF-Rollen“).
-☐ **WSJT-X-UDP-Quelle klären** — RUMlogNG vs. WSJT-X direkt; Port default 2237,
-  Meno: 2222
+☐ **Routing-Visualisierung rollenbewusst** — der Z-Flow zeigt die
+  konfigurierten Rollen und Kanten (design-doc „Rollen-Konfiguration
+  und Ingest-Infrastruktur“, Schritt 3)
 ☐ **Datei-RX/TX: ADIF + Cabrillo** — Import (RX; Rolle: Rückimport →
   Ingest nach RUMlogNG — der Cloud-Abgleich ist das eigene
   ADIF-Abgleich-Item) und Export (TX); gute Protokoll-Erprobung ohne
