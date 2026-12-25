@@ -18,6 +18,26 @@ final class UdpBroadcastChannelTests: XCTestCase {
         XCTAssertEqual(settings.adifUdpArchivePath, "~/Documents/PT7MSbridge/archive/udp-in")
     }
 
+    func testLegacyArchivePathDefaultsMigrate() throws {
+        // Settings written before the 24.12.2026 rename carry the old defaults.
+        let json = """
+            {"udpArchivePath": "~/Documents/PT7MSbridge/archive/udp",
+             "adifUdpArchivePath": "~/Documents/PT7MSbridge/archive/adif"}
+            """
+        let settings = try JSONDecoder().decode(AppSettings.self, from: Data(json.utf8))
+        XCTAssertEqual(settings.udpArchivePath, "~/Documents/PT7MSbridge/archive/udp-n1mm")
+        XCTAssertEqual(settings.adifUdpArchivePath, "~/Documents/PT7MSbridge/archive/udp-in")
+    }
+
+    func testCustomizedArchivePathsSurviveMigration() throws {
+        let json = """
+            {"udpArchivePath": "~/Logs/mine", "adifUdpArchivePath": "~/Logs/adif"}
+            """
+        let settings = try JSONDecoder().decode(AppSettings.self, from: Data(json.utf8))
+        XCTAssertEqual(settings.udpArchivePath, "~/Logs/mine")
+        XCTAssertEqual(settings.adifUdpArchivePath, "~/Logs/adif")
+    }
+
     func testSettingsRoundTripKeepsAdifUdpFields() throws {
         let settings = AppSettings.default
             .with(adifUdpEnabled: true, adifUdpPort: 2222, adifUdpArchiveEnabled: true)

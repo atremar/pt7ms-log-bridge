@@ -119,6 +119,19 @@ struct AppSettings: Codable, Equatable {
         self.logTimestampUTC = logTimestampUTC
     }
 
+    /// Legacy archive-directory defaults from before the 24.12.2026 rename
+    /// (`udp` → `udp-n1mm` for the N1MM listener, `adif` → `udp-in` for the
+    /// UDP In channel). Settings written before the rename carry these — a
+    /// persisted value that equals the old default is migrated to the new
+    /// one; an explicitly customized path is left untouched.
+    private static let legacyUdpArchivePath = "~/Documents/PT7MSbridge/archive/udp"
+    private static let legacyAdifUdpArchivePath = "~/Documents/PT7MSbridge/archive/adif"
+
+    private static func migrateRenamedDefault(_ path: String, oldDefault: String,
+                                              newDefault: String) -> String {
+        path == oldDefault ? newDefault : path
+    }
+
     /// Backward-compatible decoding: settings.json files written before a
     /// field existed fall back to the default instead of failing.
     init(from decoder: Decoder) throws {
@@ -129,8 +142,11 @@ struct AppSettings: Codable, Equatable {
             ?? AppSettings.default.archiveIngest
         udpArchiveEnabled = try container.decodeIfPresent(Bool.self, forKey: .udpArchiveEnabled)
             ?? AppSettings.default.udpArchiveEnabled
-        udpArchivePath = try container.decodeIfPresent(String.self, forKey: .udpArchivePath)
-            ?? AppSettings.default.udpArchivePath
+        udpArchivePath = Self.migrateRenamedDefault(
+            try container.decodeIfPresent(String.self, forKey: .udpArchivePath)
+                ?? AppSettings.default.udpArchivePath,
+            oldDefault: Self.legacyUdpArchivePath,
+            newDefault: AppSettings.default.udpArchivePath)
         verifyImports = try container.decodeIfPresent(Bool.self, forKey: .verifyImports)
             ?? AppSettings.default.verifyImports
         fldigiLogPath = try container.decodeIfPresent(String.self, forKey: .fldigiLogPath)
@@ -153,8 +169,11 @@ struct AppSettings: Codable, Equatable {
             ?? AppSettings.default.adifUdpPort
         adifUdpArchiveEnabled = try container.decodeIfPresent(Bool.self, forKey: .adifUdpArchiveEnabled)
             ?? AppSettings.default.adifUdpArchiveEnabled
-        adifUdpArchivePath = try container.decodeIfPresent(String.self, forKey: .adifUdpArchivePath)
-            ?? AppSettings.default.adifUdpArchivePath
+        adifUdpArchivePath = Self.migrateRenamedDefault(
+            try container.decodeIfPresent(String.self, forKey: .adifUdpArchivePath)
+                ?? AppSettings.default.adifUdpArchivePath,
+            oldDefault: Self.legacyAdifUdpArchivePath,
+            newDefault: AppSettings.default.adifUdpArchivePath)
         qrzEnabled = try container.decodeIfPresent(Bool.self, forKey: .qrzEnabled)
             ?? AppSettings.default.qrzEnabled
         clublogEnabled = try container.decodeIfPresent(Bool.self, forKey: .clublogEnabled)
