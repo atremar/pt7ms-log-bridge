@@ -291,17 +291,19 @@ private struct PathField: View {
 
 private struct ChannelDetailView: View {
     enum ChannelTab: String, Hashable {
-        case settings, history, status
+        case history, settings
     }
 
-    @State private var tab: ChannelTab = .status
+    @State private var tab: ChannelTab = .history
 
     var body: some View {
-        // Segmented Picker + explicit switch instead of TabView: the tabs are
-        // plain branches, so every pane renders deterministically.
+        // Status always visible above the tabs; segmented Picker + explicit
+        // switch instead of TabView: the tabs are plain branches, so every
+        // pane renders deterministically.
         VStack(spacing: 0) {
+            StatusTab()
+            Divider()
             Picker("Channel pane", selection: $tab) {
-                Label("Status", systemImage: "waveform.path.ecg").tag(ChannelTab.status)
                 Label("History", systemImage: "clock.arrow.circlepath").tag(ChannelTab.history)
                 Label("Settings", systemImage: "gearshape").tag(ChannelTab.settings)
             }
@@ -310,11 +312,11 @@ private struct ChannelDetailView: View {
             .padding(8)
             Divider()
             switch tab {
-            case .settings: ChannelSettingsView()
             case .history: HistoryList()
-            case .status: StatusTab()
+            case .settings: ChannelSettingsView()
             }
         }
+        .frame(maxHeight: .infinity, alignment: .top)
         .navigationTitle("Channel: fldigi")
     }
 }
@@ -416,81 +418,79 @@ private struct StatusTab: View {
     @EnvironmentObject private var settings: SettingsStore
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 8) {
-                    Circle()
-                        .fill(status.statusDotColor)
-                        .frame(width: 10, height: 10)
-                    Text(status.state.rawValue)
-                        .font(.headline)
-                    Text(status.rumlogRunning ? "RUMlog up" : "RUMlog down")
-                        .font(.caption)
-                        .foregroundStyle(status.rumlogRunning ? Color.green : Color.red)
-                }
-                Text(settings.settings.fldigiLogPath)
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                Circle()
+                    .fill(status.statusDotColor)
+                    .frame(width: 10, height: 10)
+                Text(status.state.rawValue)
+                    .font(.headline)
+                Text(status.rumlogRunning ? "RUMlog up" : "RUMlog down")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                if let err = status.lastError {
-                    Text(err)
+                    .foregroundStyle(status.rumlogRunning ? Color.green : Color.red)
+            }
+            Text(settings.settings.fldigiLogPath)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+            if let err = status.lastError {
+                Text(err)
+                    .font(.callout)
+                    .foregroundStyle(.red)
+            }
+            if status.state == .awaitingPermission {
+                // Prominent badge: a missing TCC permission silently blocks all imports.
+                Button {
+                    if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation") {
+                        NSWorkspace.shared.open(url)
+                    }
+                } label: {
+                    Label("Automation permission missing — open System Settings",
+                          systemImage: "hand.raised.fill")
+                }
+                .controlSize(.small)
+            }
+            HStack(spacing: 6) {
+                Text("\(status.pendingCount, format: .number.grouping(.never)) pending · \(status.importedCount, format: .number.grouping(.never)) imported")
+                    .font(.callout)
+                if status.failedCount > 0 {
+                    Text("· \(status.failedCount, format: .number.grouping(.never)) failed")
                         .font(.callout)
                         .foregroundStyle(.red)
                 }
-                if status.state == .awaitingPermission {
-                    // Prominent badge: a missing TCC permission silently blocks all imports.
-                    Button {
-                        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation") {
-                            NSWorkspace.shared.open(url)
-                        }
-                    } label: {
-                        Label("Automation permission missing — open System Settings",
-                              systemImage: "hand.raised.fill")
-                    }
-                    .controlSize(.small)
-                }
-                HStack(spacing: 6) {
-                    Text("\(status.pendingCount, format: .number.grouping(.never)) pending · \(status.importedCount, format: .number.grouping(.never)) imported")
-                        .font(.callout)
-                    if status.failedCount > 0 {
-                        Text("· \(status.failedCount, format: .number.grouping(.never)) failed")
-                            .font(.callout)
-                            .foregroundStyle(.red)
-                    }
-                }
-                // Only actionable while something is unsent: pending records from
-                // a blocked import, or failed records that only the manual requeue
-                // picks up again (the 60 s timer ignores them).
-                if status.pendingCount > 0 || status.failedCount > 0 {
-                    Button(status.failedCount > 0
-                           ? "\(status.failedCount, format: .number.grouping(.never)) failed — Send pending now"
-                           : "Send pending now") {
-                        NotificationCenter.default.post(name: .init("manualImport"), object: nil)
-                    }
-                }
-                if let at = status.lastImportAt {
-                    Text("Last import: \(at.formatted(date: .abbreviated, time: .standard))")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Divider()
-                settingsSection("Target") {
-                    LabeledContent("Application:", value: "RUMlogNG (de.dl2rum.RUMlogNG)")
-                    LabeledContent("Import:", value: "AppleScript SaveAdif")
-                }
-                settingsSection("Policy") {
-                    LabeledContent("RUMlogNG launch:", value: "Never")
-                    LabeledContent("On import failure:", value: "Records stay pending, retried every 60 s")
-                    LabeledContent("Missing automation permission:", value: "Reported in status; records keep waiting")
-                    Text("The bridge only talks to an already running RUMlogNG.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+            }
+            // Only actionable while something is unsent: pending records from
+            // a blocked import, or failed records that only the manual requeue
+            // picks up again (the 60 s timer ignores them).
+            if status.pendingCount > 0 || status.failedCount > 0 {
+                Button(status.failedCount > 0
+                       ? "\(status.failedCount, format: .number.grouping(.never)) failed — Send pending now"
+                       : "Send pending now") {
+                    NotificationCenter.default.post(name: .init("manualImport"), object: nil)
                 }
             }
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            if let at = status.lastImportAt {
+                Text("Last import: \(at.formatted(date: .abbreviated, time: .standard))")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Divider()
+            settingsSection("Target") {
+                LabeledContent("Application:", value: "RUMlogNG (de.dl2rum.RUMlogNG)")
+                LabeledContent("Import:", value: "AppleScript SaveAdif")
+            }
+            settingsSection("Policy") {
+                LabeledContent("RUMlogNG launch:", value: "Never")
+                LabeledContent("On import failure:", value: "Records stay pending, retried every 60 s")
+                LabeledContent("Missing automation permission:", value: "Reported in status; records keep waiting")
+                Text("The bridge only talks to an already running RUMlogNG.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
         }
+        .padding(EdgeInsets(top: 12, leading: 16, bottom: 8, trailing: 16))
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -663,45 +663,35 @@ private func qsoTimestamp(_ record: AdifRecord) -> String {
 /// switch instead of TabView.
 private struct UdpChannelDetailView: View {
     enum ChannelTab: String, Hashable {
-        case status, history
+        case history, settings
     }
 
-    @State private var tab: ChannelTab = .status
+    @State private var tab: ChannelTab = .history
 
     var body: some View {
         VStack(spacing: 0) {
+            UdpStatusTab()
+            Divider()
             Picker("Channel pane", selection: $tab) {
-                Label("Status", systemImage: "waveform.path.ecg").tag(ChannelTab.status)
                 Label("History", systemImage: "clock.arrow.circlepath").tag(ChannelTab.history)
+                Label("Settings", systemImage: "gearshape").tag(ChannelTab.settings)
             }
             .pickerStyle(.segmented)
             .labelsHidden()
             .padding(8)
             Divider()
             switch tab {
-            case .status: UdpOverviewTab()
             case .history: UdpHistoryList()
+            case .settings: UdpSettingsView()
             }
         }
+        .frame(maxHeight: .infinity, alignment: .top)
         .navigationTitle("Channel: N1MM UDP")
     }
 }
 
-/// Status + settings on one page (QRZ/Clublog pattern) — the former
-/// Status and Settings tabs merged.
-private struct UdpOverviewTab: View {
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                UdpStatusTab()
-                UdpSettingsView()
-            }
-            .padding(20)
-        }
-    }
-}
-
-/// Status section: listener health plus the upload queue counters.
+/// Status: always visible above the tabs (listener health plus the upload
+/// queue counters).
 private struct UdpStatusTab: View {
     @EnvironmentObject private var fanout: FanoutStatusModel
     @EnvironmentObject private var settings: SettingsStore
@@ -753,6 +743,7 @@ private struct UdpStatusTab: View {
                     .foregroundStyle(.secondary)
             }
         }
+        .padding(EdgeInsets(top: 12, leading: 16, bottom: 8, trailing: 16))
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
@@ -867,43 +858,41 @@ private struct UdpSettingsView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                settingsSection("Listener") {
-                    Toggle("N1MM contact info broadcasts", isOn: udpEnabledBinding)
-                    Text("Receives N1MM-compatible contact broadcasts from your log program (RUMlogNG, MacLoggerDX, …). The broadcast proves the QSO is already logged there — it is the trigger for the cloud uploads, never a source to import.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                settingsSection("Port") {
-                    HStack(spacing: 8) {
-                        TextField(AppSettings.default.udpPort.description, text: $portText)
-                            .textFieldStyle(.roundedBorder)
-                            .frame(maxWidth: 120)
-                            .onSubmit(applyPort)
-                        Button("Reset to default") {
-                            portText = AppSettings.default.udpPort.description
-                            applyPort()
-                        }
-                    }
-                    Text("Applied on Return. Default \(AppSettings.default.udpPort, format: .number.grouping(.never)) (N1MM convention) — RUMlogNG and MacLoggerDX share it.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                settingsSection("Archive") {
-                    Toggle("Archive raw broadcasts (RX debug only)", isOn: udpArchiveBinding)
-                    PathField(label: "Directory",
-                              placeholder: AppSettings.default.udpArchivePath,
-                              text: $udpArchivePathText,
-                              defaultValue: AppSettings.default.udpArchivePath,
-                              onSubmit: { applyArchivePath() })
-                    Text("RX debug only, off by default. Stores every contact datagram exactly as it arrived, one subfolder per day; not needed for uploading.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
+        VStack(alignment: .leading, spacing: 20) {
+            settingsSection("Listener") {
+                Toggle("N1MM contact info broadcasts", isOn: udpEnabledBinding)
+                Text("Receives N1MM-compatible contact broadcasts from your log program (RUMlogNG, MacLoggerDX, …). The broadcast proves the QSO is already logged there — it is the trigger for the cloud uploads, never a source to import.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
-            .padding(20)
+            settingsSection("Port") {
+                HStack(spacing: 8) {
+                    TextField(AppSettings.default.udpPort.description, text: $portText)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(maxWidth: 120)
+                        .onSubmit(applyPort)
+                    Button("Reset to default") {
+                        portText = AppSettings.default.udpPort.description
+                        applyPort()
+                    }
+                }
+                Text("Applied on Return. Default \(AppSettings.default.udpPort, format: .number.grouping(.never)) (N1MM convention) — RUMlogNG and MacLoggerDX share it.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            settingsSection("Archive") {
+                Toggle("Archive raw broadcasts (RX debug only)", isOn: udpArchiveBinding)
+                PathField(label: "Directory",
+                          placeholder: AppSettings.default.udpArchivePath,
+                          text: $udpArchivePathText,
+                          defaultValue: AppSettings.default.udpArchivePath,
+                          onSubmit: { applyArchivePath() })
+                Text("RX debug only, off by default. Stores every contact datagram exactly as it arrived, one subfolder per day; not needed for uploading.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
         }
+        .padding(EdgeInsets(top: 12, leading: 16, bottom: 16, trailing: 16))
         .onAppear {
             portText = settings.settings.udpPort.description
             udpArchivePathText = settings.settings.udpArchivePath
@@ -931,19 +920,30 @@ private struct UdpSettingsView: View {
 /// history to show; the per-datagram evidence lives in the bridge log and
 /// the opt-in raw archive).
 private struct AdifUdpChannelDetailView: View {
-    @EnvironmentObject private var settings: SettingsStore
+    enum ChannelTab: String, Hashable {
+        case history, settings
+    }
+
+    @State private var tab: ChannelTab = .history
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                AdifUdpStatusSection()
-                if settings.settings.adifUdpRole == .ingest {
-                    AdifUdpHistorySection()
-                }
-                AdifUdpSettingsView()
+        VStack(spacing: 0) {
+            AdifUdpStatusSection()
+            Divider()
+            Picker("Channel pane", selection: $tab) {
+                Label("History", systemImage: "clock.arrow.circlepath").tag(ChannelTab.history)
+                Label("Settings", systemImage: "gearshape").tag(ChannelTab.settings)
             }
-            .padding(20)
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .padding(8)
+            Divider()
+            switch tab {
+            case .history: AdifUdpHistorySection()
+            case .settings: AdifUdpSettingsView()
+            }
         }
+        .frame(maxHeight: .infinity, alignment: .top)
         .navigationTitle("Channel: UDP In")
     }
 }
@@ -953,7 +953,7 @@ private struct AdifUdpStatusSection: View {
     @EnvironmentObject private var settings: SettingsStore
 
     var body: some View {
-        settingsSection("Status") {
+        VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
                 Circle()
                     .fill(statusColor)
@@ -988,6 +988,8 @@ private struct AdifUdpStatusSection: View {
                     .foregroundStyle(.secondary)
             }
         }
+        .padding(EdgeInsets(top: 12, leading: 16, bottom: 8, trailing: 16))
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     /// The ingest pipeline block (role Ingest): counters, TCC badge, error
@@ -1056,11 +1058,14 @@ private struct AdifUdpStatusSection: View {
 /// mixing with the fldigi history or the fan-out history.
 private struct AdifUdpHistorySection: View {
     @EnvironmentObject private var fanout: FanoutStatusModel
+    @EnvironmentObject private var settings: SettingsStore
 
     var body: some View {
-        settingsSection("History") {
+        VStack(alignment: .leading, spacing: 12) {
             if fanout.adifUdpIngestEntries.isEmpty {
-                Text("No ingested QSOs yet.")
+                Text(settings.settings.adifUdpRole == .ingest
+                     ? "No ingested QSOs yet."
+                     : "History fills in role Ingest.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             } else {
@@ -1087,6 +1092,8 @@ private struct AdifUdpHistorySection: View {
                 }
             }
         }
+        .padding(EdgeInsets(top: 12, leading: 16, bottom: 16, trailing: 16))
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func statusLabel(_ status: ImportEntry.Status) -> String {
@@ -1169,6 +1176,7 @@ private struct AdifUdpSettingsView: View {
                     .foregroundStyle(.secondary)
             }
         }
+        .padding(20)
         .onAppear {
             portText = settings.settings.adifUdpPort.description
             archivePathText = settings.settings.adifUdpArchivePath

@@ -1,7 +1,7 @@
 ---
 title: DesignDoc — PT7MS Bridge
-version: '1.56'
-timestamp: '2026-12-25T07:23:09-0300'
+version: '1.57'
+timestamp: '2026-12-25T09:04:51-0300'
 type: design-doc
 created: '2026-12-12'
 author: meno
@@ -224,22 +224,24 @@ Stand v1.2 nach Live-Feedback:
     Knoten-Positionen sind heute statisch — sobald eine Seite mehr
     als ~3 Knoten hat, werden sie spaltenbasiert berechnet
     ((i+0.5)/n) statt fix gesetzt.
-  - *RX* → „fldigi“ (Tabs Status | History | Settings; Target/Policy
-    informativ im Status-Tab, Settings nur Source/Archive/Import —
-    24.12.2026; History mit „Clear history…“ — Entries raus, Dedupe
-    bleibt — und „Reset all…“ — Voll-Reset: Dedupe-Memory + komplette
-    History, Bestätigungsdialog mit Re-Import-Warnung, Inhalt in
-    log.adif wird neu importiert), „N1MM UDP“ (zwei Tabs: *Status* —
-    Listener-Health, Queue-Counters und Settings gemerged, QRZ/Clublog-
-    Muster, 24.12.2026 — und *History* mit dem Upload-State pro QSO;
+  - *RX* → „fldigi“ (Status immer sichtbar — inkl. Target/Policy —,
+    darunter zwei Tabs: *History* (Default) und *Settings*
+    (Source/Archive/Import); 25.12.2026; History mit „Clear history…“ —
+    Entries raus, Dedupe bleibt — und „Reset all…“ — Voll-Reset:
+    Dedupe-Memory + komplette History, Bestätigungsdialog mit
+    Re-Import-Warnung, Inhalt in log.adif wird neu importiert),
+    „N1MM UDP“ (Status immer sichtbar —
+    Listener-Health, Queue-Counters —, darunter zwei Tabs: *History*
+    (Default) mit dem Upload-State pro QSO und *Settings*;
     „Reset all…“ = kompletter Reset inkl. Dedupe-Memory — ein
-    Re-Broadcast führt den QSO neu zu) und „UDP In“ (eine Seite ohne
-    Tabs: *Status* — Listener-Health, Port, Zähler, je nach Rolle der
-    Ingest-Block (Counters, TCC-Badge, „Send pending now“) oder der
-    Observation-Hinweis —, *History* nur in Rolle Ingest (die eigenen
-    udp-ingest-Einträge) und *Settings* mit Role-Picker
-    (Beobachtung/Ingest, wirksam ohne Neustart), Listener-Toggle, Port
-    und Raw-Archive; 24.12.2026).
+    Re-Broadcast führt den QSO neu zu) und „UDP In“ (gleiches Muster:
+    *Status* immer sichtbar — Listener-Health, Port, Zähler, je nach
+    Rolle der Ingest-Block (Counters, TCC-Badge, „Send pending now“)
+    oder der Observation-Hinweis —, darunter zwei Tabs: *History*
+    (Default; die eigenen udp-ingest-Einträge, in Rolle Beobachtung
+    mit dem Hinweis „History fills in role Ingest“) und *Settings*
+    mit Mode-Picker (Beobachtung/Ingest, wirksam ohne Neustart),
+    Listener-Toggle, Port und Raw-Archive; 25.12.2026).
   - *TX* → „RUMlogNG“ (informativ: State, Target, Policy), „qrz.com“ und
     „clublog“ je eine Seite ohne Tabs (keine History-Tabelle, die sie
     verdiente — 23.12.2026): Status oben (Dot, Zähler, Beschreibung),
