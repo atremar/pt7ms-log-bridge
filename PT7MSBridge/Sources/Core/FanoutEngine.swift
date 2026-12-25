@@ -115,7 +115,7 @@ final class FanoutEngine {
                          isEnabled: { $0.clublogEnabled }, supportsDeletes: true,
                          credentialsLabel: "API token", retryDelay: FanoutEngine.retryMin),
         ]
-        self.channel.onRecords = { [weak self] records in self?.handleRecords(records) }
+        self.channel.onRecords = { [weak self] records, _ in self?.handleRecords(records) }
         self.channel.onReplacements = { [weak self] records in self?.handleReplacements(records) }
         self.channel.onDeletions = { [weak self] deletions in self?.handleDeletions(deletions) }
         self.channel.onStateChange = { [weak self] state in self?.handleChannelState(state) }
@@ -173,7 +173,10 @@ final class FanoutEngine {
 
     // MARK: - Pipeline
 
-    private func handleRecords(_ records: [AdifRecord]) {
+    /// Role dispatch entry (UDP In, mode Routing): records from the UDP In
+    /// listener flow into the same hub — the shared fanout.json dedupe
+    /// collapses doubles from the parallel paths.
+    func handleRecords(_ records: [AdifRecord]) {
         let fresh = store.add(records, txTargets: targetIDs)
         if !fresh.isEmpty {
             BridgeLog.shared.info("Fan-out: \(fresh.count) new QSO(s) received; pending upload for \(targetIDs.joined(separator: ", ")).")

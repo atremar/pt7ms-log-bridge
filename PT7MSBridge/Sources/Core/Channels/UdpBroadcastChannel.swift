@@ -66,8 +66,9 @@ final class UdpBroadcastChannel {
     var onStateChange: ((State) -> Void)?
     /// Fired once per ingested datagram (drives received/last-received UI).
     var onDatagram: (() -> Void)?
-    /// Hub wire-in — Fan-out role: records from every parsed datagram.
-    var onRecords: (([AdifRecord]) -> Void)?
+    /// Hub wire-in — Fan-out role: records from every parsed datagram, with
+    /// the sniffed kind (the Ingest role labels its History entries with it).
+    var onRecords: (([AdifRecord], DatagramKind) -> Void)?
     /// Hub wire-in — N1MM deletion broadcasts (contactinfo XML path only).
     var onDeletions: (([ContactDeletion]) -> Void)?
     /// Hub wire-in — N1MM edit replacements (contactinfo XML path only).
@@ -342,7 +343,7 @@ final class UdpBroadcastChannel {
         case .n1mmContact:
             let result = n1mmParser.parse(text)
             BridgeLog.shared.info("\(config.logPrefix): N1MM contactinfo — \(result.records.count) record(s), \(result.deletions.count) deletion(s), \(result.replacements.count) replacement(s).")
-            if !result.records.isEmpty { onRecords?(result.records) }
+            if !result.records.isEmpty { onRecords?(result.records, kind) }
             if !result.deletions.isEmpty { onDeletions?(result.deletions) }
             if !result.replacements.isEmpty { onReplacements?(result.replacements) }
         case .envelope:
@@ -354,22 +355,22 @@ final class UdpBroadcastChannel {
             // Readable field view: the raw line shows the escaped envelope
             // (faithful to the wire), this line shows the unescaped ADIF.
             BridgeLog.shared.info("\(config.logPrefix): ADIF payload: \(Self.truncated(envelope.adif))")
-            emitAdif(adifParser.parse(envelope.adif))
+            emitAdif(adifParser.parse(envelope.adif), kind: kind)
         case .rawAdif:
-            emitAdif(adifParser.parse(text))
+            emitAdif(adifParser.parse(text), kind: kind)
         case .foreignXML:
             break // handled above
         }
     }
 
-    private func emitAdif(_ result: FormatParseResult) {
+    private func emitAdif(_ result: FormatParseResult, kind: DatagramKind) {
         if result.records.isEmpty {
             BridgeLog.shared.info("\(config.logPrefix): no records parsed.")
         } else {
             for record in result.records {
                 BridgeLog.shared.info("\(config.logPrefix): parsed \(Self.summary(for: record))")
             }
-            onRecords?(result.records)
+            onRecords?(result.records, kind)
         }
         if !result.trailingFragment.isEmpty {
             // A fragment without <EOR> means the sender does not keep

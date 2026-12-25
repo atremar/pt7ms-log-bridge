@@ -65,7 +65,7 @@ final class FanoutEngineTests: XCTestCase {
         engine.start()
         // Drive the engine through the real channel callback (the path a
         // UDP broadcast takes into handleRecords).
-        channel.onRecords?([record("HB9ABC")])
+        channel.onRecords?([record("HB9ABC")], .n1mmContact)
         await fulfillment(of: [qrzHalt, clublogHalt], timeout: 5)
     }
 
@@ -90,7 +90,7 @@ final class FanoutEngineTests: XCTestCase {
             if targetID == "clublog" { clublogHaltSeen = true }
         }
         engine.start()
-        channel.onRecords?([record("HB9ABC")])
+        channel.onRecords?([record("HB9ABC")], .n1mmContact)
         await fulfillment(of: [qrzHalt], timeout: 5)
         XCTAssertFalse(clublogHaltSeen)
         XCTAssertEqual(store.pendingCount(for: "clublog"), 1)
@@ -108,7 +108,7 @@ final class FanoutEngineTests: XCTestCase {
         let engine = FanoutEngine(store: FanoutStore(fileURL: tempFile),
                                   channel: channel, targets: [target])
         engine.start()
-        channel.onRecords?([record("HB9ABC")])
+        channel.onRecords?([record("HB9ABC")], .n1mmContact)
         // The offer runs synchronously through the registry — no auth
         // halt needed as proof, the channel saw the record directly.
         XCTAssertEqual(fake.sentCalls, ["HB9ABC"])

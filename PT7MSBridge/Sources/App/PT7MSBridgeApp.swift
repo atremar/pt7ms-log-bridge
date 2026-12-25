@@ -91,11 +91,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // live per datagram batch — a role change is effective without a
         // restart. Observation: log + archive are the surface; Ingest: the
         // pipeline imports the QSOs into RUMlogNG.
-        adifUdpChannel.onRecords = { [weak self] records in
+        adifUdpChannel.onRecords = { [weak self] records, kind in
             guard let self else { return }
             switch SettingsStore.shared.settings.adifUdpRole {
             case .ingest:
-                self.udpIngestEngine.handleRecords(records)
+                self.udpIngestEngine.handleRecords(records, kind: kind)
+            case .routing:
+                self.fanoutEngine.handleRecords(records)
             case .observation:
                 break
             }

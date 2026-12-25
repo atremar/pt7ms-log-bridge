@@ -50,7 +50,7 @@ final class UdpIngestEngineTests: XCTestCase {
             if importedCount == 1 { imported.fulfill() }
         }
         engine.start()
-        engine.handleRecords([record("HB9ABC")])
+        engine.handleRecords([record("HB9ABC")], kind: .rawAdif)
         await fulfillment(of: [imported], timeout: 2)
         XCTAssertEqual(sent.count, 1)
         XCTAssertEqual(engine.store.importedCount, 1)
@@ -72,7 +72,7 @@ final class UdpIngestEngineTests: XCTestCase {
             if importedCount == 1 && box.expectImports { imported.fulfill() }
         }
         engine.start()
-        engine.handleRecords([record("HB9ABC")])
+        engine.handleRecords([record("HB9ABC")], kind: .rawAdif)
         await fulfillment(of: [imported], timeout: 2)
 
         // The echo: the same QSO again — the store's dedupe must catch it
@@ -80,7 +80,7 @@ final class UdpIngestEngineTests: XCTestCase {
         // (store.add → log), so no wait is needed after handleRecords.
         box.expectImports = false
         box.handler = { _ in XCTFail("echo must not be sent") }
-        engine.handleRecords([record("HB9ABC")])
+        engine.handleRecords([record("HB9ABC")], kind: .rawAdif)
         XCTAssertEqual(engine.store.importedCount, 1)
         XCTAssertEqual(engine.store.pendingCount, 0)
         engine.stop()
@@ -95,7 +95,7 @@ final class UdpIngestEngineTests: XCTestCase {
             if state == .rumlogNotRunning { stateSeen.fulfill() }
         }
         engine.start()
-        engine.handleRecords([record("HB9ABC")])
+        engine.handleRecords([record("HB9ABC")], kind: .rawAdif)
         await fulfillment(of: [stateSeen], timeout: 2)
         XCTAssertEqual(engine.store.pendingCount, 1)
         XCTAssertEqual(engine.store.importedCount, 0)
@@ -111,7 +111,7 @@ final class UdpIngestEngineTests: XCTestCase {
             if state == .awaitingPermission { stateSeen.fulfill() }
         }
         engine.start()
-        engine.handleRecords([record("HB9ABC")])
+        engine.handleRecords([record("HB9ABC")], kind: .rawAdif)
         await fulfillment(of: [stateSeen], timeout: 2)
         // TCC keeps records pending (retry timer / manual retrigger), never failed.
         XCTAssertEqual(engine.store.pendingCount, 1)
@@ -128,7 +128,7 @@ final class UdpIngestEngineTests: XCTestCase {
             if case .error = state { stateSeen.fulfill() }
         }
         engine.start()
-        engine.handleRecords([record("HB9ABC")])
+        engine.handleRecords([record("HB9ABC")], kind: .rawAdif)
         await fulfillment(of: [stateSeen], timeout: 2)
         XCTAssertEqual(engine.store.failedCount, 1)
         engine.stop()
@@ -146,7 +146,7 @@ final class UdpIngestEngineTests: XCTestCase {
             if failedCount == 1 { failed.fulfill() }
         }
         engine.start()
-        engine.handleRecords([record("HB9ABC")])
+        engine.handleRecords([record("HB9ABC")], kind: .rawAdif)
         await fulfillment(of: [failed], timeout: 2)
 
         // Manual retrigger: the sender now succeeds.
@@ -203,11 +203,11 @@ final class UdpIngestEngineTests: XCTestCase {
         engine.start()
 
         // QSO 1: the send starts and blocks in the sender (import in flight).
-        engine.handleRecords([record("HB9AAA")])
+        engine.handleRecords([record("HB9AAA")], kind: .rawAdif)
         await fulfillment(of: [sendStarted], timeout: 2)
         // QSO 2 arrives while the import is in flight — must be QUEUED in the
         // store, never dropped: the store is the queue.
-        engine.handleRecords([record("HB9BBB")])
+        engine.handleRecords([record("HB9BBB")], kind: .envelope)
         await fulfillment(of: [queued], timeout: 2)
         XCTAssertEqual(engine.store.pendingCount, 2)
         XCTAssertEqual(sent.batches.count, 1)

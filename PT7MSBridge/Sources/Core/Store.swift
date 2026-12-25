@@ -4,6 +4,9 @@ struct ImportEntry: Codable, Equatable {
     var record: AdifRecord
     var importedAt: Date?
     var status: Status
+    /// The sniffed wire format of the datagram this record arrived in
+    /// (UDP In only; nil for fldigi-file entries). Displayed in the History.
+    var sourceFormat: String? = nil
 
     enum Status: String, Codable {
         case pending, imported, error
@@ -257,6 +260,7 @@ struct AppSettings: Codable, Equatable {
 enum UdpInRole: String, Codable {
     case observation
     case ingest
+    case routing
 }
 
 /// JSON-backed persistent store (design doc decision: JSON over SQLite).
@@ -305,12 +309,14 @@ final class Store: @unchecked Sendable {
     }
 
     /// Adds records not seen before; returns the actually-new records.
-    func add(_ records: [AdifRecord]) -> [AdifRecord] {
+    /// `sourceFormat` carries the sniffed wire format (UDP In History).
+    func add(_ records: [AdifRecord], sourceFormat: String? = nil) -> [AdifRecord] {
         var fresh: [AdifRecord] = []
         for r in records where !knownKeys.contains(r.dedupeKey) {
             knownKeys.insert(r.dedupeKey)
             // History is always kept; only the disk archive is opt-in.
-            entries.append(ImportEntry(record: r, importedAt: nil, status: .pending))
+            entries.append(ImportEntry(record: r, importedAt: nil, status: .pending,
+                                       sourceFormat: sourceFormat))
             pendingCount += 1
             fresh.append(r)
         }

@@ -96,9 +96,10 @@ final class UdpIngestEngine {
     /// import is in flight (dropping them would lose QSOs). Only the send
     /// is serialized — in-flight arrivals stay pending and the retry timer
     /// picks them up after the current send completes.
-    func handleRecords(_ records: [AdifRecord]) {
+    func handleRecords(_ records: [AdifRecord],
+                       kind: UdpBroadcastChannel.DatagramKind) {
         guard isRunning else { return }
-        let fresh = store.add(records)
+        let fresh = store.add(records, sourceFormat: Self.formatLabel(for: kind))
         let duplicates = records.count - fresh.count
         if duplicates > 0 {
             BridgeLog.shared.info("UDP In ingest: \(duplicates) duplicate(s) ignored (already ingested).")
@@ -111,6 +112,16 @@ final class UdpIngestEngine {
             return
         }
         Task { @MainActor in await runIngest(fresh) }
+    }
+
+    /// Compact format label for the History column.
+    static func formatLabel(for kind: UdpBroadcastChannel.DatagramKind) -> String {
+        switch kind {
+        case .n1mmContact: return "N1MM"
+        case .envelope: return "Envelope"
+        case .rawAdif: return "ADIF"
+        case .foreignXML: return "XML"
+        }
     }
 
     /// Manual retrigger ("Send pending now"): failed records go back to

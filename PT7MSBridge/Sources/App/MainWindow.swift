@@ -972,18 +972,22 @@ private struct AdifUdpStatusSection: View {
             Text("\(fanout.adifUdpReceivedCount, format: .number.grouping(.never)) received")
                 .font(.callout)
             if let at = fanout.adifUdpLastReceivedAt {
-                Text("Last datagram: \(at.formatted(date: .abbreviated, time: .standard))")
+                Text("Last broadcast received: \(at.formatted(date: .abbreviated, time: .standard))")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
             switch settings.settings.adifUdpRole {
             case .ingest:
-                Text("Role: Ingest — QSOs from this port are imported into RUMlogNG (SaveAdif); the broadcast back routes them to the clouds.")
+                Text("Role: RUMlog Ingest — QSOs are imported into RUMlogNG.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 ingestBlock
+            case .routing:
+                Text("Role: Routing — QSOs go straight to the cloud logbooks.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             case .observation:
-                Text("Role: Observation — every datagram is logged to the bridge log (raw + parsed fields); nothing is routed.")
+                Text("Role: Observe — everything goes to the bridge log.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -996,9 +1000,6 @@ private struct AdifUdpStatusSection: View {
     /// and manual retrigger — fed by the UdpIngestEngine via the status model.
     @ViewBuilder
     private var ingestBlock: some View {
-        Text("Ingest role: QSOs are deduplicated against this channel's own history and imported into RUMlogNG; the broadcast back routes them to the clouds.")
-            .font(.caption)
-            .foregroundStyle(.secondary)
         HStack(spacing: 6) {
             Text("\(fanout.adifUdpIngestPending, format: .number.grouping(.never)) pending · \(fanout.adifUdpIngestImported, format: .number.grouping(.never)) imported")
                 .font(.callout)
@@ -1025,7 +1026,7 @@ private struct AdifUdpStatusSection: View {
                 .foregroundStyle(.red)
         }
         if case .rumlogNotRunning = fanout.adifUdpIngestState {
-            Text("RUMlogNG is not running — records stay pending (the bridge never launches it).")
+            Text("RUMlogNG is not running — your QSOs are waiting and will be imported when it starts.")
                 .font(.callout)
                 .foregroundStyle(.orange)
         }
@@ -1062,34 +1063,64 @@ private struct AdifUdpHistorySection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if fanout.adifUdpIngestEntries.isEmpty {
-                Text(settings.settings.adifUdpRole == .ingest
-                     ? "No ingested QSOs yet."
-                     : "History fills in role Ingest.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            } else {
-                ForEach(fanout.adifUdpIngestEntries, id: \.record.dedupeKey) { entry in
-                    HStack(spacing: 6) {
-                        Circle()
-                            .fill(statusColor(entry.status))
-                            .frame(width: 8, height: 8)
-                        Text(entry.record.call)
-                            .font(.callout)
-                        Text("\(entry.record.band) \(entry.record.mode)")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                        Text(statusLabel(entry.status))
+            switch settings.settings.adifUdpRole {
+            case .ingest:
+                if fanout.adifUdpIngestEntries.isEmpty {
+                    Text("No QSOs imported yet.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(fanout.adifUdpIngestEntries, id: \.record.dedupeKey) { entry in
+                        HStack(spacing: 6) {
+                            Circle()
+                                .fill(statusColor(entry.status))
+                                .frame(width: 8, height: 8)
+                            Text(entry.record.call)
+                                .font(.callout)
+                            if let fmt = entry.sourceFormat {
+                                Text(fmt)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Text("\(entry.record.band) \(entry.record.mode)")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            Text(statusLabel(entry.status))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    if fanout.adifUdpIngestEntries.count > 20 {
+                        Text("… showing the last 20 of \(fanout.adifUdpIngestEntries.count, format: .number.grouping(.never)).")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
                 }
-                if fanout.adifUdpIngestEntries.count > 20 {
-                    Text("… showing the last 20 of \(fanout.adifUdpIngestEntries.count, format: .number.grouping(.never)).")
+            case .routing:
+                if fanout.entries.isEmpty {
+                    Text("No QSOs routed yet.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                } else {
+                    ForEach(fanout.entries.reversed(), id: \.record.dedupeKey) { entry in
+                        HStack(spacing: 6) {
+                            Text(entry.record.call)
+                                .font(.callout)
+                            Text("\(entry.record.band) \(entry.record.mode)")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            Text(qsoTimestamp(entry.record))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
                 }
+            case .observation:
+                Text("History fills in mode RUMlog Ingest or Routing.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
         }
         .padding(EdgeInsets(top: 12, leading: 16, bottom: 16, trailing: 16))
@@ -1133,19 +1164,20 @@ private struct AdifUdpSettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
-            settingsSection("Role") {
-                Picker("Role", selection: adifUdpRoleBinding) {
-                    Text("Observation (log only)").tag(UdpInRole.observation)
-                    Text("Ingest (import into RUMlogNG)").tag(UdpInRole.ingest)
+            settingsSection("Mode") {
+                Picker("Mode", selection: adifUdpRoleBinding) {
+                    Text("Observe (log only)").tag(UdpInRole.observation)
+                    Text("RUMlog Ingest").tag(UdpInRole.ingest)
+                    Text("Routing (direct to clouds)").tag(UdpInRole.routing)
                 }
                 .pickerStyle(.segmented)
-                Text("Observation: datagrams are logged only. Ingest: QSOs are deduplicated against this channel's own history and imported into RUMlogNG (SaveAdif) — the broadcast back routes them to the clouds. Effective immediately, no restart.")
+                Text("Observe: everything your logger sends goes to the bridge log — nothing is forwarded. RUMlog Ingest: new QSOs are imported into RUMlogNG; duplicates are skipped. Routing: new QSOs go straight to the enabled cloud logbooks (qrz.com, Club Log) — RUMlogNG is not involved. Applies immediately, no restart.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
             settingsSection("Listener") {
                 Toggle("Receive UDP broadcasts", isOn: adifUdpEnabledBinding)
-                Text("Receives broadcasts in any supported format (N1MM contactinfo, ADIF envelope, raw ADIF) and logs every one to the bridge log — raw text plus the parsed fields.")
+                Text("Receives whatever your logger broadcasts — N1MM-style XML or ADIF, both work — and writes every transmission to the bridge log.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -1165,13 +1197,13 @@ private struct AdifUdpSettingsView: View {
                     .foregroundStyle(.secondary)
             }
             settingsSection("Archive") {
-                Toggle("Archive raw datagrams (RX debug only)", isOn: adifUdpArchiveBinding)
+                Toggle("Archive incoming broadcasts (troubleshooting)", isOn: adifUdpArchiveBinding)
                 PathField(label: "Directory",
                           placeholder: AppSettings.default.adifUdpArchivePath,
                           text: $archivePathText,
                           defaultValue: AppSettings.default.adifUdpArchivePath,
                           onSubmit: { applyArchivePath() })
-                Text("RX debug only, off by default. Stores every datagram unmodified before parsing, one subfolder per day — the evidence for the format analysis.")
+                Text("Off by default. Saves everything exactly as it arrived, one folder per day — handy when something doesn't work.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

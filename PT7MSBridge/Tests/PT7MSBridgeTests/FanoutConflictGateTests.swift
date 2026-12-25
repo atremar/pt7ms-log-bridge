@@ -43,7 +43,7 @@ final class FanoutConflictGateTests: XCTestCase {
         engine.conflictGate = { "QSO Upload Utility is running" }
         engine.start()
 
-        channel.onRecords?([record("HB9ABC")])
+        channel.onRecords?([record("HB9ABC")], .n1mmContact)
 
         XCTAssertTrue(fake.sentCalls.isEmpty,
                       "the conflict gate must keep the record from the target")
@@ -60,7 +60,7 @@ final class FanoutConflictGateTests: XCTestCase {
         engine.conflictGate = { "QSO Upload Utility is running" }
         engine.start()
 
-        channel.onRecords?([record("HB9ABC")])
+        channel.onRecords?([record("HB9ABC")], .n1mmContact)
         XCTAssertTrue(fake.sentCalls.isEmpty)
 
         // The rival uploader quits: the gate lifts and the monitor callback
