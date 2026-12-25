@@ -29,9 +29,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let fanoutModel = FanoutStatusModel.shared
     private lazy var importEngine = ImportEngine()
     private lazy var fanoutEngine = FanoutEngine()
-    /// Observation channel (design doc "UDP ADIF"): receives and logs only —
-    /// deliberately not wired into the fan-out hub yet.
-    private lazy var adifUdpChannel = UdpBroadcastChannel()
+    /// Observation channel (design doc "UDP ADIF" / "UDP-Listener-Rollen"):
+    /// role Beobachtung — receives and logs only, deliberately not wired
+    /// into the fan-out hub yet.
+    private lazy var adifUdpChannel = UdpBroadcastChannel.udpInListener()
     private let menuBarController = MenuBarController()
 
     func applicationDidFinishLaunching(_ notification: Notification) {

@@ -51,7 +51,7 @@ final class FanoutEngineTests: XCTestCase {
         qrzTX.apiKeyProvider = { _ in nil }
         let clublogTX = ClubLogTX()
         clublogTX.tokenProvider = { nil }
-        let channel = UdpContactInfoChannel()
+        let channel = UdpBroadcastChannel.n1mmFanoutListener()
         let engine = FanoutEngine(store: FanoutStore(fileURL: tempFile),
                                   channel: channel,
                                   targets: [qrzTarget(tx: qrzTX), clublogTarget(tx: clublogTX)])
@@ -79,7 +79,7 @@ final class FanoutEngineTests: XCTestCase {
         let clublogTX = ClubLogTX()
         clublogTX.tokenProvider = { nil }
         let store = FanoutStore(fileURL: tempFile)
-        let channel = UdpContactInfoChannel()
+        let channel = UdpBroadcastChannel.n1mmFanoutListener()
         let engine = FanoutEngine(store: store, channel: channel,
                                   targets: [qrzTarget(tx: qrzTX), clublogTarget(tx: clublogTX)])
         let qrzHalt = expectation(description: "qrz auth halt observed")
@@ -104,7 +104,7 @@ final class FanoutEngineTests: XCTestCase {
         let target = FanoutEngine.FanoutTarget(id: "fake", displayName: "Fake", tx: fake,
                                                isEnabled: { _ in true }, supportsDeletes: false,
                                                credentialsLabel: "API key", retryDelay: 60)
-        let channel = UdpContactInfoChannel()
+        let channel = UdpBroadcastChannel.n1mmFanoutListener()
         let engine = FanoutEngine(store: FanoutStore(fileURL: tempFile),
                                   channel: channel, targets: [target])
         engine.start()

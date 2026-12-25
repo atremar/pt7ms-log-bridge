@@ -37,7 +37,7 @@ final class FanoutConflictGateTests: XCTestCase {
     func testConflictGateBlocksOffers() {
         let fake = RecordingTX()
         let fakeTarget = target(fake)
-        let channel = UdpContactInfoChannel()
+        let channel = UdpBroadcastChannel.n1mmFanoutListener()
         let engine = FanoutEngine(store: FanoutStore(fileURL: tempFile),
                                   channel: channel, targets: [fakeTarget])
         engine.conflictGate = { "QSO Upload Utility is running" }
@@ -54,7 +54,7 @@ final class FanoutConflictGateTests: XCTestCase {
     func testConflictClearedReoffersPending() {
         let fake = RecordingTX()
         let fakeTarget = target(fake)
-        let channel = UdpContactInfoChannel()
+        let channel = UdpBroadcastChannel.n1mmFanoutListener()
         let engine = FanoutEngine(store: FanoutStore(fileURL: tempFile),
                                   channel: channel, targets: [fakeTarget])
         engine.conflictGate = { "QSO Upload Utility is running" }

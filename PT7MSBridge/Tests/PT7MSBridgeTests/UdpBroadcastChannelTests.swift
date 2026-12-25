@@ -189,17 +189,24 @@ final class UdpBroadcastChannelTests: XCTestCase {
         XCTAssertEqual(result.records.first?.rawFields["FREQ"], "7.13300")
     }
 
-    // MARK: - Archive extension by datagram shape
+    // MARK: - Format sniffing + archive extension
 
     @MainActor
-    func testArchiveExtensionFollowsContent() {
-        let xml = Data(Self.envelopeSample.utf8)
-        XCTAssertEqual(UdpBroadcastChannel.archiveExtension(for: xml), ".xml")
-        let contactinfo = Data(Self.contactinfoSample.utf8)
-        XCTAssertEqual(UdpBroadcastChannel.archiveExtension(for: contactinfo), ".xml")
-        let adif = Data("<CALL:6>DL1XYZ<QSO_DATE:8>20261224<TIME_ON:6>120000<MODE:2>CW<BAND:3>20m<EOR>".utf8)
-        XCTAssertEqual(UdpBroadcastChannel.archiveExtension(for: adif), ".adif")
-        XCTAssertEqual(UdpBroadcastChannel.archiveExtension(for: Data([0xff, 0xfe])), ".dat")
+    func testClassifyDetectsAllThreeFormats() {
+        XCTAssertEqual(UdpBroadcastChannel.classify(Self.contactinfoSample), .n1mmContact)
+        XCTAssertEqual(UdpBroadcastChannel.classify(Self.envelopeSample), .envelope)
+        XCTAssertEqual(UdpBroadcastChannel.classify("<CALL:6>DL1XYZ<QSO_DATE:8>20261224<TIME_ON:6>120000<MODE:2>CW<BAND:3>20m<EOR>"), .rawAdif)
+        // Foreign N1MM-family XML (RadioInfo/Spot/AppInfo spam) — silently
+        // skipped by the ingest, never archived.
+        XCTAssertEqual(UdpBroadcastChannel.classify("<?xml version=\"1.0\"?><RadioInfo><freq>14025000</freq></RadioInfo>"), .foreignXML)
+    }
+
+    @MainActor
+    func testArchiveExtensionFollowsKind() {
+        XCTAssertEqual(UdpBroadcastChannel.archiveExtension(for: .n1mmContact), ".xml")
+        XCTAssertEqual(UdpBroadcastChannel.archiveExtension(for: .envelope), ".xml")
+        XCTAssertEqual(UdpBroadcastChannel.archiveExtension(for: .rawAdif), ".adif")
+        XCTAssertEqual(UdpBroadcastChannel.archiveExtension(for: .foreignXML), ".dat")
     }
 
     // MARK: - Health provider

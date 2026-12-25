@@ -94,7 +94,7 @@ final class FanoutEngine {
     /// updates the target's entry in place, keeping its logid).
     private static let deleteDebounce: TimeInterval = 2
 
-    private let channel: UdpContactInfoChannel
+    private let channel: UdpBroadcastChannel
     private var targets: [FanoutTarget]
     private var store: FanoutStore
     private var isRunning = false
@@ -103,10 +103,10 @@ final class FanoutEngine {
 
     /// Targets are injectable so engine tests register fake targets without
     /// touching the Keychain or the network.
-    init(store: FanoutStore? = nil, channel: UdpContactInfoChannel? = nil,
+    init(store: FanoutStore? = nil, channel: UdpBroadcastChannel? = nil,
          targets: [FanoutTarget]? = nil) {
         self.store = store ?? FanoutStore()
-        self.channel = channel ?? UdpContactInfoChannel()
+        self.channel = channel ?? UdpBroadcastChannel.n1mmFanoutListener()
         self.targets = targets ?? [
             FanoutTarget(id: "qrz", displayName: "QRZ", tx: QrzLogbookTX(),
                          isEnabled: { $0.qrzEnabled }, supportsDeletes: true,
@@ -118,7 +118,7 @@ final class FanoutEngine {
         self.channel.onRecords = { [weak self] records in self?.handleRecords(records) }
         self.channel.onReplacements = { [weak self] records in self?.handleReplacements(records) }
         self.channel.onDeletions = { [weak self] deletions in self?.handleDeletions(deletions) }
-        self.channel.onState = { [weak self] state in self?.handleChannelState(state) }
+        self.channel.onStateChange = { [weak self] state in self?.handleChannelState(state) }
         for target in self.targets {
             configure(target)
         }
@@ -465,13 +465,12 @@ final class FanoutEngine {
         }
     }
 
-    private func handleChannelState(_ state: ChannelState) {
+    private func handleChannelState(_ state: UdpBroadcastChannel.State) {
         switch state {
-        case .up:
+        case .listening:
             onStateChange?(.listening)
-        case .waiting:
-            // UDP has no transient "source absent" state; treat defensively as up.
-            onStateChange?(.listening)
+        case .disabled:
+            onStateChange?(.disabled)
         case .failed(let message):
             onStateChange?(.failed(message))
         }
@@ -493,11 +492,9 @@ final class FanoutEngine {
         guard isRunning else { return }
         let settings = SettingsStore.shared.settings
         if settings.udpEnabled {
-            let validated = (1...65535).contains(settings.udpPort)
-                ? UInt16(settings.udpPort)
-                : UInt16(AppSettings.default.udpPort)
-            channel.update(port: validated)
-            channel.start()  // idempotent while the listener is already bound
+            // The channel applies port changes and enable/disable itself
+            // (it observes .settingsChanged); start() is idempotent.
+            channel.start()
         } else {
             channel.stop()
             onStateChange?(.disabled)

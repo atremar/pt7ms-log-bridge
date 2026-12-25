@@ -1,28 +1,27 @@
 import Foundation
 
-/// Universal UDP broadcast listener (design doc "UDP ADIF", decision
-/// 24.12.2026): one transport that sniffs and parses ALL broadcast formats —
-/// N1MM `<contactinfo>`/`<contactdelete>`/`<contactreplace>` XML, the
-/// `QsoLoggedInfoAdif` XML envelope (RUMlogNG's ADIF broadcast wraps
-/// HTML-escaped ADIF, fields space-separated, lowercase `<eor>`, FREQ in
-/// MHz) and raw ADIF (WSJT-X style). RUMlogNG's format selector (N1MM /
-/// ADIF / BEIDES) decides what arrives on the port, and BEIDES mixes both
-/// formats into the same target (observed live 24.12.2026) — so the
-/// listener must cope with everything.
+/// Universal UDP broadcast listener (design doc "UDP ADIF" +
+/// "UDP-Listener-Rollen", decision 24.12.2026): one transport that sniffs
+/// and parses ALL broadcast formats — N1MM `<contactinfo>`/
+/// `<contactdelete>`/`<contactreplace>` XML, the `QsoLoggedInfoAdif` XML
+/// envelope (RUMlogNG's ADIF broadcast wraps HTML-escaped ADIF, fields
+/// space-separated, lowercase `<eor>`, FREQ in MHz) and raw ADIF (WSJT-X
+/// style). RUMlogNG's format selector (N1MM / ADIF / BEIDES) decides what
+/// arrives on the port, and BEIDES mixes both formats into the same target
+/// (observed live 24.12.2026) — so the listener must cope with everything.
 ///
-/// Observation phase: the instance on the ADIF port (2333) logs every
-/// datagram — raw text plus the parsed fields — to the bridge log and is
-/// deliberately NOT wired into the fan-out hub yet (no dedupe, no store,
-/// no offers). The proven N1MM listener (`UdpContactInfoChannel`, port
-/// 12060) stays untouched; switching it to this universal class is the
-/// deliberate Phase-2 step, gated on the cross-format dedupe-equivalence
-/// tests (same QSO via contactinfo and envelope must yield the same
-/// `dedupeKey` — verified for the captured pair).
+/// Two instances exist (role model "UDP-Listener-Rollen"):
+/// - `n1mmFanoutListener()` — port 12060, role Fan-out: wired into the
+///   FanoutEngine, uploads to the enabled cloud targets.
+/// - `udpInListener()` — port 2333, role Beobachtung: logs everything to
+///   the bridge log, deliberately NOT wired into the hub yet (Ingest is
+///   opt-in once the role wiring lands).
 ///
-/// The transport skeleton mirrors `UdpContactInfoChannel` (connection cap,
+/// The transport skeleton mirrors the proven N1MM listener (connection cap,
 /// size cap, idle sweep, coalesced anomaly summaries, opt-in raw archive
-/// before parse). Known temporary duplication: consolidating both UDP
-/// listeners into the shared base is the Phase-2 refactor.
+/// before parse). Foreign N1MM-family XML (RadioInfo every ~10 s, Spot,
+/// AppInfo, …) is silently skipped except for one coalesced anomaly summary
+/// per window — the anti-flood behavior of the old listener, kept.
 ///
 /// Edit/delete semantics exist only in the N1MM XML path — the envelope
 /// and raw-ADIF shapes carry no delete protocol.
@@ -30,21 +29,48 @@ import Foundation
 
 @MainActor
 final class UdpBroadcastChannel {
-    let id = "udp-broadcast"
+    let id: String
 
     enum State: Equatable {
         case disabled, listening, failed(String)
     }
 
+    /// Datagram shape as sniffed from the text.
+    enum DatagramKind {
+        case n1mmContact  // contactinfo / contactdelete / contactreplace XML
+        case envelope     // QsoLoggedInfoAdif XML envelope (escaped ADIF payload)
+        case foreignXML   // other N1MM-family XML (RadioInfo, Spot, AppInfo, …)
+        case rawAdif      // plain ADIF text (WSJT-X style)
+    }
+
+    /// Per-instance configuration: which settings feed the listener and how
+    /// it labels itself in the bridge log.
+    struct Config {
+        let id: String
+        let logPrefix: String
+        /// Fallback when the configured port is out of range (12060 / 2333).
+        let fallbackPort: UInt16
+        let settingsProvider: () -> UdpBroadcastSettings
+    }
+
+    struct UdpBroadcastSettings {
+        let enabled: Bool
+        let port: Int
+        let archiveEnabled: Bool
+        let archiveDirURL: URL
+    }
+
+    let config: Config
+
     /// Listener state for the status model (mirrors FanoutEngine.FanoutState).
     var onStateChange: ((State) -> Void)?
     /// Fired once per ingested datagram (drives received/last-received UI).
     var onDatagram: (() -> Void)?
-    /// Hub wire-in for the later routing decision — nil during observation.
+    /// Hub wire-in — Fan-out role: records from every parsed datagram.
     var onRecords: (([AdifRecord]) -> Void)?
-    /// N1MM deletion broadcasts (only the contactinfo XML path produces them).
+    /// Hub wire-in — N1MM deletion broadcasts (contactinfo XML path only).
     var onDeletions: (([ContactDeletion]) -> Void)?
-    /// N1MM edit replacements (only the contactinfo XML path produces them).
+    /// Hub wire-in — N1MM edit replacements (contactinfo XML path only).
     var onReplacements: (([AdifRecord]) -> Void)?
 
     private let adifParser = AdifFormatParser()
@@ -69,6 +95,7 @@ final class UdpBroadcastChannel {
         var oversizeDatagrams = 0
         var invalidUTF8Datagrams = 0
         var evictedConnections = 0
+        var foreignDatagrams = 0
     }
     private var anomalies = AnomalyStats()
     private var anomalyWindowStart: Date?
@@ -76,19 +103,18 @@ final class UdpBroadcastChannel {
     private var isListening = false
     private var port: UInt16
 
-    /// Resource-DoS guards (same values as the N1MM channel).
+    /// Resource-DoS guards (same values as the proven N1MM listener).
     private static let maxConnections = 64
     private static let maxDatagramBytes = 16 * 1024
     private static let housekeepingInterval: TimeInterval = 60
     private static let idleConnectionTimeout: TimeInterval = 5 * 60
     private static let anomalyLogWindow: TimeInterval = 60
 
-    init(port: UInt16? = nil) {
-        if let port {
-            self.port = port
-        } else {
-            self.port = Self.validatedPort(SettingsStore.shared.settings.adifUdpPort)
-        }
+    init(config: Config) {
+        self.config = config
+        self.id = config.id
+        self.port = Self.validatedPort(config.settingsProvider().port,
+                                       fallback: config.fallbackPort)
         observeSettingsChange()
     }
 
@@ -115,22 +141,11 @@ final class UdpBroadcastChannel {
         flushAnomalies(force: true)
     }
 
-    /// Applies a new port; restarts the listener when running and changed.
-    func update(port newPort: UInt16) {
-        guard newPort != port else { return }
-        port = newPort
-        guard isRunning else { return }
-        listener?.cancel()
-        listener = nil
-        isListening = false
-        startListener()
-    }
-
     // MARK: - Settings
 
     /// Reacts to settings changes: enables/disables the listener, applies a
-    /// changed port. Self-contained — the observation channel is not owned
-    /// by an engine that would do this for it.
+    /// changed port. Self-contained — the owner (engine or app delegate)
+    /// only drives the lifecycle, the channel owns its settings reaction.
     private func observeSettingsChange() {
         NotificationCenter.default.addObserver(
             forName: .settingsChanged, object: nil, queue: .main
@@ -141,8 +156,8 @@ final class UdpBroadcastChannel {
 
     private func applySettings() {
         guard isRunning else { return }
-        let settings = SettingsStore.shared.settings
-        guard settings.adifUdpEnabled else {
+        let settings = config.settingsProvider()
+        guard settings.enabled else {
             if listener != nil || isListening {
                 listener?.cancel()
                 listener = nil
@@ -151,7 +166,7 @@ final class UdpBroadcastChannel {
             onStateChange?(.disabled)
             return
         }
-        let newPort = Self.validatedPort(settings.adifUdpPort)
+        let newPort = Self.validatedPort(settings.port, fallback: config.fallbackPort)
         if newPort != port {
             port = newPort
             listener?.cancel()
@@ -165,10 +180,8 @@ final class UdpBroadcastChannel {
         startListener()
     }
 
-    private static func validatedPort(_ configured: Int) -> UInt16 {
-        (1...65535).contains(configured)
-            ? UInt16(configured)
-            : UInt16(AppSettings.default.adifUdpPort)
+    private static func validatedPort(_ configured: Int, fallback: UInt16) -> UInt16 {
+        (1...65535).contains(configured) ? UInt16(configured) : fallback
     }
 
     // MARK: - Listener
@@ -198,19 +211,19 @@ final class UdpBroadcastChannel {
         listener.stateUpdateHandler = { [weak self] state in
             Task { @MainActor in self?.handleListenerState(state) }
         }
-        listener.start(queue: DispatchQueue(label: "pt7ms.adifudp.listener"))
-        BridgeLog.shared.info("UDP In listener starting on port \(port).")
+        listener.start(queue: DispatchQueue(label: "pt7ms.udpbroadcast.listener"))
+        BridgeLog.shared.info("\(config.logPrefix) listener starting on port \(port).")
     }
 
     private func handleListenerState(_ state: NWListener.State) {
         switch state {
         case .ready:
             isListening = true
-            BridgeLog.shared.info("UDP In listener bound to port \(port).")
+            BridgeLog.shared.info("\(config.logPrefix) listener bound to port \(port).")
             onStateChange?(.listening)
         case .failed(let error):
             isListening = false
-            let message = "UDP In listener failed on port \(port): \(error)"
+            let message = "\(config.logPrefix) listener failed on port \(port): \(error)"
             BridgeLog.shared.error(message)
             onStateChange?(.failed(message))
         case .cancelled:
@@ -218,7 +231,7 @@ final class UdpBroadcastChannel {
         case .waiting(let error):
             // Typically EADDRINUSE — surface as failure, another process owns
             // the port (or an old app instance is still running).
-            let message = "UDP In listener waiting on port \(port): \(error)"
+            let message = "\(config.logPrefix) listener waiting on port \(port): \(error)"
             BridgeLog.shared.error(message)
             onStateChange?(.failed(message))
         default:
@@ -244,7 +257,7 @@ final class UdpBroadcastChannel {
         connection.stateUpdateHandler = { [weak self] state in
             Task { @MainActor in self?.handleConnectionState(state, connection: connection) }
         }
-        connection.start(queue: DispatchQueue(label: "pt7ms.adifudp.receive"))
+        connection.start(queue: DispatchQueue(label: "pt7ms.udpbroadcast.receive"))
     }
 
     private func evictOldestConnection() {
@@ -305,49 +318,53 @@ final class UdpBroadcastChannel {
             recordAnomaly { $0.oversizeDatagrams += 1 }
             return
         }
-        archiveIfEnabled(data)
-        onDatagram?()
         guard let text = String(data: data, encoding: .utf8) else {
             recordAnomaly { $0.invalidUTF8Datagrams += 1 }
             return
         }
+        let kind = Self.classify(text)
+        guard kind != .foreignXML else {
+            // Foreign N1MM-family XML (RadioInfo every ~10 s, Spot, AppInfo,
+            // …): not an error, not archived, not counted — one coalesced
+            // summary per window keeps the log clean without hiding the
+            // traffic.
+            recordAnomaly { $0.foreignDatagrams += 1 }
+            return
+        }
+        archiveIfEnabled(data, kind: kind)
+        onDatagram?()
         // Observation surface: the raw datagram first (truncated — a flooder
-        // must not write unbounded log lines), then what the parser made of
-        // it. The raw FREQ value is shown exactly as received: the
+        // must not write unbounded log lines), with the sniffed format label.
+        // The raw FREQ value is shown exactly as received: the
         // 10-Hz-vs-MHz question is what this channel exists to answer.
-        BridgeLog.shared.info("UDP In: \(data.count) bytes: \(Self.truncated(text))")
-
-        // Universal format sniffing — RUMlogNG's format selector (N1MM /
-        // ADIF / BEIDES) decides what arrives, and BEIDES mixes both formats
-        // into the same target (observed live 24.12.2026). VarAC/Log4OM send
-        // ADIF on N1MM-style ports and WSJT-X broadcasts raw ADIF, so all
-        // three shapes are handled here.
-        let lower = text.lowercased()
-        if lower.contains("<contactinfo") || lower.contains("<contactdelete")
-            || lower.contains("<contactreplace") {
+        BridgeLog.shared.info("\(config.logPrefix): \(data.count) bytes [\(Self.kindLabel(kind))]: \(Self.truncated(text))")
+        switch kind {
+        case .n1mmContact:
             let result = n1mmParser.parse(text)
-            BridgeLog.shared.info("UDP In: N1MM contactinfo — \(result.records.count) record(s), \(result.deletions.count) deletion(s), \(result.replacements.count) replacement(s).")
+            BridgeLog.shared.info("\(config.logPrefix): N1MM contactinfo — \(result.records.count) record(s), \(result.deletions.count) deletion(s), \(result.replacements.count) replacement(s).")
             if !result.records.isEmpty { onRecords?(result.records) }
             if !result.deletions.isEmpty { onDeletions?(result.deletions) }
             if !result.replacements.isEmpty { onReplacements?(result.replacements) }
-            return
+        case .envelope:
+            guard let envelope = Self.envelopePayload(in: text) else {
+                BridgeLog.shared.error("\(config.logPrefix): envelope detected but payload extraction failed.")
+                return
+            }
+            BridgeLog.shared.info("\(config.logPrefix): QsoLoggedInfoAdif envelope (\(envelope.appVersion)) — \(envelope.adif.count) bytes ADIF payload.")
+            emitAdif(adifParser.parse(envelope.adif))
+        case .rawAdif:
+            emitAdif(adifParser.parse(text))
+        case .foreignXML:
+            break // handled above
         }
+    }
 
-        let adifText: String
-        if let envelope = Self.envelopePayload(in: text) {
-            let version = envelope.appVersion.isEmpty ? "unknown app" : envelope.appVersion
-            BridgeLog.shared.info("UDP In: QsoLoggedInfoAdif envelope (\(version)) — \(envelope.adif.count) bytes ADIF payload.")
-            adifText = envelope.adif
-        } else {
-            // Raw ADIF datagram (WSJT-X "logged contact ADIF broadcast" style).
-            adifText = text
-        }
-        let result = adifParser.parse(adifText)
+    private func emitAdif(_ result: FormatParseResult) {
         if result.records.isEmpty {
-            BridgeLog.shared.info("UDP In: no records parsed.")
+            BridgeLog.shared.info("\(config.logPrefix): no records parsed.")
         } else {
             for record in result.records {
-                BridgeLog.shared.info("UDP In: parsed \(Self.summary(for: record))")
+                BridgeLog.shared.info("\(config.logPrefix): parsed \(Self.summary(for: record))")
             }
             onRecords?(result.records)
         }
@@ -355,7 +372,32 @@ final class UdpBroadcastChannel {
             // A fragment without <EOR> means the sender does not keep
             // datagrams self-contained — key observation data for the
             // routing decision.
-            BridgeLog.shared.info("UDP In: trailing fragment without <EOR>: \(Self.truncated(result.trailingFragment))")
+            BridgeLog.shared.info("\(config.logPrefix): trailing fragment without <EOR>: \(Self.truncated(result.trailingFragment))")
+        }
+    }
+
+    // MARK: - Format sniffing (testable)
+
+    /// Sniffs the datagram shape. Order matters: the contactinfo check runs
+    /// first (the envelope's escaped payload cannot false-positive it — the
+    /// ADIF inside is HTML-escaped), then the envelope, then the XML
+    /// declaration as the foreign-XML marker (RadioInfo, Spot, AppInfo, …),
+    /// and everything else is treated as raw ADIF.
+    static func classify(_ text: String) -> DatagramKind {
+        let lower = text.lowercased()
+        if lower.contains("<contactinfo") || lower.contains("<contactdelete")
+            || lower.contains("<contactreplace") { return .n1mmContact }
+        if lower.contains("<qsologgedinfoadif") { return .envelope }
+        if lower.contains("<?xml") { return .foreignXML }
+        return .rawAdif
+    }
+
+    static func kindLabel(_ kind: DatagramKind) -> String {
+        switch kind {
+        case .n1mmContact: return "N1MM contactinfo"
+        case .envelope: return "QsoLoggedInfoAdif envelope"
+        case .foreignXML: return "foreign XML"
+        case .rawAdif: return "raw ADIF"
         }
     }
 
@@ -439,7 +481,7 @@ final class UdpBroadcastChannel {
         for tracked in stale {
             drop(tracked.connection)
         }
-        BridgeLog.shared.info("UDP In housekeeping: closed \(stale.count) idle connection(s) (no datagram for \(Int(Self.idleConnectionTimeout)) s).")
+        BridgeLog.shared.info("\(config.logPrefix) housekeeping: closed \(stale.count) idle connection(s) (no datagram for \(Int(Self.idleConnectionTimeout)) s).")
     }
 
     /// Counts an abnormal-traffic event; flushes a coalesced summary once the
@@ -467,8 +509,11 @@ final class UdpBroadcastChannel {
         if anomalies.evictedConnections > 0 {
             parts.append("\(anomalies.evictedConnections) connection eviction(s) (cap \(Self.maxConnections))")
         }
+        if anomalies.foreignDatagrams > 0 {
+            parts.append("\(anomalies.foreignDatagrams) foreign XML datagram(s) skipped")
+        }
         if !parts.isEmpty {
-            BridgeLog.shared.error("UDP In, last \(Int(Self.anomalyLogWindow)) s: \(parts.joined(separator: ", ")).")
+            BridgeLog.shared.error("\(config.logPrefix), last \(Int(Self.anomalyLogWindow)) s: \(parts.joined(separator: ", ")).")
         }
         anomalies = AnomalyStats()
         anomalyWindowStart = nil
@@ -476,19 +521,21 @@ final class UdpBroadcastChannel {
 
     // MARK: - Raw archive
 
-    /// RX debug evidence only, opt-in ("Archive raw datagrams"): every
-    /// datagram is archived unmodified, deliberately BEFORE parsing — a
-    /// datagram that fails to parse is exactly the case this evidence exists
-    /// for. No content filter: on the dedicated ADIF port everything that
-    /// arrives is observation material.
-    private func archiveIfEnabled(_ data: Data) {
-        guard SettingsStore.shared.settings.adifUdpArchiveEnabled else { return }
-        let dir = SettingsStore.shared.settings.adifUdpArchiveDirURL
+    /// RX debug evidence only, opt-in: classified datagrams are archived
+    /// unmodified, deliberately BEFORE parsing — a datagram that fails to
+    /// parse is exactly the case this evidence exists for. Foreign XML is
+    /// skipped before this point (anti-flood). The file extension tells the
+    /// truth about the content (`.xml` for the two XML shapes, `.adif` for
+    /// raw ADIF).
+    private func archiveIfEnabled(_ data: Data, kind: DatagramKind) {
+        let settings = config.settingsProvider()
+        guard settings.archiveEnabled else { return }
+        let dir = settings.archiveDirURL
             .appendingPathComponent(DateFormatter.directoryStamp.string(from: Date()),
                                    isDirectory: true)
         do {
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-            let url = dir.appendingPathComponent("\(DateFormatter.fileStamp.string(from: Date()))\(Self.archiveExtension(for: data))")
+            let url = dir.appendingPathComponent("\(DateFormatter.fileStamp.string(from: Date()))\(Self.archiveExtension(for: kind))")
             try data.write(to: url, options: .atomic)
         } catch {
             BridgeLog.shared.error("Failed to archive UDP datagram: \(error.localizedDescription)")
@@ -498,16 +545,13 @@ final class UdpBroadcastChannel {
     /// File extension by datagram shape: the two XML forms (N1MM contact
     /// blocks, QsoLoggedInfoAdif envelope) archive as `.xml`, raw ADIF as
     /// `.adif` — the archive is the debugging evidence, so the extension
-    /// should tell the truth about the content. Non-UTF-8 falls back to
-    /// `.dat`.
-    static func archiveExtension(for data: Data) -> String {
-        guard let text = String(data: data, encoding: .utf8) else { return ".dat" }
-        let lower = text.lowercased()
-        if lower.contains("<contactinfo") || lower.contains("<contactdelete")
-            || lower.contains("<contactreplace") || lower.contains("<qsologgedinfoadif") {
-            return ".xml"
+    /// should tell the truth about the content.
+    static func archiveExtension(for kind: DatagramKind) -> String {
+        switch kind {
+        case .n1mmContact, .envelope: return ".xml"
+        case .rawAdif: return ".adif"
+        case .foreignXML: return ".dat" // never archived — defensive
         }
-        return ".adif"
     }
 }
 
@@ -523,4 +567,43 @@ private extension DateFormatter {
         f.dateFormat = "HHmmss-SSSSSS"
         return f
     }()
+}
+
+// MARK: - Instances (role model "UDP-Listener-Rollen")
+
+extension UdpBroadcastChannel {
+    /// The fan-out listener (port 12060): N1MM contact broadcasts from
+    /// RUMlogNG & friends — wired into the FanoutEngine (role: Fan-out).
+    static func n1mmFanoutListener() -> UdpBroadcastChannel {
+        UdpBroadcastChannel(config: UdpBroadcastChannel.Config(
+            id: "n1mm-udp",
+            logPrefix: "N1MM UDP",
+            fallbackPort: 12060,
+            settingsProvider: {
+                let s = SettingsStore.shared.settings
+                return UdpBroadcastChannel.UdpBroadcastSettings(
+                    enabled: s.udpEnabled,
+                    port: s.udpPort,
+                    archiveEnabled: s.udpArchiveEnabled,
+                    archiveDirURL: s.udpArchiveDirURL)
+            }))
+    }
+
+    /// The observation listener (port 2333): UDP In — logs everything to the
+    /// bridge log, not wired into the hub (role model: Beobachtung; Ingest
+    /// is opt-in once the role wiring lands).
+    static func udpInListener() -> UdpBroadcastChannel {
+        UdpBroadcastChannel(config: UdpBroadcastChannel.Config(
+            id: "udp-in",
+            logPrefix: "UDP In",
+            fallbackPort: 2333,
+            settingsProvider: {
+                let s = SettingsStore.shared.settings
+                return UdpBroadcastChannel.UdpBroadcastSettings(
+                    enabled: s.adifUdpEnabled,
+                    port: s.adifUdpPort,
+                    archiveEnabled: s.adifUdpArchiveEnabled,
+                    archiveDirURL: s.adifUdpArchiveDirURL)
+            }))
+    }
 }

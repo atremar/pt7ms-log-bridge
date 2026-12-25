@@ -1,7 +1,7 @@
 ---
 title: DesignDoc — PT7MS Bridge
-version: '1.53'
-timestamp: '2026-12-24T19:43:20-0300'
+version: '1.55'
+timestamp: '2026-12-24T23:29:12-0300'
 type: design-doc
 created: '2026-12-12'
 author: meno
@@ -312,8 +312,9 @@ Stand v1.2 nach Live-Feedback:
    wird pending („Clear history…“ leert sie wieder). Seit 24.12.2026
    beobachtet ein zweiter UDP-Eingang (ADIF-Broadcast, Port 2333) das
    RUMlogNG-ADIF-Format — bewusst OHNE Anbindung an Dedupe/Offers
-   (Beobachtungsphase, siehe Zielbild „UDP In“); der Datenfluss
-   ändert sich erst mit der Routing-Entscheidung.
+   (Beobachtungsphase, siehe Zielbild „UDP In“); die Routing-
+   Entscheidung ist getroffen (Zielbild „UDP-Listener-Rollen“), die
+   Implementierung (Phase 2) steht aus.
 8. **Edit/Delete-Mirroring (Phase 2b, live bestätigt 14.12.2026):**
    RUMlogNGs Edit-Protokoll ist ein Paar von Datagrammen: ein
    `<contactdelete>` mit den ALTEN Kontaktdaten plus nested
@@ -688,15 +689,14 @@ RX-Channels ──► Normalize ──► Dedupe ──(Ingest: SaveAdif)──�
     (FREQ-Präzision weicht — „7.13300“ vs „7.133000“ —, fließt aber
     nicht in den Key). Edit/Delete existiert nur im N1MM-Protokoll —
     die Kopplung des Delete-Mirrorings an N1MM wird mit der
-    Routing-Entscheidung festgelegt. Der bewährte N1MM-Listener
-    („UDP N1MM“, 12060) bleibt unangetastet; ihn auf die universelle
-    Klasse umzustellen ist die Phase 2 (Envelopes auf 12060 wären dann
-    Records — der Hub-Dedupe kollabiert Doppelte). **Zielbild:** die
+    Routing-Entscheidung festgelegt. Der N1MM-Listener („UDP N1MM“,
+    12060) läuft seit 24.12.2026 ebenfalls auf der universellen Klasse
+    (Phase 2) — Envelopes auf 12060 sind jetzt Records, der Hub-Dedupe
+    kollabiert Doppelte (Äquivalenz getestet). **Zielbild:** die
     Bridge als universeller UDP-Hub — mehrere Quellen (WSJT-X, VarAC,
-    Contest-Logger, Windows), Rollen je Listener (Fan-out / Ingest /
-    Beobachtung), Ingest-Loop zurück zu RUMlogNG (SaveAdif) hält
-    RUMlogNG als SSOT; die Rollen-Policy folgt nach der
-    Beobachtung. Port-Landschaft:
+    Contest-Logger, Windows); die Rollen-Policy ist entschieden
+    (24.12.2026, siehe Zielbild „UDP-Listener-Rollen“), die
+    Implementierung (Phase 2) folgt. Port-Landschaft:
     2333 ADIF-Broadcast, 2237 WSJT-X Primary (binär/Status, nicht
     ADIF), 12060 N1MM (XML; oft auch ADIF von VarAC/Log4OM —
     Sniffing-Thema für später), 2234/2241 Log4OM/JTAlert.
@@ -756,6 +756,62 @@ RX-Channels ──► Normalize ──► Dedupe ──(Ingest: SaveAdif)──�
   N1MM+, MacLoggerDX, …); die SSOT-Policy bleibt beim sendenden Logger —
   die Bridge uploadet nur, was der Broadcast belegt. Die Doku nennt
   RUMlogNG als Primärquelle, nicht als einzige.
+- **UDP-Listener-Rollen (Entscheidung 24.12.2026):** die Bridge bedient
+  mehrere Logging-Quellen per UDP — jeder Listener (Port) hat eine feste
+  **Rolle**, die bestimmt, was mit dem Empfangenen passiert. Drei Rollen:
+  *Fan-out* (der Broadcast **belegt**, dass der QSO im sendenden Logger —
+  der SSOT — steht: Empfang → Dedupe → Upload zu den aktivierten
+  Cloud-TX; Edit/Delete-Mirroring aktiv, nur der contactinfo-Pfad trägt
+  Delete-Semantik), *Ingest* (der QSO ist **noch nicht** im SSOT:
+  Empfang → eigener Dedupe/History → SaveAdif nach RUMlogNG — die
+  Rückimport-Rolle der ADIF-Rollen, auf UDP übertragen) und
+  *Beobachtung* (Empfang → bridge.log + opt-in Raw-Archive, kein Store,
+  kein Routing — das heutige UDP-In-Verhalten). Default-Rollen
+  (verhaltenstreu): 12060 = Fan-out, 2333 = Beobachtung; Ingest ist
+  opt-in. Kein Format-Toggle in den Settings — die Listener sniffen
+  alle Formate selbst (die Zielgruppe kennt die Drahtformate nicht),
+  das Log trägt das Format-Etikett.
+- **Ingest-Rolle und die Loop-Falle (24.12.2026):** die Ingest-Rolle
+  routet UDP bewusst zurück an RUMlogNG — das ist die Rückimport-Rolle
+  der ADIF-Rollen, kein Verstoß gegen „keine direkten RX→Cloud-Routen“:
+  der QSO geht UDP → RUMlogNG → Broadcast → Fan-out → Clouds, RUMlogNG
+  bleibt das Tor („QSO nicht in RUMlogNG wird nicht hochgeladen“ gilt
+  unverändert). Loop-Schutz dreistufig: eigener Dedupe/History pro
+  Channel (keine Vermischung — jeder Channel hat eine eigene History;
+  der Ingest-Strang bekommt `udp-ingest.json` neben `store.json` und
+  `fanout.json`), RUMlogNGs „No Dupes“ als zweiter Gurt, und die
+  Rollen-Trennung per Port — bedient der Ingest-Listener irrtümlich
+  auch RUMlogNGs Broadcast-Port, fängt die Echo-Regel es ab: QSO
+  bereits im eigenen Store → loggen + ignorieren statt neu verarbeiten.
+- **Rollen-Konfiguration und Ingest-Infrastruktur (Entscheidung
+  24.12.2026):** zwei feste Listener (12060, 2333), je ein Role-Feld in
+  den Settings (Fan-out / Ingest / Beobachtung) — eine dynamische
+  Listener-Liste (Ports hinzufügen/entfernen) ist bewusst vertagt, der
+  Bedarf ist mit 2 Ports gedeckt. Role-Wechsel sind wirksam ohne
+  Neustart: der Dispatch liest die Rolle je QSO live, die Listener
+  laufen weiter. Die Ingest-Rolle braucht vor ihrer Aktivierung die
+  Infrastruktur: eigener Store `udp-ingest.json` (Dedupe-Keys +
+  History-Einträge — eigene History pro Channel, keine Vermischung),
+  SaveAdif-Pfad (RumlogImporter wiederverwendet), Echo-Regel (QSO
+  bereits im Store → loggen + ignorieren), Never-Launch- und
+  TCC-Policies geerbt. Reihenfolge: 1. Ingest-Infrastruktur,
+  2. Role-Picker in den Settings, 3. Routing-Visualisierung (der
+  Z-Flow zeigt die konfigurierten Rollen und Kanten: Ingest-Listener
+  ─▶ RUMlogNG, RUMlogNG ─▶ Broadcast ─▶ Fan-out-Listener ─▶ Clouds;
+  Knoten spaltenbasiert, sobald eine Seite mehr als ~3 Knoten hat).
+- **Phase 2 — UDP-Listener universalisieren (implementiert
+  24.12.2026):** der bewährte N1MM-Listener (12060) läuft auf der
+  universellen Klasse — `UdpBroadcastChannel` ist pro Instanz
+  parametrisiert (Log-Präfix, Archive-Settings, id, Fallback-Port),
+  `FanoutEngine` führt den Channel-Typ `UdpBroadcastChannel`,
+  `UdpContactInfoChannel` ist entfernt (Hygiene). Gate war die
+  Dedupe-Äquivalenz über Formate (verifiziert, capturiertes Paar
+  HB9HID/M: contactinfo und Envelope → identischer `dedupeKey`;
+  FREQ-Präzision weicht — „7.13300“ vs „7.133000“ —, fließt aber
+  nicht in den Key). Beobachtet dabei (RUMlogNG 6.6.2, BEIDES): beide
+  Formate landen im selben Ziel — Sniffing ist Pflicht. Die Rollen-
+  Verdrahtung ist geplant (siehe „Rollen-Konfiguration und Ingest-
+  Infrastruktur“).
 - **Rival-Uploader-Gate (Entscheidung 24.12.2026):** QSO Upload Utility
   (`de.dl2rum.QSO-Upload-Utility`, das Companion-Tool des RUMlogNG-Autors)
   lauscht auf demselben UDP-Broadcast und lädt in dieselben Clouds —
@@ -861,5 +917,8 @@ RX-Channels ──► Normalize ──► Dedupe ──(Ingest: SaveAdif)──�
    (23.12.2026, siehe „Cloud-TX: Club Log“). ~~ClubLog Phase 2~~ →
    implementiert und live bestätigt (23.12.2026: remoteID-Retention +
    Delete-Mirroring, Recovery verzichtet — SSOT; QSO angelegt und
-   gelöscht in Club Log und qrz.com). Weiter: WSJT-X-Quelle klären,
-   Duplikat-REASON-Wording von QRZ im Live-Test verifizieren.
+   gelöscht in Club Log und qrz.com). Weiter: UDP-In-Rollen-Verdrahtung
+   implementieren (Plan: Zielbild „Rollen-Konfiguration und
+   Ingest-Infrastruktur“ — Ingest-Store, Role-Feld, Echo-Regel;
+   Universalisierung done), Duplikat-REASON-Wording von QRZ im
+   Live-Test verifizieren.
