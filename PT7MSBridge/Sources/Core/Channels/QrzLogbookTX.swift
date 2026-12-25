@@ -18,7 +18,7 @@ enum QrzUploadError: Error {
 /// `QrzResponseParser`); sequencing (queue, pacing, gates) lives in the
 /// shared SequencedTXQueue (design doc "Gemeinsame Cloud-TX-Bausteine").
 @MainActor
-final class QrzLogbookTX: CloudTXChannel, DeleteMirroringTX {
+final class QrzLogbookTX: CloudTXChannel, DeleteMirroringTX, PresenceCheckingTX {
 
     let id = "qrz"
 
@@ -387,6 +387,179 @@ final class QrzLogbookTX: CloudTXChannel, DeleteMirroringTX {
         }
         let suffix = call[call.index(after: slash)...]
         return suffix.isEmpty ? call.uppercased() : String(suffix).uppercased()
+    }
+
+    // MARK: - Presence check (File-In dry run)
+
+    /// The File-In dry run: looks the records up in the logbook without
+    /// uploading. One FETCH per distinct station/day group (BETWEEN pins
+    /// the day, no callsign filter — one request serves every QSO of the
+    /// day), the local exact match classifies each record. Runs as one
+    /// batch operation through the shared queue: it waits behind pending
+    /// uploads/deletes and keeps the pacing discipline. Read-only — no
+    /// store is touched, and a failure never halts the upload queue:
+    /// the report carries the error instead.
+    func checkPresence(_ records: [AdifRecord],
+                       progress: @escaping (Int, Int) -> Void) async -> PresenceReport {
+        await withCheckedContinuation { continuation in
+            queue.enqueueBatch { [weak self] in
+                guard let self else {
+                    continuation.resume(returning: PresenceReport(error: "Channel is gone"))
+                    return .completed
+                }
+                let report = await self.performPresenceCheck(records, progress: progress)
+                continuation.resume(returning: report)
+                return .completed
+            }
+        }
+    }
+
+    private func performPresenceCheck(_ records: [AdifRecord],
+                                      progress: @escaping (Int, Int) -> Void) async -> PresenceReport {
+        var report = PresenceReport()
+        let groups = Self.groupByStationDay(records)
+        var done = 0
+        progress(0, records.count)
+        for group in groups {
+            guard let representative = group.records.first else { continue }
+            // Pacing between groups: the queue paces only between
+            // operations, and this whole batch is one operation.
+            if done > 0 {
+                do {
+                    try await Task.sleep(nanoseconds: UInt64(QrzLogbookTX.pacing * 1_000_000_000))
+                } catch {
+                    BridgeLog.shared.error("QRZ dry run pacing interrupted: \(error.localizedDescription)")
+                }
+            }
+            // Key selection per group: the station callsign picks its own
+            // logbook (the same rule the upload path applies per record).
+            switch Self.resolveKey(for: representative, provider: apiKeyProvider) {
+            case .key(let apiKey):
+                do {
+                    let view = try await fetchDayView(apiKey: apiKey, day: group.day)
+                    report.results += Self.classify(records: group.records,
+                                                    candidates: view.candidates,
+                                                    truncated: view.truncated)
+                    BridgeLog.shared.info(
+                        "QRZ dry run: \(group.records.count) QSO(s) on \(group.day) — " +
+                        "\(view.candidates.count) logbook record(s) fetched" +
+                        (view.truncated ? ", view incomplete." : "."))
+                } catch {
+                    let message: String
+                    if let qrzError = error as? QrzUploadError {
+                        switch qrzError {
+                        case .auth(let text): message = text
+                        case .rateLimited: message = "Rate limited by qrz.com"
+                        case .server(let text), .network(let text), .rejected(let text): message = text
+                        }
+                    } else {
+                        message = error.localizedDescription
+                    }
+                    if report.error == nil { report.error = message }
+                    report.results += group.records.map {
+                        PresenceResult(record: $0, presence: .notVerifiable)
+                    }
+                    BridgeLog.shared.error("QRZ dry run: \(group.day) not checked (\(message)).")
+                }
+            case .halt(let reason):
+                if report.error == nil { report.error = reason }
+                report.results += group.records.map {
+                    PresenceResult(record: $0, presence: .notVerifiable)
+                }
+                BridgeLog.shared.error("QRZ dry run: \(group.day) not checked (\(reason)).")
+            }
+            done += group.records.count
+            progress(done, records.count)
+        }
+        return report
+    }
+
+    /// One day's complete FETCH view (paging included). Throws on
+    /// request/response failure; the caller classifies.
+    private func fetchDayView(apiKey: String, day: String) async throws
+        -> (candidates: [AdifRecord], truncated: Bool) {
+        var candidates: [AdifRecord] = []
+        var rawRecordCount = 0
+        var reportedCount: Int?
+        var pages = 0
+        var afterLogID = 0
+        while true {
+            let fetchRaw = try await post(
+                QrzResponseParser.fetchDayRequestBody(apiKey: apiKey, day: day,
+                                                      afterLogID: afterLogID)
+            )
+            let fetched = QrzResponseParser.parse(fetchRaw)
+            switch fetched.result {
+            case .ok, .partial:
+                break
+            case .auth:
+                throw QrzUploadError.auth(fetched.reason ?? "RESULT=AUTH")
+            case .fail, .replace, .unknown:
+                throw QrzUploadError.rejected(fetched.reason ?? "FETCH failed")
+            }
+            let pageRaw = fetched.adif.map { AdifFormatParser.rawRecordFields(in: $0) } ?? []
+            candidates += pageRaw.compactMap(Self.fetchCandidate)
+            rawRecordCount += pageRaw.count
+            reportedCount = fetched.count
+            pages += 1
+            // A short page ends the paging: the view is complete.
+            guard pageRaw.count >= QrzResponseParser.fetchMaxResults else { break }
+            guard let cursor = Self.nextFetchCursor(pageRaw) else { break }
+            afterLogID = cursor
+            // Defensive cap against endless loops: 20 pages = 5000
+            // records on one day, far beyond any real log day.
+            if pages >= 20 {
+                BridgeLog.shared.error(
+                    "QRZ: FETCH paging for \(day) hit the 20-page cap; view may be incomplete.")
+                break
+            }
+        }
+        let truncated = Self.isFetchViewTruncated(
+            collectedRawCount: rawRecordCount, reportedCount: reportedCount)
+        return (candidates, truncated)
+    }
+
+    /// Groups records by station callsign and UTC day, first-seen order —
+    /// the dry run FETCHes one station-day at a time (one request serves
+    /// every QSO of the day; the station callsign picks the logbook).
+    /// Internal for unit tests.
+    static func groupByStationDay(_ records: [AdifRecord])
+        -> [(station: String, day: String, records: [AdifRecord])] {
+        struct Group {
+            let station: String
+            let day: String
+            var records: [AdifRecord] = []
+        }
+        var order: [String] = []
+        var groups: [String: Group] = [:]
+        for record in records {
+            let station = record.rawFields["STATION_CALLSIGN"] ?? ""
+            let key = "\(station)|\(record.qsoDate)"
+            if groups[key] == nil {
+                order.append(key)
+                groups[key] = Group(station: station, day: record.qsoDate)
+            }
+            groups[key]?.records.append(record)
+        }
+        return order.compactMap { key in
+            groups[key].map { ($0.station, $0.day, $0.records) }
+        }
+    }
+
+    /// Classifies one group's records against the fetched candidates: the
+    /// same exact match as the delete path (call without prefix, UTC day,
+    /// contact time within tolerance). A truncated FETCH view proves
+    /// nothing — every record of the group stays unverified. Internal
+    /// for unit tests.
+    static func classify(records: [AdifRecord], candidates: [AdifRecord],
+                         truncated: Bool) -> [PresenceResult] {
+        if truncated {
+            return records.map { PresenceResult(record: $0, presence: .notVerifiable) }
+        }
+        return records.map { record in
+            PresenceResult(record: record,
+                           presence: candidates.contains { matches($0, record) } ? .present : .missing)
+        }
     }
 
     // MARK: - Transport

@@ -1,7 +1,7 @@
 ---
 title: DesignDoc — PT7MS Bridge
-version: '1.59'
-timestamp: '2026-12-25T16:28:01-0300'
+version: '1.65'
+timestamp: '2026-12-25T19:07:00-0300'
 type: design-doc
 created: '2026-12-12'
 author: meno
@@ -246,12 +246,31 @@ Stand v1.2 nach Live-Feedback:
     wiederverwendet (geteilter Store); Beobachtung — der Hinweis)
     und *Settings* mit Mode-Picker (Beobachtung/Ingest/Routing,
     wirksam ohne Neustart), Listener-Toggle, Port und Raw-Archive;
-    25.12.2026) und „File In“ (gleiches Muster: *Status* immer sichtbar
-    — Mode, Datei, Record-Count, das Compare-Ergebnis bzw. die Ingest-
-    Zähler —, darunter zwei Tabs: *History* (Default; je Mode die
-    eigenen Einträge: Compare — die Fan-out-Einträge, RUMlogNG Ingest —
-    die file-ingest-Einträge) und *Settings* mit Mode-Picker
-    (Compare/RUMlogNG Ingest) und dem File-Picker; 25.12.2026).
+    und „File In“ (gleiches Muster: *Status* immer sichtbar
+    — Mode, Datei, Record-Count, der Dry-run-Report bzw. die Ingest-
+    Zähler, der File-Picker („Import ADIF file…“) oben rechts neben dem
+    Mode-Headline —, darunter zwei Tabs: *History* (Default; je Mode die
+    eigenen Einträge: Compare — der Dry-run-Report oder die Import-all-
+    Ergebnisse (die Fan-out-Einträge genau dieser Datei-QSOs, live
+    gefiltert — der Store wird nicht komplett gespiegelt; letzter Lauf
+    gewinnt, ein Import-all-Lauf löscht einen älteren Report, die
+    Status-Zähler zählen nur die Datei-QSOs); RUMlogNG Ingest — die
+    file-ingest-Einträge) und *Settings*
+    mit Mode-Picker (Compare/RUMlogNG Ingest) und im Compare-Mode dem
+    Upload-Picker (Dry run vor Import all — der schonende Default
+    zuerst).
+    Zwei-Schritt-Flow (25.12.2026, Bestätigungsvariante): das Parsen
+    erkennt nur — der Status meldet „N QSOs detected“ und der
+    Start-Button (Label je Mode/Policy: „Check logbook (dry run)“ /
+    „Import all to the cloud logbooks“ / „Import into RUMlogNG“) löst
+    den Lauf aus; das Datei-Wählen allein importiert/uploadet nichts.
+    Die Records bleiben geladen, bis eine neue Datei gewählt wird — der
+    Start-Button bleibt sichtbar (Label folgt der live-Policy), ein
+    Policy-Wechsel (Dry run ↔ Import all) re-runt auf denselben Records
+    ohne Neu-Laden; ein wiederholter Start ist ungefährlich (die
+    Dedupe-Ebenen überspringen Bekanntes). Disabled-Targets werden auf
+    der Seite benannt (Dry-run-Fehlermeldung „qrz.com is off …“;
+    Import-all-Hinweis, wenn QSOs pending warten); 25.12.2026).
   - *TX* → „RUMlogNG“ (informativ: State, Target, Policy), „qrz.com“ und
     „clublog“ je eine Seite ohne Tabs (keine History-Tabelle, die sie
     verdiente — 23.12.2026): Status oben (Dot, Zähler, Beschreibung),
@@ -655,6 +674,13 @@ Target #3 = ein Registry-Eintrag). Zerlegung:
   Passwort, Apple-ID meno@atremar.com).
 - Keine Sandboxing (App braucht FSEvents + Apple Events) — bewusste Entscheidung,
   dokumentiert im Support.
+- **Debug-Builds signieren mit demselben Developer-ID-Zertifikat**
+  (25.12.2026, `project.yml`: Manual + Identity + Team): die stabile
+  Signatur hält die Keychain-ACL der gespeicherten API-Keys über
+  Rebuilds gültig — Ad-hoc-Signatur hat bei jedem neuen Build den
+  Keychain-Prompt ausgelöst. Einmal „Always Allow“ genügt; der
+  Release-Pfad ist unberührt (`release.sh` baut mit
+  `CODE_SIGNING_ALLOWED=NO` und signiert explizit).
 
 **Distribution-Entscheidungen (24.12.2026):**
 
@@ -702,13 +728,16 @@ RX-Channels ──► Normalize ──► Dedupe ──(Ingest: SaveAdif)──�
   - *fldigi* — File-Watch log.adif (ADIF), implementiert.
   - *ADIF-Datei* — der Kanal „File In“ (**implementiert 25.12.2026**):
     Datei wählen (Open-Panel) → parsen → Role-Dispatch. Zwei Modes
-    (Mode-Picker, wirksam ohne Neustart): *Compare* — die Datei-QSOs
-    → FanoutEngine (der geteilte Dedupe; der Server reportet
+    (Mode-Picker, wirksam ohne Neustart): *Compare* — der Upload ist
+    schaltbar (Upload-Picker): *Import all* — die Datei-QSOs →
+    FanoutEngine (der geteilte Dedupe; der Server reportet
     created/duplicate/updated — der Abgleich-Report; nur mit einem
-    RUMlogNG-ADIF-Export nutzen, die Caption warnt) und *RUMlogNG
-    Ingest* — die Datei-QSOs → eigener Store (`file-ingest.json`) →
-    SaveAdif nach RUMlogNG (der Rückimport für fremde Logs).
-    Drag&Drop und Cabrillo-Parser: offen (Backlog).
+    RUMlogNG-ADIF-Export nutzen, die Caption warnt); *Dry run* — kein
+    Upload, der FETCH-Vergleich gegen den Cloud-Ist-Zustand
+    (**implementiert 25.12.2026**, siehe Upload-Invariante).
+    *RUMlogNG Ingest* — die Datei-QSOs → eigener Store
+    (`file-ingest.json`) → SaveAdif nach RUMlogNG (der Rückimport für
+    fremde Logs). Drag&Drop und Cabrillo-Parser: offen (Backlog).
   - *Cabrillo-Datei* — Contest-Log-Import, Parser wandelt in Records.
   - *UDP N1MM* — ContactInfo (XML), Port konfigurierbar (N1MM-Default
     12060), Quelle: RUMlogNG-Broadcast — **implementiert
@@ -793,10 +822,17 @@ RX-Channels ──► Normalize ──► Dedupe ──(Ingest: SaveAdif)──�
   Datei-QSO wird angeboten; qrz/clublog **aktualisieren bestehende**
   Records — QRZ `RESULT=REPLACE` — und **importieren fehlende**; der
   ehrliche Hinweis steht im UI, inkl. des Downgrade-Risikos bei einer
-  älteren Datei) und **Dry run** (kein Upload — der Vergleich gegen den
-  Cloud-Ist-Zustand via QRZ `FETCH` (die Delete-Pfad-Maschinerie,
-  CALL/BETWEEN-Paging), der Report: present/missing je QSO; qrz.com
-  zuerst, der Club-Log-Query-Endpoint im Backlog).
+  älteren Datei) und **Dry run** (**implementiert 25.12.2026** — kein
+  Upload, keine Dedupe-Writes: der Vergleich gegen den Cloud-Ist-
+  Zustand via QRZ `FETCH`, eine Anfrage pro Station/Tag
+  (`BETWEEN:<Tag>+<Tag>` ohne CALL-Filter, AFTERLOGID-Paging, die
+  Delete-Pfad-Maschinerie), der lokale Exact-Match klassifiziert je
+  QSO present/missing/not verifiable; der Lauf ist ein Batch-Step in
+  der QRZ-Queue (wartet hinter Uploads/Deletes, das Pacing bleibt),
+  Key-Auswahl pro Station wie im Upload-Pfad, ein Auth-Fehler hält
+  die Upload-Queue nie an — der Report trägt den Fehler; Club Log
+  folgt mit dem Query-Endpoint (Backlog), bis dahin im Report
+  ehrlich „not checked“).
 - **ADIF-Rollen statt universellem Routing (Entscheidung 23.12.2026):**
   Die Bridge ist strukturell eine Routing Engine (Channel-Protokolle,
   Hub-and-Spoke), aber bewusst KEIN freies n:n-Routing — RUMlogNG
@@ -996,8 +1032,8 @@ RX-Channels ──► Normalize ──► Dedupe ──(Ingest: SaveAdif)──�
    Routing-Mode live testen (QSO auf 2333 im Mode Routing, die Cloud-
    Pending prüfen), Duplikat-REASON-Wording von QRZ im Live-Test
    verifizieren.
-7. **File-In-Compare-Upload-Picker** — „Import all“ ist implementiert
-   (der per-QSO-Pfad über die TX-Kanäle); offen: der **Dry run** (kein
-   Upload — der FETCH-Vergleich gegen den Cloud-Ist-Zustand, qrz.com
-   zuerst via die Delete-Pfad-Maschinerie; der Club-Log-Query-Endpoint
-   im Backlog).
+7. ~~File-In-Compare-Upload-Picker~~ → **implementiert (25.12.2026):**
+   der Upload-Picker (Import all/Dry run) in den File-In-Settings; der
+   Dry run vergleicht gegen den qrz.com-Ist-Zustand via FETCH (eine
+   Anfrage pro Station/Tag, BETWEEN), ohne Upload und ohne
+   Dedupe-Writes; Club Log folgt mit dem Query-Endpoint (Backlog).

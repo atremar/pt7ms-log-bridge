@@ -29,6 +29,7 @@
 		57E71739D291721204F579A0 /* UdpBroadcastChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C786575BE93024A72E2628EC /* UdpBroadcastChannel.swift */; };
 		62F6CC99E103373B098A3FE3 /* QsoUploadUtilityMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A9C6A477AFF6AC2D57FF89B /* QsoUploadUtilityMonitor.swift */; };
 		663AE43D14974C66DDE9B3E7 /* TXChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = AEA07E5D0664E6C2107B7C70 /* TXChannel.swift */; };
+		6FA8E57ACCB3B94C0889843B /* FileInDryRunEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB91BA2F423BDA445AF37F8B /* FileInDryRunEngine.swift */; };
 		717702AC89BDA1574EF37444 /* FanoutEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2425E4CB8F77D3B84B752873 /* FanoutEngineTests.swift */; };
 		787A0DE01BA12F2CB9F547B5 /* FanoutStatusModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2ADC73FC2C402D7715672B3F /* FanoutStatusModel.swift */; };
 		787E5CDCB474F62C90F9E320 /* ChannelHealth.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2D55EEC941851BCCBF3BED6 /* ChannelHealth.swift */; };
@@ -45,11 +46,13 @@
 		B3F69E513E611691E22EE9C1 /* SequencedTXQueue.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08DC17A6404AFF0AE8A3D2E0 /* SequencedTXQueue.swift */; };
 		B49C8D29F6FA849CC8365F04 /* MenuBarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D0C7AAB2B63254E2ECAB811 /* MenuBarView.swift */; };
 		B77FD32D73F2A69D952FC21B /* StoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FEE2587DBA8DF9026112A6D6 /* StoreTests.swift */; };
+		C121E09BA9B22AB0ACE8CF7C /* FileInDryRunTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA34614BDCB2BA9FBA689F28 /* FileInDryRunTests.swift */; };
 		C2198F2818B572BBB80DF7FC /* FanoutEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8CFD264BB6070F5DCE1F1EB4 /* FanoutEngine.swift */; };
 		C4E9C8CFE92FA339A3E774DD /* FanoutConflictGateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9380D6952994597258D668B /* FanoutConflictGateTests.swift */; };
 		C911AC974ACE8EF89A3A2429 /* PT7MSBridgeApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 719370E8899BD5A547A31571 /* PT7MSBridgeApp.swift */; };
 		D128FCD57C6E1DD363270580 /* Store.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4726A64EC8EEE11D425FAEEB /* Store.swift */; };
 		D6F5F0111A1010A9DC493A38 /* AdifRecord.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79AD25A675591A70640C5BAE /* AdifRecord.swift */; };
+		D994CFBBC101698AF6F17EAA /* FileInChannelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BEFA7456A6EA9EDF28CD4B3 /* FileInChannelTests.swift */; };
 		DE02CC7627A0BA22A8BE147E /* BridgeLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F2115AA8D86BE53005F51DA /* BridgeLog.swift */; };
 		E5E56C156BADB30F756814B1 /* AdifFormatParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE6BF3CEFC3E1764C1EE7205 /* AdifFormatParser.swift */; };
 		E8407C8274702A772D9CB892 /* FldigiChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10FB7634733C61B54D92E839 /* FldigiChannel.swift */; };
@@ -103,11 +106,13 @@
 		7D0C7AAB2B63254E2ECAB811 /* MenuBarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuBarView.swift; sourceTree = "<group>"; };
 		866887DF406D0BFF6D80E25C /* UdpBroadcastChannelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UdpBroadcastChannelTests.swift; sourceTree = "<group>"; };
 		8CFD264BB6070F5DCE1F1EB4 /* FanoutEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FanoutEngine.swift; sourceTree = "<group>"; };
+		9BEFA7456A6EA9EDF28CD4B3 /* FileInChannelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileInChannelTests.swift; sourceTree = "<group>"; };
 		A48341B2C509BE7341FBD19C /* KeychainStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainStore.swift; sourceTree = "<group>"; };
 		AE6BF3CEFC3E1764C1EE7205 /* AdifFormatParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdifFormatParser.swift; sourceTree = "<group>"; };
 		AEA07E5D0664E6C2107B7C70 /* TXChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TXChannel.swift; sourceTree = "<group>"; };
 		B24A5D823B63C4D4D8F42C54 /* QrzResponseParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QrzResponseParser.swift; sourceTree = "<group>"; };
 		B3BB3680BB503C6311DBE2C0 /* QSOFormatParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QSOFormatParser.swift; sourceTree = "<group>"; };
+		BA34614BDCB2BA9FBA689F28 /* FileInDryRunTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileInDryRunTests.swift; sourceTree = "<group>"; };
 		BE8D0E464F032A652345431F /* QrzLogbookTX.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QrzLogbookTX.swift; sourceTree = "<group>"; };
 		C1424539DFF835ACEBC66FD2 /* RumlogNGIngest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RumlogNGIngest.swift; sourceTree = "<group>"; };
 		C2D55EEC941851BCCBF3BED6 /* ChannelHealth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChannelHealth.swift; sourceTree = "<group>"; };
@@ -121,6 +126,7 @@
 		E9380D6952994597258D668B /* FanoutConflictGateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FanoutConflictGateTests.swift; sourceTree = "<group>"; };
 		EC023DCDB3B89D0F29660C4A /* LegacyAgentStatusTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LegacyAgentStatusTests.swift; sourceTree = "<group>"; };
 		F6F507012771AAA7BC5E796E /* PT7MSBridgeTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PT7MSBridgeTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		FB91BA2F423BDA445AF37F8B /* FileInDryRunEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileInDryRunEngine.swift; sourceTree = "<group>"; };
 		FEE2587DBA8DF9026112A6D6 /* StoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoreTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -151,6 +157,7 @@
 				C2D55EEC941851BCCBF3BED6 /* ChannelHealth.swift */,
 				8CFD264BB6070F5DCE1F1EB4 /* FanoutEngine.swift */,
 				03B8492E6E9F8C54C89C374F /* FanoutStore.swift */,
+				FB91BA2F423BDA445AF37F8B /* FileInDryRunEngine.swift */,
 				6BB82460D2125CAB5D68DFEC /* ImportEngine.swift */,
 				A48341B2C509BE7341FBD19C /* KeychainStore.swift */,
 				B24A5D823B63C4D4D8F42C54 /* QrzResponseParser.swift */,
@@ -171,6 +178,8 @@
 				E9380D6952994597258D668B /* FanoutConflictGateTests.swift */,
 				2425E4CB8F77D3B84B752873 /* FanoutEngineTests.swift */,
 				253A5C6CD42EA257DEAAACB6 /* FanoutStoreTests.swift */,
+				9BEFA7456A6EA9EDF28CD4B3 /* FileInChannelTests.swift */,
+				BA34614BDCB2BA9FBA689F28 /* FileInDryRunTests.swift */,
 				E08A7B884D72E98A6D94119D /* FldigiChannelTests.swift */,
 				EC023DCDB3B89D0F29660C4A /* LegacyAgentStatusTests.swift */,
 				2B9C06BE3F53828FDDDB34F0 /* LoginItemServiceTests.swift */,
@@ -287,7 +296,12 @@
 				LastUpgradeCheck = 1600;
 				TargetAttributes = {
 					84DC12D35012C7F88523A800 = {
-						ProvisioningStyle = Automatic;
+						DevelopmentTeam = J2752PCLNY;
+						ProvisioningStyle = Manual;
+					};
+					C307C9173365A5A577582ACE = {
+						DevelopmentTeam = J2752PCLNY;
+						ProvisioningStyle = Manual;
 					};
 				};
 			};
@@ -326,6 +340,7 @@
 				787A0DE01BA12F2CB9F547B5 /* FanoutStatusModel.swift in Sources */,
 				F0293DDC9ED5F7A910730443 /* FanoutStore.swift in Sources */,
 				487D9E7CB2B49F2D92B9D632 /* FileInChannel.swift in Sources */,
+				6FA8E57ACCB3B94C0889843B /* FileInDryRunEngine.swift in Sources */,
 				E8407C8274702A772D9CB892 /* FldigiChannel.swift in Sources */,
 				57D69216CE742466C02C2763 /* ImportEngine.swift in Sources */,
 				2C2F2196D18D63F5DB10E712 /* KeychainStore.swift in Sources */,
@@ -362,6 +377,8 @@
 				C4E9C8CFE92FA339A3E774DD /* FanoutConflictGateTests.swift in Sources */,
 				717702AC89BDA1574EF37444 /* FanoutEngineTests.swift in Sources */,
 				29347573D9F89F493E50EE8D /* FanoutStoreTests.swift in Sources */,
+				D994CFBBC101698AF6F17EAA /* FileInChannelTests.swift in Sources */,
+				C121E09BA9B22AB0ACE8CF7C /* FileInDryRunTests.swift in Sources */,
 				F17766AFE03F27107BC23711 /* FldigiChannelTests.swift in Sources */,
 				9ABF6AE4127B9E177513B69E /* LegacyAgentStatusTests.swift in Sources */,
 				4D33A8A1ADC3CD79A7CBCDFB /* LoginItemServiceTests.swift in Sources */,
@@ -391,7 +408,6 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
 				INFOPLIST_FILE = SupportingFiles/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -454,9 +470,12 @@
 				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_IDENTITY = "Developer ID Application: Meno Schnapauff (J2752PCLNY)";
+				CODE_SIGN_STYLE = Manual;
 				COPY_PHASE_STRIP = NO;
 				CURRENT_PROJECT_VERSION = 1;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = J2752PCLNY;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -484,7 +503,6 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
 				INFOPLIST_FILE = SupportingFiles/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -529,9 +547,12 @@
 				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_IDENTITY = "Developer ID Application: Meno Schnapauff (J2752PCLNY)";
+				CODE_SIGN_STYLE = Manual;
 				COPY_PHASE_STRIP = NO;
 				CURRENT_PROJECT_VERSION = 1;
 				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = J2752PCLNY;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;

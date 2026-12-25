@@ -100,6 +100,17 @@ enum QrzResponseParser {
         return "KEY=\(encode(apiKey))&ACTION=FETCH&OPTION=\(encode(option))"
     }
 
+    /// Builds the urlencoded POST body for a day-wide FETCH (the File-In
+    /// dry run): no callsign filter — BETWEEN pins the UTC day, so one
+    /// request serves every QSO of that day. Same paging contract as the
+    /// per-record FETCH (MAX 250, AFTERLOGID cursor).
+    static func fetchDayRequestBody(apiKey: String, day: String,
+                                    afterLogID: Int = 0) -> String {
+        let iso = isoDay(day)
+        let option = "BETWEEN:\(iso)+\(iso),TYPE:ADIF,MAX:\(fetchMaxResults),AFTERLOGID:\(afterLogID)"
+        return "KEY=\(encode(apiKey))&ACTION=FETCH&OPTION=\(encode(option))"
+    }
+
     /// Builds the urlencoded POST body for a DELETE action.
     /// Note: there is no undo — deleted records cannot be recovered.
     static func deleteRequestBody(apiKey: String, logids: [String]) -> String {

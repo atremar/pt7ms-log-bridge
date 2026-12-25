@@ -257,6 +257,26 @@ final class FanoutEngine {
     /// One call per trigger point — a new target joins the registry, not
     /// the call sites (review fix 23.12.2026: the clublog offer was missing
     /// from handleRecords/handleReplacements).
+    /// One enabled cloud target as the File-In dry run sees it: the TX
+    /// instance when the channel has the presence-check capability, nil
+    /// otherwise (Club Log until its query endpoint lands).
+    struct PresenceTarget {
+        let id: String
+        let name: String
+        let tx: PresenceCheckingTX?
+    }
+
+    /// The enabled cloud targets for the File-In dry run, in registry
+    /// order. The opt-in gate is the same isEnabled the upload path
+    /// uses — a disabled target is never queried (no Keychain prompt
+    /// for a switched-off target).
+    func presenceTargets(_ settings: AppSettings) -> [PresenceTarget] {
+        targets
+            .filter { $0.isEnabled(settings) }
+            .map { PresenceTarget(id: $0.id, name: $0.displayName,
+                                  tx: $0.tx as? PresenceCheckingTX) }
+    }
+
     private func offerPendingToAllTargets() {
         for target in targets {
             offerPending(to: target)

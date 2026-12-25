@@ -6,6 +6,15 @@ import Foundation
 /// delivers the records with the wire-format label. Not a listener: the
 /// channel processes one file per call, driven by the channel page.
 ///
+/// Two-step flow (design doc "Upload-Invariante", the confirm variant):
+/// parsing only DETECTS — the user starts the run explicitly (the channel
+/// page shows the count and the start button). Nothing flows before that
+/// first click, so picking a file never uploads or imports on its own.
+/// The records stay loaded until a new file is picked: switching the
+/// upload policy (dry run ↔ import all) re-runs on the same records
+/// without re-picking the file, and a repeated start is safe — the
+/// dedupe layers skip what they already know.
+///
 /// Roles (the dispatch decides where the records go):
 /// - Compare: → FanoutEngine (the shared fanout.json dedupe; the server
 ///   dedupe reports created/duplicate/updated — the answers are the
@@ -18,7 +27,10 @@ import Foundation
 @MainActor
 final class FileInChannel {
     enum State: Equatable {
-        case idle, parsing, error(String)
+        case idle, parsing
+        /// The file is parsed; the records wait for the user's first start.
+        case detected(Int)
+        case error(String)
     }
 
     var onRecords: (([AdifRecord], String) -> Void)?
@@ -26,6 +38,9 @@ final class FileInChannel {
     var onState: ((State, String?, Int) -> Void)?
 
     private let parser = AdifFormatParser()
+    /// The loaded records (the last parsed file with records) — they stay
+    /// available for re-runs until a new file is picked or a parse fails.
+    private var loaded: (records: [AdifRecord], fileName: String)?
 
     init() {
         observeProcessRequest()
@@ -40,10 +55,16 @@ final class FileInChannel {
             guard let self, let url = notification.object as? URL else { return }
             processFile(at: url)
         }
+        NotificationCenter.default.addObserver(
+            forName: .fileInStart, object: nil, queue: .main
+        ) { [weak self] _ in
+            self?.startLoaded()
+        }
     }
 
-    /// Reads and parses one ADIF file; delivers the records with the wire
-    /// format label. The file is NOT modified (the user owns it).
+    /// Reads and parses one ADIF file; the detected records WAIT for the
+    /// user's first start (nothing is dispatched here). The file is NOT
+    /// modified (the user owns it).
     func processFile(at url: URL) {
         onState?(.parsing, url.lastPathComponent, 0)
         do {
@@ -51,21 +72,37 @@ final class FileInChannel {
             let result = parser.parse(text)
             BridgeLog.shared.info("File In: \(url.lastPathComponent): \(result.records.count) record(s) parsed.")
             if !result.records.isEmpty {
-                onRecords?(result.records, "ADIF")
+                loaded = (result.records, url.lastPathComponent)
+                onState?(.detected(result.records.count), url.lastPathComponent,
+                         result.records.count)
             } else {
+                loaded = nil
                 BridgeLog.shared.info("File In: no records parsed.")
+                onState?(.idle, url.lastPathComponent, 0)
             }
             if !result.trailingFragment.isEmpty {
                 BridgeLog.shared.info("File In: trailing fragment without <EOR> — the file may be truncated.")
             }
-            onState?(.idle, url.lastPathComponent, result.records.count)
         } catch {
+            loaded = nil
             BridgeLog.shared.error("File In: read failed: \(error.localizedDescription)")
             onState?(.error("Read failed: \(error.localizedDescription)"), url.lastPathComponent, 0)
         }
+    }
+
+    /// The user's start (the channel page's button): dispatches the loaded
+    /// records through the role dispatch. The records stay loaded for
+    /// re-runs — a policy switch re-runs without re-picking the file, and
+    /// a repeated start is safe (the dedupe layers skip what they know).
+    /// No-op without loaded records.
+    func startLoaded() {
+        guard let loaded else { return }
+        onRecords?(loaded.records, "ADIF")
+        onState?(.idle, loaded.fileName, loaded.records.count)
     }
 }
 
 extension Notification.Name {
     static let fileInProcess = Notification.Name("fileInProcess")
+    static let fileInStart = Notification.Name("fileInStart")
 }

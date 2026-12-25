@@ -1310,6 +1310,17 @@ private struct FileInStatusSection: View {
             HStack(spacing: 8) {
                 Text("Mode: \(modeLabel)")
                     .font(.headline)
+                Spacer()
+                Button("Import ADIF file…") {
+                    let panel = NSOpenPanel()
+                    panel.canChooseFiles = true
+                    panel.canChooseDirectories = false
+                    panel.allowsMultipleSelection = false
+                    panel.begin { response in
+                        guard response == .OK, let url = panel.url else { return }
+                        NotificationCenter.default.post(name: .fileInProcess, object: url)
+                    }
+                }
             }
             if let fileName = fanout.fileInFileName {
                 Text(fileName)
@@ -1326,21 +1337,36 @@ private struct FileInStatusSection: View {
                     .font(.callout)
                     .foregroundStyle(.red)
             }
-            HStack(spacing: 6) {
-                Text("\(fanout.fileInRecordCount, format: .number.grouping(.never)) records in file")
+            if case .detected(let count) = fanout.fileInState {
+                Text("\(count, format: .number.grouping(.never)) QSOs detected")
                     .font(.callout)
-                switch settings.settings.fileInRole {
-                case .compare:
-                    Text("· \(fanout.pendingCount, format: .number.grouping(.never)) pending · \(fanout.uploadedCount, format: .number.grouping(.never)) uploaded")
+            } else {
+                HStack(spacing: 6) {
+                    Text("\(fanout.fileInRecordCount, format: .number.grouping(.never)) QSOs in file")
                         .font(.callout)
-                case .ingest:
-                    Text("· \(fanout.fileInIngestPending, format: .number.grouping(.never)) pending · \(fanout.fileInIngestImported, format: .number.grouping(.never)) imported")
-                        .font(.callout)
+                    switch settings.settings.fileInRole {
+                    case .compare:
+                        dryRunCountsText
+                            .font(.callout)
+                    case .ingest:
+                        Text("· \(fanout.fileInIngestPending, format: .number.grouping(.never)) pending · \(fanout.fileInIngestImported, format: .number.grouping(.never)) imported")
+                            .font(.callout)
+                    }
+                }
+                disabledTargetHints
+            }
+            // The start button stays visible while a file with records is
+            // loaded — its label follows the live policy, so a dry run can
+            // be followed by an import all on the same records without
+            // re-picking the file.
+            if fanout.fileInRecordCount > 0 {
+                Button(startLabel) {
+                    NotificationCenter.default.post(name: .fileInStart, object: nil)
                 }
             }
             switch settings.settings.fileInRole {
             case .compare:
-                Text("Mode: Compare — the file's QSOs are compared against the enabled cloud logbooks; the server reports what was missing (created) and what was already there (duplicate). Use only with a RUMlogNG ADIF export.")
+                Text(compareModeCaption)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             case .ingest:
@@ -1348,9 +1374,83 @@ private struct FileInStatusSection: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+            if let error = fanout.fileInDryRunReport?.error, !fanout.fileInDryRunRunning {
+                Text(error)
+                    .font(.caption)
+                    .foregroundStyle(.red)
+            }
         }
         .padding(EdgeInsets(top: 12, leading: 16, bottom: 8, trailing: 16))
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Import-all hint: QSOs went pending while a cloud target is off —
+    /// the File In page names it instead of leaving the counts ambiguous.
+    @ViewBuilder private var disabledTargetHints: some View {
+        if settings.settings.fileInRole == .compare {
+            if !settings.settings.qrzEnabled && !settings.settings.clublogEnabled,
+               fanout.pendingCount > 0 || fanout.clublogPendingCount > 0 {
+                Text("qrz.com and Clublog are off — the detected QSOs wait until a target is enabled.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else {
+                if !settings.settings.qrzEnabled && fanout.pendingCount > 0 {
+                    Text("qrz.com is off — \(fanout.pendingCount, format: .number.grouping(.never)) QSO(s) wait until it is enabled.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                if !settings.settings.clublogEnabled && fanout.clublogPendingCount > 0 {
+                    Text("Clublog is off — \(fanout.clublogPendingCount, format: .number.grouping(.never)) QSO(s) wait until it is enabled.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    /// The start button's label: it names what the click will do.
+    private var startLabel: String {
+        switch settings.settings.fileInRole {
+        case .compare:
+            switch settings.settings.fileInCompareUpload {
+            case .dryRun: return "Check logbook (dry run)"
+            case .importAll: return "Import all to the cloud logbooks"
+            }
+        case .ingest:
+            return "Import into RUMlogNG"
+        }
+    }
+
+    /// The compare counts suffix: dry-run progress while checking, the
+    /// report's counts afterwards — nothing without a report (the shared
+    /// target counters live on the TX pages and the Routing view, not
+    /// here).
+    @ViewBuilder private var dryRunCountsText: some View {
+        if fanout.fileInDryRunRunning {
+            Text("· checking logbook… \(fanout.fileInDryRunDone, format: .number.grouping(.never))/\(fanout.fileInDryRunTotal, format: .number.grouping(.never))")
+        } else if let report = fanout.fileInDryRunReport {
+            let present = report.entries.filter { $0.presence == .present }.count
+            let missing = report.entries.filter { $0.presence == .missing }.count
+            let unchecked = report.entries.count - present - missing
+            Text("· \(present, format: .number.grouping(.never)) present · \(missing, format: .number.grouping(.never)) missing · \(unchecked, format: .number.grouping(.never)) not checked")
+        } else if !fanout.fileInImportKeys.isEmpty {
+            // The Import-all run's own QSOs — not the shared store's
+            // global counters.
+            let filtered = fanout.entries
+                .filter { fanout.fileInImportKeys.contains($0.record.dedupeKey) }
+            let pending = filtered.filter { $0.uploadState(for: "qrz")?.status == .pending }.count
+            let uploaded = filtered.filter { $0.uploadState(for: "qrz")?.status == .uploaded }.count
+            Text("· \(pending, format: .number.grouping(.never)) pending · \(uploaded, format: .number.grouping(.never)) uploaded")
+        }
+    }
+
+    private var compareModeCaption: String {
+        switch settings.settings.fileInCompareUpload {
+        case .importAll:
+            return "Mode: Compare — the file's QSOs are compared against the enabled cloud logbooks; the server reports what was missing (created) and what was already there (duplicate). Use only with a RUMlogNG ADIF export."
+        case .dryRun:
+            return "Mode: Compare, dry run — nothing is uploaded; the file's QSOs are looked up in the qrz.com logbook and the report shows what is already there and what is missing."
+        }
     }
 
     private var modeLabel: String {
@@ -1372,37 +1472,20 @@ private struct FileInHistorySection: View {
                 Text("Import history")
                     .font(.headline)
                 Spacer()
-                Button("Reset all…") { confirmReset = true }
-                    .disabled(fanout.fileInIngestPending == 0
-                              && fanout.fileInIngestImported == 0
-                              && fanout.fileInIngestFailed == 0)
+                Button(resetButtonLabel) { confirmReset = true }
+                    .disabled(resetDisabled)
                     .controlSize(.small)
             }
             switch settings.settings.fileInRole {
             case .compare:
-                if fanout.entries.isEmpty {
-                    Text("No QSOs routed yet.")
+                if let report = fanout.fileInDryRunReport {
+                    dryRunReportList(report)
+                } else if !fanout.fileInImportKeys.isEmpty {
+                    importResultList
+                } else {
+                    Text("No results yet — pick a file and run it.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                } else {
-                    ForEach(fanout.entries.reversed(), id: \.record.dedupeKey) { entry in
-                        HStack(spacing: 6) {
-                            Text(entry.record.call)
-                                .font(.callout)
-                            if let fmt = entry.sourceFormat {
-                                Text(fmt)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            Text("\(entry.record.band) \(entry.record.mode)")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                            Spacer()
-                            Text(qsoTimestamp(entry.record))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
                 }
             case .ingest:
                 if fanout.fileInIngestEntries.isEmpty {
@@ -1432,17 +1515,63 @@ private struct FileInHistorySection: View {
         .padding(EdgeInsets(top: 12, leading: 16, bottom: 16, trailing: 16))
         .frame(maxWidth: .infinity, alignment: .leading)
         .confirmationDialog(
-            "Reset all?",
+            resetDialogTitle,
             isPresented: $confirmReset,
             titleVisibility: .visible
         ) {
-            Button("Reset \(fanout.fileInIngestPending + fanout.fileInIngestImported + fanout.fileInIngestFailed, format: .number.grouping(.never)) entries and forget all QSOs",
-                   role: .destructive) {
-                NotificationCenter.default.post(name: .fileIngestReset, object: nil)
+            Button(resetActionLabel, role: .destructive) {
+                switch settings.settings.fileInRole {
+                case .compare:
+                    fanout.clearDryRunReport()
+                    fanout.clearFileInImportKeys()
+                case .ingest:
+                    NotificationCenter.default.post(name: .fileIngestReset, object: nil)
+                }
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("The bridge forgets every QSO it has imported from files on this channel: importing the same file again adds the QSOs to RUMlogNG again — as duplicates.")
+            switch settings.settings.fileInRole {
+            case .compare:
+                Text("The dry-run report and the import results view are cleared. The shared fan-out history is not touched.")
+            case .ingest:
+                Text("The bridge forgets every QSO it has imported from files on this channel: importing the same file again adds the QSOs to RUMlogNG again — as duplicates.")
+            }
+        }
+    }
+
+    private var resetButtonLabel: String {
+        switch settings.settings.fileInRole {
+        case .compare: return "Clear report…"
+        case .ingest: return "Reset all…"
+        }
+    }
+
+    private var resetDisabled: Bool {
+        switch settings.settings.fileInRole {
+        case .compare:
+            return fanout.fileInDryRunReport == nil && fanout.fileInImportKeys.isEmpty
+        case .ingest:
+            return fanout.fileInIngestPending == 0
+                && fanout.fileInIngestImported == 0
+                && fanout.fileInIngestFailed == 0
+        }
+    }
+
+    private var resetDialogTitle: String {
+        switch settings.settings.fileInRole {
+        case .compare: return "Clear report?"
+        case .ingest: return "Reset all?"
+        }
+    }
+
+    private var resetActionLabel: String {
+        switch settings.settings.fileInRole {
+        case .compare:
+            return "Clear report"
+        case .ingest:
+            let count = fanout.fileInIngestPending + fanout.fileInIngestImported
+                + fanout.fileInIngestFailed
+            return "Reset \(count) entries and forget all QSOs"
         }
     }
 
@@ -1451,6 +1580,145 @@ private struct FileInHistorySection: View {
         case .imported: return "imported"
         case .pending: return "pending"
         case .error: return "failed"
+        }
+    }
+
+    /// The dry-run report list: shown until the next run replaces it.
+    /// One row per QSO with a presence dot per cloud target — green =
+    /// present, red = missing, gray = not checked.
+    @ViewBuilder private func dryRunReportList(_ report: FileInDryRunEngine.Report) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if !report.notCheckedTargets.isEmpty {
+                Text("Not checked: \(report.notCheckedTargets.joined(separator: ", ")) — no logbook query yet.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            if let error = report.error {
+                Text(error)
+                    .font(.caption)
+                    .foregroundStyle(.red)
+            }
+            if report.entries.isEmpty {
+                Text("Nothing to report.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else {
+                HStack(spacing: 6) {
+                    Text("qrz")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .frame(width: 32, alignment: .leading)
+                    Text("clublog")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .frame(width: 44, alignment: .leading)
+                    Spacer()
+                }
+                ForEach(Array(dryRunRows(report).enumerated()), id: \.offset) { _, row in
+                    HStack(spacing: 6) {
+                        Circle()
+                            .fill(presenceColor(row.presence["qrz"]))
+                            .frame(width: 8, height: 8)
+                            .frame(width: 32, alignment: .leading)
+                        Circle()
+                            .fill(presenceColor(row.presence["clublog"]))
+                            .frame(width: 8, height: 8)
+                            .frame(width: 44, alignment: .leading)
+                        Text(row.record.call)
+                            .font(.callout)
+                        Text("\(row.record.band) \(row.record.mode)")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Text(qsoTimestamp(row.record))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+    }
+
+    /// Groups the report entries per QSO: one row with a presence value
+    /// per target ID — a target without an entry was not checked.
+    private func dryRunRows(_ report: FileInDryRunEngine.Report)
+        -> [(record: AdifRecord, presence: [String: Presence])] {
+        var order: [String] = []
+        var byKey: [String: (record: AdifRecord, presence: [String: Presence])] = [:]
+        for entry in report.entries {
+            if byKey[entry.record.dedupeKey] == nil {
+                order.append(entry.record.dedupeKey)
+                byKey[entry.record.dedupeKey] = (entry.record, [:])
+            }
+            byKey[entry.record.dedupeKey]?.presence[entry.targetID] = entry.presence
+        }
+        return order.compactMap { byKey[$0] }
+    }
+
+    /// Presence dot color: green = present, red = missing, gray = not
+    /// checked (no entry for the target, or the lookup could not decide).
+    private func presenceColor(_ presence: Presence?) -> Color {
+        switch presence {
+        case .present: return .green
+        case .missing: return .red
+        case .notVerifiable, .none: return .gray
+        }
+    }
+
+    /// The Import-all results: the shared fan-out entries filtered to
+    /// exactly this file's QSOs — live upload states per target, same
+    /// dot language as the dry-run report.
+    @ViewBuilder private var importResultList: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Text("qrz")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .frame(width: 32, alignment: .leading)
+                Text("clublog")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .frame(width: 44, alignment: .leading)
+                Spacer()
+            }
+            ForEach(fileInImportEntries, id: \.record.dedupeKey) { entry in
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(uploadDot(entry, tx: "qrz"))
+                        .frame(width: 8, height: 8)
+                        .frame(width: 32, alignment: .leading)
+                    Circle()
+                        .fill(uploadDot(entry, tx: "clublog"))
+                        .frame(width: 8, height: 8)
+                        .frame(width: 44, alignment: .leading)
+                    Text(entry.record.call)
+                        .font(.callout)
+                    Text("\(entry.record.band) \(entry.record.mode)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Text(qsoTimestamp(entry.record))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    private var fileInImportEntries: [FanoutEntry] {
+        Array(fanout.entries
+            .filter { fanout.fileInImportKeys.contains($0.record.dedupeKey) }
+            .reversed())
+    }
+
+    /// Upload-state dot: green = uploaded, orange = pending, red =
+    /// failed, gray = deleted/unknown.
+    private func uploadDot(_ entry: FanoutEntry, tx: String) -> Color {
+        switch entry.uploadState(for: tx)?.status {
+        case .uploaded: return .green
+        case .pending: return .orange
+        case .failed: return .red
+        case .deleted, .none: return .gray
         }
     }
 }
@@ -1466,6 +1734,27 @@ private struct FileInSettingsView: View {
         )
     }
 
+    private var fileInUploadBinding: Binding<FileInCompareUpload> {
+        Binding(
+            get: { settings.settings.fileInCompareUpload },
+            set: { settings.update(settings.settings.with(fileInCompareUpload: $0)) }
+        )
+    }
+
+    private var settingsModeCaption: String {
+        switch settings.settings.fileInRole {
+        case .compare:
+            switch settings.settings.fileInCompareUpload {
+            case .importAll:
+                return "Import all: every QSO in the file is offered to the enabled cloud logbooks — qrz.com and Clublog update existing entries and import missing ones. Use only with a RUMlogNG ADIF export. Applies immediately, no restart."
+            case .dryRun:
+                return "Dry run: nothing is uploaded — the file's QSOs are looked up in the qrz.com logbook; the report shows what is already there and what is missing. Clublog cannot be checked yet. Applies immediately, no restart."
+            }
+        case .ingest:
+            return "RUMlogNG Ingest: the file's QSOs are imported into RUMlogNG; duplicates are skipped. Use it for logs from other programs. Applies immediately, no restart."
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             settingsSection("Mode") {
@@ -1474,22 +1763,14 @@ private struct FileInSettingsView: View {
                     Text("RUMlogNG Ingest").tag(FileInRole.ingest)
                 }
                 .pickerStyle(.segmented)
-                Text("Compare: the file's QSOs are compared against the enabled cloud logbooks; the server reports what was missing (created) and what was already there (duplicate). Use only with a RUMlogNG ADIF export. RUMlogNG Ingest: the file's QSOs are imported into RUMlogNG; duplicates are skipped. Use it for logs from other programs. Applies immediately, no restart.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            settingsSection("File") {
-                Button("Import ADIF file…") {
-                    let panel = NSOpenPanel()
-                    panel.canChooseFiles = true
-                    panel.canChooseDirectories = false
-                    panel.allowsMultipleSelection = false
-                    panel.begin { response in
-                        guard response == .OK, let url = panel.url else { return }
-                        NotificationCenter.default.post(name: .fileInProcess, object: url)
+                if settings.settings.fileInRole == .compare {
+                    Picker("Upload", selection: fileInUploadBinding) {
+                        Text("Dry run").tag(FileInCompareUpload.dryRun)
+                        Text("Import all").tag(FileInCompareUpload.importAll)
                     }
+                    .pickerStyle(.segmented)
                 }
-                Text("The file is read and parsed — nothing is modified.")
+                Text(settingsModeCaption)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

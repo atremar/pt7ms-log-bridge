@@ -56,6 +56,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         resetNotification: .fileIngestReset)
     /// File In channel: pick-and-process (design doc "ADIF-Rollen").
     private lazy var fileInChannel = FileInChannel()
+    /// File-In dry run (design doc "Upload-Invariante"): the Compare
+    /// mode's read-only lookup against the enabled cloud targets.
+    private lazy var fileInDryRunEngine = FileInDryRunEngine(fanoutEngine: fanoutEngine)
     private let menuBarController = MenuBarController()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -135,8 +138,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let self else { return }
             switch SettingsStore.shared.settings.fileInRole {
             case .compare:
-                self.fanoutEngine.handleRecords(records,
-                                                sourceFormat: format)
+                switch SettingsStore.shared.settings.fileInCompareUpload {
+                case .importAll:
+                    // The upload supersedes any dry-run report; the
+                    // channel's own results view filters the shared
+                    // fan-out entries to exactly this file's QSOs.
+                    self.fanoutModel.clearDryRunReport()
+                    self.fanoutModel.setFileInImportKeys(Set(records.map(\.dedupeKey)))
+                    self.fanoutEngine.handleRecords(records,
+                                                    sourceFormat: format)
+                case .dryRun:
+                    self.fileInDryRunEngine.run(records: records)
+                }
             case .ingest:
                 self.fileInIngestEngine.handleRecords(records,
                                                       kind: .rawAdif)
@@ -147,6 +160,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.fanoutModel.applyFileIn(state, fileName: fileName,
                                               recordCount: recordCount)
             }
+        }
+        fileInDryRunEngine.onRunning = { [weak self] running in
+            Task { @MainActor in self?.fanoutModel.applyDryRunRunning(running) }
+        }
+        fileInDryRunEngine.onProgress = { [weak self] done, total in
+            Task { @MainActor in self?.fanoutModel.applyDryRunProgress(done: done, total: total) }
+        }
+        fileInDryRunEngine.onReport = { [weak self] report in
+            Task { @MainActor in self?.fanoutModel.applyDryRunReport(report) }
         }
         fileInIngestEngine.onCountsChange = { [weak self] pending, imported, failed, entries in
             Task { @MainActor in

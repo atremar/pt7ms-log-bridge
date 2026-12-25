@@ -44,3 +44,41 @@ import Foundation
     @discardableResult
     func cancelDeletes(keys: Set<String>) -> Int
 }
+
+/// Outcome of one dry-run record lookup (File-In Compare, design doc
+/// "Upload-Invariante").
+enum Presence: Equatable {
+    /// The exact match found the QSO in the target's logbook.
+    case present
+    /// A complete lookup view without a match: the QSO is not there.
+    case missing
+    /// The lookup could not decide (incomplete view, request failure,
+    /// missing credentials) — absence is NOT proven.
+    case notVerifiable
+}
+
+/// One record's lookup outcome.
+struct PresenceResult: Equatable {
+    let record: AdifRecord
+    let presence: Presence
+}
+
+/// Result of one presence-check batch.
+struct PresenceReport: Equatable {
+    var results: [PresenceResult] = []
+    /// Batch-level failure (e.g. the API key was rejected) — the results
+    /// cover what could be checked; the rest is notVerifiable.
+    var error: String?
+}
+
+/// Presence-check capability for cloud TX channels (File-In dry run):
+/// looks records up in the target's logbook without uploading. qrz.com
+/// implements it via FETCH; Club Log follows with its query endpoint
+/// (backlog). The engine offers the dry run only to enabled targets
+/// whose channel conforms.
+@MainActor protocol PresenceCheckingTX: CloudTXChannel {
+    /// Looks the records up in the logbook; read-only by contract — no
+    /// upload, no store writes. `progress` reports (done, total) records.
+    func checkPresence(_ records: [AdifRecord],
+                       progress: @escaping (Int, Int) -> Void) async -> PresenceReport
+}

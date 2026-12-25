@@ -89,6 +89,50 @@ final class FanoutStatusModel: ObservableObject {
         fileInIngestEntries = entries
     }
 
+    // MARK: - File In dry run (Compare mode)
+
+    @Published var fileInDryRunRunning = false
+    @Published var fileInDryRunDone = 0
+    @Published var fileInDryRunTotal = 0
+    @Published var fileInDryRunReport: FileInDryRunEngine.Report?
+
+    func applyDryRunRunning(_ running: Bool) {
+        fileInDryRunRunning = running
+        if running {
+            fileInDryRunDone = 0
+            fileInDryRunTotal = 0
+        }
+    }
+
+    func applyDryRunProgress(done: Int, total: Int) {
+        fileInDryRunDone = done
+        fileInDryRunTotal = total
+    }
+
+    func applyDryRunReport(_ report: FileInDryRunEngine.Report) {
+        fileInDryRunReport = report
+    }
+
+    /// The Compare mode's "Clear report…": drops the in-memory dry-run
+    /// report. The shared fan-out store is NOT touched — its reset lives
+    /// on the Routing page.
+    func clearDryRunReport() {
+        fileInDryRunReport = nil
+    }
+
+    /// The dedupe keys of the file records the last Import-all run
+    /// offered — the Compare history filters the shared fan-out entries
+    /// to exactly these QSOs (the channel's own results, no mixing).
+    @Published private(set) var fileInImportKeys: Set<String> = []
+
+    func setFileInImportKeys(_ keys: Set<String>) {
+        fileInImportKeys = keys
+    }
+
+    func clearFileInImportKeys() {
+        fileInImportKeys = []
+    }
+
     /// Health provider for the ADIF UDP observation channel (mirrors
     /// `udpHealth`): off when disabled, healthy with waiting/receiving
     /// nuance, attention with the failure detail.

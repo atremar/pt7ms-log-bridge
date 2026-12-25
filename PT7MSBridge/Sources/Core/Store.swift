@@ -84,6 +84,11 @@ struct AppSettings: Codable, Equatable {
     /// reports) or RUMlogNG Ingest (a foreign log → SaveAdif). Compare
     /// assumes the file is a RUMlogNG export — the caption warns.
     var fileInRole: FileInRole
+    /// Compare-mode upload policy (design doc "Upload-Invariante"):
+    /// importAll offers every file QSO to the enabled cloud targets;
+    /// dryRun only looks the QSOs up in the logbook (qrz.com FETCH) and
+    /// reports present/missing — nothing is uploaded, no store is touched.
+    var fileInCompareUpload: FileInCompareUpload
 
     static let `default` = AppSettings(
         archiveIngest: false,
@@ -102,6 +107,7 @@ struct AppSettings: Codable, Equatable {
         logTimestampUTC: true,
         rumlogAutostart: false,
         fileInRole: .compare,
+        fileInCompareUpload: .importAll,
         adifUdpEnabled: false,
         adifUdpPort: 2333,
         adifUdpArchiveEnabled: false,
@@ -117,6 +123,7 @@ struct AppSettings: Codable, Equatable {
          logTimestampUTC: Bool,
          rumlogAutostart: Bool = false,
          fileInRole: FileInRole = .compare,
+         fileInCompareUpload: FileInCompareUpload = .importAll,
          adifUdpEnabled: Bool = false, adifUdpPort: Int = 2333,
          adifUdpArchiveEnabled: Bool = false,
          adifUdpArchivePath: String = "~/Documents/PT7MSbridge/archive/udp-in",
@@ -142,6 +149,7 @@ struct AppSettings: Codable, Equatable {
         self.logTimestampUTC = logTimestampUTC
         self.rumlogAutostart = rumlogAutostart
         self.fileInRole = fileInRole
+        self.fileInCompareUpload = fileInCompareUpload
     }
 
     /// Legacy archive-directory defaults from before the 24.12.2026 rename
@@ -217,6 +225,9 @@ struct AppSettings: Codable, Equatable {
         fileInRole = FileInRole(
             rawValue: try container.decodeIfPresent(String.self, forKey: .fileInRole) ?? ""
         ) ?? AppSettings.default.fileInRole
+        fileInCompareUpload = FileInCompareUpload(
+            rawValue: try container.decodeIfPresent(String.self, forKey: .fileInCompareUpload) ?? ""
+        ) ?? AppSettings.default.fileInCompareUpload
     }
 
     func with(archiveIngest: Bool? = nil, udpArchiveEnabled: Bool? = nil,
@@ -232,7 +243,8 @@ struct AppSettings: Codable, Equatable {
               qrzEnabled: Bool? = nil,
               clublogEnabled: Bool? = nil, logTimestampUTC: Bool? = nil,
               rumlogAutostart: Bool? = nil,
-              fileInRole: FileInRole? = nil) -> AppSettings {
+              fileInRole: FileInRole? = nil,
+              fileInCompareUpload: FileInCompareUpload? = nil) -> AppSettings {
         AppSettings(
             archiveIngest: archiveIngest ?? self.archiveIngest,
             udpArchiveEnabled: udpArchiveEnabled ?? self.udpArchiveEnabled,
@@ -250,6 +262,7 @@ struct AppSettings: Codable, Equatable {
             logTimestampUTC: logTimestampUTC ?? self.logTimestampUTC,
             rumlogAutostart: rumlogAutostart ?? self.rumlogAutostart,
             fileInRole: fileInRole ?? self.fileInRole,
+            fileInCompareUpload: fileInCompareUpload ?? self.fileInCompareUpload,
             adifUdpEnabled: adifUdpEnabled ?? self.adifUdpEnabled,
             adifUdpPort: adifUdpPort ?? self.adifUdpPort,
             adifUdpArchiveEnabled: adifUdpArchiveEnabled ?? self.adifUdpArchiveEnabled,
@@ -295,6 +308,12 @@ enum UdpInRole: String, Codable {
 enum FileInRole: String, Codable {
     case compare
     case ingest
+}
+
+/// Compare-mode upload policy (design doc "Upload-Invariante").
+enum FileInCompareUpload: String, Codable {
+    case importAll
+    case dryRun
 }
 
 extension UdpInRole {

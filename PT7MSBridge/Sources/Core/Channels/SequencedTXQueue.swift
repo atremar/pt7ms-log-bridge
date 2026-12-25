@@ -25,17 +25,22 @@ final class SequencedTXQueue {
         /// Skip this record (e.g. the store no longer considers it
         /// pending) — continue with the next one, no pacing needed.
         case skipped
+        /// A batch operation finished without an event (e.g. the File-In
+        /// dry run) — keep pacing like a performed step.
+        case completed
     }
 
     /// Called for every operation outcome; the channel wires this to
     /// its own `onEvent` (the engine hooks in there).
     var onEvent: ((TXUploadEvent) -> Void)?
 
-    private struct Operation {
-        let record: AdifRecord
-        /// nil bypasses the gate (delete operations).
-        let gate: ((AdifRecord) -> Bool)?
-        let perform: (AdifRecord) async -> Step
+    private enum Operation {
+        /// One record's operation (upload, delete).
+        case record(AdifRecord, gate: ((AdifRecord) -> Bool)?,
+                    perform: (AdifRecord) async -> Step)
+        /// One batch operation with no record of its own (the File-In
+        /// dry run) — runs in sequence with the record operations.
+        case batch(perform: () async -> Step)
     }
 
     private var queue: [Operation] = []
@@ -58,9 +63,17 @@ final class SequencedTXQueue {
         for record in records {
             guard !queuedKeys.contains(record.dedupeKey) else { continue }
             if let gate, !gate(record) { continue }
-            queue.append(Operation(record: record, gate: gate, perform: perform))
+            queue.append(.record(record, gate: gate, perform: perform))
             queuedKeys.insert(record.dedupeKey)
         }
+        drainIfNeeded()
+    }
+
+    /// Enqueues one batch operation (no record of its own — e.g. the
+    /// File-In dry run): it runs in sequence with the record operations,
+    /// pacing included, and reports no per-record event.
+    func enqueueBatch(perform: @escaping () async -> Step) {
+        queue.append(.batch(perform: perform))
         drainIfNeeded()
     }
 
@@ -73,8 +86,9 @@ final class SequencedTXQueue {
     func cancelOperations(matching keys: Set<String>) -> Int {
         var cancelled = 0
         queue.removeAll { operation in
-            guard keys.contains(operation.record.dedupeKey) else { return false }
-            queuedKeys.remove(operation.record.dedupeKey)
+            guard case .record(let record, _, _) = operation,
+                  keys.contains(record.dedupeKey) else { return false }
+            queuedKeys.remove(record.dedupeKey)
             cancelled += 1
             return true
         }
@@ -101,23 +115,41 @@ final class SequencedTXQueue {
     private func drainQueue() async {
         while !queue.isEmpty {
             let operation = queue.removeFirst()
-            queuedKeys.remove(operation.record.dedupeKey)
-            // Re-check the gate at drain time: the store state may have
-            // changed while the record was queued.
-            if let gate = operation.gate, !gate(operation.record) { continue }
-            switch await operation.perform(operation.record) {
-            case .performed(let event):
-                onEvent?(event)
-            case .halted(let message):
-                queue.removeAll()
-                queuedKeys.removeAll()
-                onEvent?(.authHalt(message: message))
-                // Halt ends the drain; the engine re-offers after the
-                // next settings change.
-                isDraining = false
-                return
-            case .skipped:
-                continue
+            switch operation {
+            case .record(let record, let gate, let perform):
+                queuedKeys.remove(record.dedupeKey)
+                // Re-check the gate at drain time: the store state may
+                // have changed while the record was queued.
+                if let gate, !gate(record) { continue }
+                switch await perform(record) {
+                case .performed(let event):
+                    onEvent?(event)
+                case .halted(let message):
+                    queue.removeAll()
+                    queuedKeys.removeAll()
+                    onEvent?(.authHalt(message: message))
+                    // Halt ends the drain; the engine re-offers after the
+                    // next settings change.
+                    isDraining = false
+                    return
+                case .skipped:
+                    continue
+                case .completed:
+                    break
+                }
+            case .batch(let perform):
+                switch await perform() {
+                case .performed(let event):
+                    onEvent?(event)
+                case .halted(let message):
+                    queue.removeAll()
+                    queuedKeys.removeAll()
+                    onEvent?(.authHalt(message: message))
+                    isDraining = false
+                    return
+                case .skipped, .completed:
+                    break
+                }
             }
             guard !queue.isEmpty else { break }
             do {
