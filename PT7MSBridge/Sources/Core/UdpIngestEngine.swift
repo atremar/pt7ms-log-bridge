@@ -64,6 +64,7 @@ final class UdpIngestEngine {
             }
         }
         observeManualRetry()
+        observeReset()
     }
 
     /// Manual retrigger from the channel page ("Send pending now").
@@ -73,6 +74,24 @@ final class UdpIngestEngine {
         ) { [weak self] _ in
             Task { @MainActor in self?.retryAll() }
         }
+    }
+
+    /// Full reset from the channel page ("Reset all…"): entries AND the
+    /// dedupe memory — a re-send of the same QSO is imported again.
+    private func observeReset() {
+        NotificationCenter.default.addObserver(
+            forName: .udpIngestReset, object: nil, queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in self?.resetAll() }
+        }
+    }
+
+    /// Clears the channel's own history and the dedupe memory (the N1MM
+    /// "Reset all…" semantics, scoped to the udp-ingest store).
+    func resetAll() {
+        let removed = store.clearAll()
+        BridgeLog.shared.info("UDP In ingest reset: \(removed) entr\(removed == 1 ? "y" : "ies") removed; dedupe memory cleared.")
+        emitCounts()
     }
 
     func start() {
@@ -225,4 +244,5 @@ final class UdpIngestEngine {
 
 extension Notification.Name {
     static let udpIngestManualRetry = Notification.Name("udpIngestManualRetry")
+    static let udpIngestReset = Notification.Name("udpIngestReset")
 }

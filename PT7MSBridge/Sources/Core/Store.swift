@@ -263,6 +263,17 @@ enum UdpInRole: String, Codable {
     case routing
 }
 
+extension UdpInRole {
+    /// Short label for UI badges (the Routing page node).
+    var shortLabel: String {
+        switch self {
+        case .observation: return "Observe"
+        case .ingest: return "Ingest"
+        case .routing: return "Routing"
+        }
+    }
+}
+
 /// JSON-backed persistent store (design doc decision: JSON over SQLite).
 /// Writes are coalesced: mutations set a dirty flag and one debounced flush
 /// writes the file; `flushNow()` forces the write on teardown and after

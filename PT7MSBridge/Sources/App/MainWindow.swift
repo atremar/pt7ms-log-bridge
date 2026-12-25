@@ -520,6 +520,7 @@ private struct AboutView: View {
             VStack(alignment: .leading, spacing: 6) {
                 LabeledContent("Version:", value: version)
                 LabeledContent("Author:", value: "Meno (PT7MS)")
+                LabeledContent("Special thanks to:", value: "HB9BFM")
                 LabeledContent("Source:") {
                     Link("github.com/atremar/pt7ms-log-bridge", destination: Self.githubURL)
                 }
@@ -924,6 +925,7 @@ private struct AdifUdpChannelDetailView: View {
         case history, settings
     }
 
+    @EnvironmentObject private var settings: SettingsStore
     @State private var tab: ChannelTab = .history
 
     var body: some View {
@@ -939,7 +941,19 @@ private struct AdifUdpChannelDetailView: View {
             .padding(8)
             Divider()
             switch tab {
-            case .history: AdifUdpHistorySection()
+            case .history:
+                switch settings.settings.adifUdpRole {
+                case .ingest: AdifUdpIngestHistoryList()
+                case .routing: UdpHistoryList()
+                case .observation:
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("History fills in mode RUMlog Ingest or Routing.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(EdgeInsets(top: 12, leading: 16, bottom: 16, trailing: 16))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
             case .settings: AdifUdpSettingsView()
             }
         }
@@ -969,8 +983,19 @@ private struct AdifUdpStatusSection: View {
                     .font(.callout)
                     .foregroundStyle(.red)
             }
-            Text("\(fanout.adifUdpReceivedCount, format: .number.grouping(.never)) received")
-                .font(.callout)
+            HStack(spacing: 6) {
+                Text("\(fanout.adifUdpReceivedCount, format: .number.grouping(.never)) received")
+                    .font(.callout)
+                if settings.settings.adifUdpRole == .ingest {
+                    Text("· \(fanout.adifUdpIngestPending, format: .number.grouping(.never)) pending · \(fanout.adifUdpIngestImported, format: .number.grouping(.never)) imported")
+                        .font(.callout)
+                    if fanout.adifUdpIngestFailed > 0 {
+                        Text("· \(fanout.adifUdpIngestFailed, format: .number.grouping(.never)) failed")
+                            .font(.callout)
+                            .foregroundStyle(.red)
+                    }
+                }
+            }
             if let at = fanout.adifUdpLastReceivedAt {
                 Text("Last broadcast received: \(at.formatted(date: .abbreviated, time: .standard))")
                     .font(.caption)
@@ -978,16 +1003,16 @@ private struct AdifUdpStatusSection: View {
             }
             switch settings.settings.adifUdpRole {
             case .ingest:
-                Text("Role: RUMlog Ingest — QSOs are imported into RUMlogNG.")
+                Text("Mode: RUMlog Ingest — QSOs are imported into RUMlogNG.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 ingestBlock
             case .routing:
-                Text("Role: Routing — QSOs go straight to the cloud logbooks.")
+                Text("Mode: Routing — QSOs go straight to the cloud logbooks.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             case .observation:
-                Text("Role: Observe — everything goes to the bridge log.")
+                Text("Mode: Observe — everything goes to the bridge log.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -1000,15 +1025,6 @@ private struct AdifUdpStatusSection: View {
     /// and manual retrigger — fed by the UdpIngestEngine via the status model.
     @ViewBuilder
     private var ingestBlock: some View {
-        HStack(spacing: 6) {
-            Text("\(fanout.adifUdpIngestPending, format: .number.grouping(.never)) pending · \(fanout.adifUdpIngestImported, format: .number.grouping(.never)) imported")
-                .font(.callout)
-            if fanout.adifUdpIngestFailed > 0 {
-                Text("· \(fanout.adifUdpIngestFailed, format: .number.grouping(.never)) failed")
-                    .font(.callout)
-                    .foregroundStyle(.red)
-            }
-        }
         if fanout.adifUdpIngestState == .awaitingPermission {
             Button {
                 if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation") {
@@ -1055,76 +1071,72 @@ private struct AdifUdpStatusSection: View {
     }
 }
 
-/// Ingest history (role Ingest): the channel's own store entries — no
-/// mixing with the fldigi history or the fan-out history.
-private struct AdifUdpHistorySection: View {
+/// Ingest history (role Ingest): the channel's own store entries as a table
+/// — Call, Date/Time, the sniffed wire format and the import status. Own
+/// history, no mixing with the fldigi history or the fan-out history.
+private struct AdifUdpIngestHistoryList: View {
     @EnvironmentObject private var fanout: FanoutStatusModel
-    @EnvironmentObject private var settings: SettingsStore
+    @State private var confirmReset = false
+
+    private struct Row: Identifiable {
+        let id: String
+        let entry: ImportEntry
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            switch settings.settings.adifUdpRole {
-            case .ingest:
-                if fanout.adifUdpIngestEntries.isEmpty {
-                    Text("No QSOs imported yet.")
+        VStack(spacing: 0) {
+            HStack {
+                Text("Import history")
+                    .font(.headline)
+                Spacer()
+                Button("Reset all…") { confirmReset = true }
+                    .disabled(fanout.adifUdpIngestPending == 0
+                              && fanout.adifUdpIngestImported == 0
+                              && fanout.adifUdpIngestFailed == 0)
+                    .controlSize(.small)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            Divider()
+            let rows = fanout.adifUdpIngestEntries.reversed().map {
+                Row(id: $0.record.dedupeKey, entry: $0)
+            }
+            Table(rows) {
+                TableColumn("Call") { row in
+                    Text(row.entry.record.call)
+                        .font(.callout.monospaced().weight(.medium))
+                }
+                .width(min: 70, ideal: 100)
+                TableColumn("Date / Time") { row in
+                    Text(qsoTimestamp(row.entry.record))
+                        .font(.callout.monospaced())
+                        .foregroundStyle(.secondary)
+                }
+                TableColumn("Format") { row in
+                    Text(row.entry.sourceFormat ?? "–")
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                } else {
-                    ForEach(fanout.adifUdpIngestEntries, id: \.record.dedupeKey) { entry in
-                        HStack(spacing: 6) {
-                            Circle()
-                                .fill(statusColor(entry.status))
-                                .frame(width: 8, height: 8)
-                            Text(entry.record.call)
-                                .font(.callout)
-                            if let fmt = entry.sourceFormat {
-                                Text(fmt)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            Text("\(entry.record.band) \(entry.record.mode)")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                            Spacer()
-                            Text(statusLabel(entry.status))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    if fanout.adifUdpIngestEntries.count > 20 {
-                        Text("… showing the last 20 of \(fanout.adifUdpIngestEntries.count, format: .number.grouping(.never)).")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
                 }
-            case .routing:
-                if fanout.entries.isEmpty {
-                    Text("No QSOs routed yet.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                } else {
-                    ForEach(fanout.entries.reversed(), id: \.record.dedupeKey) { entry in
-                        HStack(spacing: 6) {
-                            Text(entry.record.call)
-                                .font(.callout)
-                            Text("\(entry.record.band) \(entry.record.mode)")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                            Spacer()
-                            Text(qsoTimestamp(entry.record))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
+                TableColumn("Status") { row in
+                    Text(statusLabel(row.entry.status))
+                        .font(.callout)
+                        .foregroundStyle(statusColor(row.entry.status))
                 }
-            case .observation:
-                Text("History fills in mode RUMlog Ingest or Routing.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
             }
         }
-        .padding(EdgeInsets(top: 12, leading: 16, bottom: 16, trailing: 16))
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .confirmationDialog(
+            "Reset all?",
+            isPresented: $confirmReset,
+            titleVisibility: .visible
+        ) {
+            Button("Reset \(fanout.adifUdpIngestPending + fanout.adifUdpIngestImported + fanout.adifUdpIngestFailed, format: .number.grouping(.never)) entries and forget all QSOs",
+                   role: .destructive) {
+                NotificationCenter.default.post(name: .udpIngestReset, object: nil)
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("The bridge forgets every QSO it has seen on this channel: a re-send of the same QSO is imported into RUMlogNG again — as duplicates.")
+        }
     }
 
     private func statusLabel(_ status: ImportEntry.Status) -> String {
