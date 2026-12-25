@@ -1,7 +1,7 @@
 ---
 title: DesignDoc — PT7MS Bridge
-version: '1.57'
-timestamp: '2026-12-25T09:04:51-0300'
+version: '1.58'
+timestamp: '2026-12-25T09:41:00-0300'
 type: design-doc
 created: '2026-12-12'
 author: meno
@@ -749,9 +749,13 @@ RX-Channels ──► Normalize ──► Dedupe ──(Ingest: SaveAdif)──�
 - Zwei Streckenklassen: **Ingest** (RX → RUMlogNG, via SaveAdif) und
   **Fan-out** (RUMlogNG-UDP-Broadcast → Cloud-TX). Der Broadcast-Beleg,
   dass ein QSO im Master-Logbook steht, ist zugleich der Upload-Trigger.
-- **Keine direkten RX→Cloud-Routen: Ein QSO, der nicht in RUMlogNG ist,
-  wird nicht hochgeladen. Die Loop-Falle (UDP-Paket zurück an RUMlogNG
-  routen) ist damit strukturell ausgeschlossen.
+- **Upload-Invariante (25.12.2026, ersetzt „keine direkten RX→Cloud-
+  Routen“ vom 13.12.2026):** ein QSO wird hochgeladen, wenn der
+  Broadcast ihn **belegt** — die SSOT ist der sendende Logger
+  (RUMlogNG oder eine andere UDP-Quelle, je Listener-Rolle). Die
+  Loop-Falle (UDP → RUMlogNG → Broadcast → erneut Ingest) ist durch
+  die Echo-Regel (QSO bereits im eigenen Store → ignoriert) und
+  RUMlogNGs „No Dupes“ abgedeckt.
 - **ADIF-Rollen statt universellem Routing (Entscheidung 23.12.2026):**
   Die Bridge ist strukturell eine Routing Engine (Channel-Protokolle,
   Hub-and-Spoke), aber bewusst KEIN freies n:n-Routing — RUMlogNG
@@ -762,42 +766,46 @@ RX-Channels ──► Normalize ──► Dedupe ──(Ingest: SaveAdif)──�
   der Export ist der statische Broadcast-Ersatz, SSOT per Konstruktion
   erfüllt) und **Export** (kuratiertes ADIF aus dem Normalisat). Keine
   Route von beliebigen Files direkt in die Clouds — die Bridge kann
-  eine Datei-Ursprung nicht verifizieren, ein UDP-Broadcast schon.
+  eine Datei-Ursprung nicht verifizieren, ein UDP-Broadcast schon;
+  für UDP gilt deshalb seit 25.12.2026 die Routing-Rolle (siehe
+  „UDP-Listener-Rollen“), für Dateien bleiben die ADIF-Rollen.
 - **Quelle des Broadcasts ist austauschbar** (14.12.2026): der N1MM-UDP-
   Listener akzeptiert jedes N1MM-kompatible Logger-Programm (RUMlogNG,
   N1MM+, MacLoggerDX, …); die SSOT-Policy bleibt beim sendenden Logger —
   die Bridge uploadet nur, was der Broadcast belegt. Die Doku nennt
   RUMlogNG als Primärquelle, nicht als einzige.
-- **UDP-Listener-Rollen (Entscheidung 24.12.2026):** die Bridge bedient
-  mehrere Logging-Quellen per UDP — jeder Listener (Port) hat eine feste
-  **Rolle**, die bestimmt, was mit dem Empfangenen passiert. Drei Rollen:
-  *Fan-out* (der Broadcast **belegt**, dass der QSO im sendenden Logger —
-  der SSOT — steht: Empfang → Dedupe → Upload zu den aktivierten
-  Cloud-TX; Edit/Delete-Mirroring aktiv, nur der contactinfo-Pfad trägt
-  Delete-Semantik), *Ingest* (der QSO ist **noch nicht** im SSOT:
-  Empfang → eigener Dedupe/History → SaveAdif nach RUMlogNG — die
-  Rückimport-Rolle der ADIF-Rollen, auf UDP übertragen) und
-  *Beobachtung* (Empfang → bridge.log + opt-in Raw-Archive, kein Store,
-  kein Routing — das heutige UDP-In-Verhalten). Default-Rollen
-  (verhaltenstreu): 12060 = Fan-out, 2333 = Beobachtung; Ingest ist
-  opt-in. Kein Format-Toggle in den Settings — die Listener sniffen
-  alle Formate selbst (die Zielgruppe kennt die Drahtformate nicht),
-  das Log trägt das Format-Etikett.
+- **UDP-Listener-Rollen (Entscheidung 24.12.2026, Routing-Rolle
+  25.12.2026):** die Bridge bedient mehrere Logging-Quellen per UDP —
+  jeder Listener (Port) hat eine feste **Rolle**, die bestimmt, was mit
+  dem Empfangenen passiert. *Fan-out* (12060: der Broadcast **belegt**,
+  dass der QSO im sendenden Logger — der SSOT — steht: Empfang →
+  Dedupe → Upload zu den aktivierten Cloud-TX; Edit/Delete-Mirroring
+  aktiv, nur der contactinfo-Pfad trägt Delete-Semantik). Die UDP-In-
+  Modes (2333, je Mode ein eigener Datenfluss): *Beobachtung*
+  (Empfang → bridge.log + opt-in Raw-Archive, kein Store, kein
+  Routing), *Ingest* (der QSO ist **noch nicht** im SSOT: Empfang →
+  eigener Dedupe/History → SaveAdif nach RUMlogNG — der Loop schließt
+  sich durch den SSOT) und *Routing* (der QSO soll **direkt in die
+  Clouds** — RUMlogNG ausgespart: Empfang → FanoutStore (geteilt mit
+  dem Fan-out, der Dedupe kollabiert Doppelte) → Upload zu den
+  aktivierten Cloud-TX; die SSOT ist der sendende Logger). Kein
+  Format-Toggle in den Settings — die Listener sniffen alle Formate
+  selbst (die Zielgruppe kennt die Drahtformate nicht), das Log trägt
+  das Format-Etikett.
 - **Ingest-Rolle und die Loop-Falle (24.12.2026):** die Ingest-Rolle
-  routet UDP bewusst zurück an RUMlogNG — das ist die Rückimport-Rolle
-  der ADIF-Rollen, kein Verstoß gegen „keine direkten RX→Cloud-Routen“:
-  der QSO geht UDP → RUMlogNG → Broadcast → Fan-out → Clouds, RUMlogNG
-  bleibt das Tor („QSO nicht in RUMlogNG wird nicht hochgeladen“ gilt
-  unverändert). Loop-Schutz dreistufig: eigener Dedupe/History pro
-  Channel (keine Vermischung — jeder Channel hat eine eigene History;
-  der Ingest-Strang bekommt `udp-ingest.json` neben `store.json` und
-  `fanout.json`), RUMlogNGs „No Dupes“ als zweiter Gurt, und die
-  Rollen-Trennung per Port — bedient der Ingest-Listener irrtümlich
-  auch RUMlogNGs Broadcast-Port, fängt die Echo-Regel es ab: QSO
-  bereits im eigenen Store → loggen + ignorieren statt neu verarbeiten.
+  routet UDP bewusst zurück an RUMlogNG — die Rückimport-Rolle, der
+  Loop schließt sich durch den SSOT. Loop-Schutz dreistufig: eigener
+  Dedupe/History pro Channel (keine Vermischung — jeder Channel hat
+  eine eigene History; der Ingest-Strang bekommt `udp-ingest.json`
+  neben `store.json` und `fanout.json`), RUMlogNGs „No Dupes“ als
+  zweiter Gurt, und die Rollen-Trennung per Port — bedient der
+  Ingest-Listener irrtümlich auch RUMlogNGs Broadcast-Port, fängt die
+  Echo-Regel es ab: QSO bereits im eigenen Store → loggen + ignorieren
+  statt neu verarbeiten.
 - **Rollen-Konfiguration und Ingest-Infrastruktur (Entscheidung
   24.12.2026):** zwei feste Listener (12060, 2333), je ein Role-Feld in
-  den Settings (Fan-out / Ingest / Beobachtung) — eine dynamische
+  den Settings (12060: Fan-out fest; 2333: Beobachtung / Ingest /
+  Routing als Mode-Picker) — eine dynamische
   Listener-Liste (Ports hinzufügen/entfernen) ist bewusst vertagt, der
   Bedarf ist mit 2 Ports gedeckt. Role-Wechsel sind wirksam ohne
   Neustart: der Dispatch liest die Rolle je QSO live, die Listener
@@ -826,8 +834,8 @@ RX-Channels ──► Normalize ──► Dedupe ──(Ingest: SaveAdif)──�
   FREQ-Präzision weicht — „7.13300“ vs „7.133000“ —, fließt aber
   nicht in den Key). Beobachtet dabei (RUMlogNG 6.6.2, BEIDES): beide
   Formate landen im selben Ziel — Sniffing ist Pflicht. Die Rollen-
-  Verdrahtung ist geplant (siehe „Rollen-Konfiguration und Ingest-
-  Infrastruktur“).
+  Verdrahtung (Beobachtung/Ingest) ist implementiert; der Routing-Mode
+  ist offen (siehe Offene Punkte).
 - **Rival-Uploader-Gate (Entscheidung 24.12.2026):** QSO Upload Utility
   (`de.dl2rum.QSO-Upload-Utility`, das Companion-Tool des RUMlogNG-Autors)
   lauscht auf demselben UDP-Broadcast und lädt in dieselben Clouds —

@@ -45,6 +45,9 @@ status: active
   Server. UI-Ort offen (RX „ADIF-Datei“ mit Rollenwahl vs. eigener
   Abgleich-Eingang). Kein freies RX→Cloud-Routing (Entscheidung
   23.12.2026, design-doc „ADIF-Rollen“).
+☐ **UDP-In-Mode Routing** — UDP → Clouds direkt (RUMlogNG ausgespart),
+  Dispatch → FanoutEngine (geteilter Dedupe kollabiert Doppelte);
+  Entscheidung 25.12.2026, design-doc „UDP-Listener-Rollen“
 ☐ **Routing-Visualisierung rollenbewusst** — der Z-Flow zeigt die
   konfigurierten Rollen und Kanten (design-doc „Rollen-Konfiguration
   und Ingest-Infrastruktur“, Schritt 3)
