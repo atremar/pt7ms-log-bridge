@@ -931,10 +931,15 @@ private struct UdpSettingsView: View {
 /// history to show; the per-datagram evidence lives in the bridge log and
 /// the opt-in raw archive).
 private struct AdifUdpChannelDetailView: View {
+    @EnvironmentObject private var settings: SettingsStore
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 AdifUdpStatusSection()
+                if settings.settings.adifUdpRole == .ingest {
+                    AdifUdpHistorySection()
+                }
                 AdifUdpSettingsView()
             }
             .padding(20)
@@ -971,9 +976,62 @@ private struct AdifUdpStatusSection: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
-            Text("Observation mode: every datagram is logged to the bridge log (raw + parsed fields); nothing is routed yet.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            switch settings.settings.adifUdpRole {
+            case .ingest:
+                Text("Role: Ingest — QSOs from this port are imported into RUMlogNG (SaveAdif); the broadcast back routes them to the clouds.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                ingestBlock
+            case .observation:
+                Text("Role: Observation — every datagram is logged to the bridge log (raw + parsed fields); nothing is routed.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    /// The ingest pipeline block (role Ingest): counters, TCC badge, error
+    /// and manual retrigger — fed by the UdpIngestEngine via the status model.
+    @ViewBuilder
+    private var ingestBlock: some View {
+        Text("Ingest role: QSOs are deduplicated against this channel's own history and imported into RUMlogNG; the broadcast back routes them to the clouds.")
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        HStack(spacing: 6) {
+            Text("\(fanout.adifUdpIngestPending, format: .number.grouping(.never)) pending · \(fanout.adifUdpIngestImported, format: .number.grouping(.never)) imported")
+                .font(.callout)
+            if fanout.adifUdpIngestFailed > 0 {
+                Text("· \(fanout.adifUdpIngestFailed, format: .number.grouping(.never)) failed")
+                    .font(.callout)
+                    .foregroundStyle(.red)
+            }
+        }
+        if fanout.adifUdpIngestState == .awaitingPermission {
+            Button {
+                if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation") {
+                    NSWorkspace.shared.open(url)
+                }
+            } label: {
+                Label("Automation permission missing — open System Settings",
+                      systemImage: "hand.raised.fill")
+            }
+            .controlSize(.small)
+        }
+        if case .error(let message) = fanout.adifUdpIngestState {
+            Text(message)
+                .font(.callout)
+                .foregroundStyle(.red)
+        }
+        if case .rumlogNotRunning = fanout.adifUdpIngestState {
+            Text("RUMlogNG is not running — records stay pending (the bridge never launches it).")
+                .font(.callout)
+                .foregroundStyle(.orange)
+        }
+        if fanout.adifUdpIngestPending > 0 || fanout.adifUdpIngestFailed > 0 {
+            Button("Send pending now") {
+                NotificationCenter.default.post(name: .udpIngestManualRetry, object: nil)
+            }
+            .controlSize(.small)
         }
     }
 
@@ -990,6 +1048,52 @@ private struct AdifUdpStatusSection: View {
         case .disabled: return "Listener disabled"
         case .listening: return fanout.adifUdpReceivedCount > 0 ? "Receiving" : "Waiting for datagrams"
         case .failed: return "Listener error"
+        }
+    }
+}
+
+/// Ingest history (role Ingest): the channel's own store entries — no
+/// mixing with the fldigi history or the fan-out history.
+private struct AdifUdpHistorySection: View {
+    @EnvironmentObject private var fanout: FanoutStatusModel
+
+    var body: some View {
+        settingsSection("History") {
+            if fanout.adifUdpIngestEntries.isEmpty {
+                Text("No ingested QSOs yet.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(fanout.adifUdpIngestEntries, id: \.record.dedupeKey) { entry in
+                    HStack(spacing: 6) {
+                        Circle()
+                            .fill(statusColor(entry.status))
+                            .frame(width: 8, height: 8)
+                        Text(entry.record.call)
+                            .font(.callout)
+                        Text("\(entry.record.band) \(entry.record.mode)")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Text(statusLabel(entry.status))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                if fanout.adifUdpIngestEntries.count > 20 {
+                    Text("… showing the last 20 of \(fanout.adifUdpIngestEntries.count, format: .number.grouping(.never)).")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    private func statusLabel(_ status: ImportEntry.Status) -> String {
+        switch status {
+        case .imported: return "imported"
+        case .pending: return "pending"
+        case .error: return "failed"
         }
     }
 }
@@ -1013,11 +1117,28 @@ private struct AdifUdpSettingsView: View {
         )
     }
 
+    private var adifUdpRoleBinding: Binding<UdpInRole> {
+        Binding(
+            get: { settings.settings.adifUdpRole },
+            set: { settings.update(settings.settings.with(adifUdpRole: $0)) }
+        )
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
+            settingsSection("Role") {
+                Picker("Role", selection: adifUdpRoleBinding) {
+                    Text("Observation (log only)").tag(UdpInRole.observation)
+                    Text("Ingest (import into RUMlogNG)").tag(UdpInRole.ingest)
+                }
+                .pickerStyle(.segmented)
+                Text("Observation: datagrams are logged only. Ingest: QSOs are deduplicated against this channel's own history and imported into RUMlogNG (SaveAdif) — the broadcast back routes them to the clouds. Effective immediately, no restart.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
             settingsSection("Listener") {
-                Toggle("Receive ADIF broadcasts", isOn: adifUdpEnabledBinding)
-                Text("Observation channel: receives plain-ADIF datagrams (WSJT-X \"logged contact ADIF broadcast\" convention) and logs every one to the bridge log — raw text plus the parsed fields. Nothing is deduplicated, stored or routed yet.")
+                Toggle("Receive UDP broadcasts", isOn: adifUdpEnabledBinding)
+                Text("Receives broadcasts in any supported format (N1MM contactinfo, ADIF envelope, raw ADIF) and logs every one to the bridge log — raw text plus the parsed fields.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

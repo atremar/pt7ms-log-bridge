@@ -794,11 +794,15 @@ RX-Channels ──► Normalize ──► Dedupe ──(Ingest: SaveAdif)──�
   History-Einträge — eigene History pro Channel, keine Vermischung),
   SaveAdif-Pfad (RumlogImporter wiederverwendet), Echo-Regel (QSO
   bereits im Store → loggen + ignorieren), Never-Launch- und
-  TCC-Policies geerbt. Reihenfolge: 1. Ingest-Infrastruktur,
-  2. Role-Picker in den Settings, 3. Routing-Visualisierung (der
+  TCC-Policies geerbt. Reihenfolge: 1. Ingest-Infrastruktur
+  (**implementiert 24.12.2026** — `UdpIngestEngine` + Store-Instanz
+  `udp-ingest.json` + Role-Feld `adifUdpRole` mit Live-Dispatch,
+  202 Tests grün), 2. Role-Picker in den Settings (**implementiert
+  24.12.2026**), 3. Routing-Visualisierung (der
   Z-Flow zeigt die konfigurierten Rollen und Kanten: Ingest-Listener
   ─▶ RUMlogNG, RUMlogNG ─▶ Broadcast ─▶ Fan-out-Listener ─▶ Clouds;
-  Knoten spaltenbasiert, sobald eine Seite mehr als ~3 Knoten hat).
+  Knoten spaltenbasiert, sobald eine Seite mehr als ~3 Knoten hat) —
+  noch offen.
 - **Phase 2 — UDP-Listener universalisieren (implementiert
   24.12.2026):** der bewährte N1MM-Listener (12060) läuft auf der
   universellen Klasse — `UdpBroadcastChannel` ist pro Instanz
@@ -890,7 +894,12 @@ RX-Channels ──► Normalize ──► Dedupe ──(Ingest: SaveAdif)──�
   Plist in den Papierkorb — reversibel, nichts wird zerstört. Frische
   Installationen: kein Legacy-Konflikt.
 - **Testing:** Unit-Tests für Parser (inkomplette Records, Encoding) + Store (Dedupe),
-  Integrationstest mit manuell hergestellter log.adif.
+  Integrationstest mit manuell hergestellter log.adif. **Test-Host (24.12.2026):**
+  der Test-Target läuft mit TEST_HOST in der App — der App-Lifecycle startet im
+  Test-Prozess die echten Engines; unter XCTest (Env-Check) starten sie bewusst
+  NICHT, sonst werden die echten Pendings offered und die Keychain mit der
+  Ad-hoc-Signatur des Test-Binaries gelesen (ACL-Mismatch → Passwort-Prompt
+  bei jedem Testlauf).
 - **Rollback:** entfällt — die Bridge ersetzt die Pipeline vollständig;
   Autostart läuft über SMAppService, nicht über launchd. Die alten Plists
   liegen im Archiv-Repo `fldigi_rumlog`.

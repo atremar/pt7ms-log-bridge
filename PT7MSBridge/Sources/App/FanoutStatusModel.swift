@@ -45,6 +45,26 @@ final class FanoutStatusModel: ObservableObject {
         adifUdpLastReceivedAt = Date()
     }
 
+    // MARK: - UDP In ingest pipeline (role Ingest)
+
+    @Published var adifUdpIngestState: UdpIngestEngine.State = .idle
+    @Published var adifUdpIngestPending = 0
+    @Published var adifUdpIngestImported = 0
+    @Published var adifUdpIngestFailed = 0
+    @Published var adifUdpIngestEntries: [ImportEntry] = []
+
+    func applyAdifUdpIngest(_ state: UdpIngestEngine.State) {
+        adifUdpIngestState = state
+    }
+
+    func applyAdifUdpIngestCounts(pending: Int, imported: Int, failed: Int,
+                                  entries: [ImportEntry]) {
+        adifUdpIngestPending = pending
+        adifUdpIngestImported = imported
+        adifUdpIngestFailed = failed
+        adifUdpIngestEntries = entries
+    }
+
     /// Health provider for the ADIF UDP observation channel (mirrors
     /// `udpHealth`): off when disabled, healthy with waiting/receiving
     /// nuance, attention with the failure detail.

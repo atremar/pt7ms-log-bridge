@@ -25,6 +25,15 @@ struct PT7MSBridgeApp: App {
 /// Backing delegate: owns the services and lifecycle.
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
+
+    /// True when running under XCTest: the test host launches the full app
+    /// lifecycle, but the engines must NOT start — they would offer the real
+    /// pending records and read the real Keychain with the test binary's
+    /// ad-hoc signature (ACL mismatch → keychain password prompts on every
+    /// test run).
+    private static var isRunningTests: Bool {
+        ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+    }
     let statusModel = StatusModel.shared
     let fanoutModel = FanoutStatusModel.shared
     private lazy var importEngine = ImportEngine()
@@ -33,9 +42,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// role Beobachtung — receives and logs only, deliberately not wired
     /// into the fan-out hub yet.
     private lazy var adifUdpChannel = UdpBroadcastChannel.udpInListener()
+    /// Ingest pipeline for the UDP In listener in role Ingest (design doc
+    /// "Rollen-Konfiguration und Ingest-Infrastruktur").
+    private lazy var udpIngestEngine = UdpIngestEngine()
     private let menuBarController = MenuBarController()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        guard !Self.isRunningTests else { return }
         importEngine.onStatusChange = { [weak self] state in
             Task { @MainActor in self?.statusModel.apply(state) }
         }
@@ -74,6 +87,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         adifUdpChannel.onDatagram = { [weak self] in
             Task { @MainActor in self?.fanoutModel.adifUdpDatagramReceived() }
         }
+        // Role dispatch (design doc "UDP-Listener-Rollen"): the role is read
+        // live per datagram batch — a role change is effective without a
+        // restart. Observation: log + archive are the surface; Ingest: the
+        // pipeline imports the QSOs into RUMlogNG.
+        adifUdpChannel.onRecords = { [weak self] records in
+            guard let self else { return }
+            switch SettingsStore.shared.settings.adifUdpRole {
+            case .ingest:
+                self.udpIngestEngine.handleRecords(records)
+            case .observation:
+                break
+            }
+        }
+        udpIngestEngine.onStateChange = { [weak self] state in
+            Task { @MainActor in self?.fanoutModel.applyAdifUdpIngest(state) }
+        }
+        udpIngestEngine.onCountsChange = { [weak self] pending, imported, failed, entries in
+            Task { @MainActor in
+                self?.fanoutModel.applyAdifUdpIngestCounts(pending: pending,
+                                                           imported: imported,
+                                                           failed: failed,
+                                                           entries: entries)
+            }
+        }
+        udpIngestEngine.start()
         adifUdpChannel.start()
 
         // Rival-uploader gate: QSO Upload Utility uploads the same
@@ -100,6 +138,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         importEngine.stop()
         fanoutEngine.stop()
         adifUdpChannel.stop()
+        udpIngestEngine.stop()
     }
 }
 

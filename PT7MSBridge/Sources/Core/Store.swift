@@ -60,6 +60,10 @@ struct AppSettings: Codable, Equatable {
     /// Directory for archived UDP In datagrams (tilde-prefixed like the other
     /// paths; the default mirrors `archivePath` plus `/udp-in`).
     var adifUdpArchivePath: String
+    /// Role of the UDP In listener (design doc "UDP-Listener-Rollen"):
+    /// observation (log only, default) or ingest (SaveAdif into RUMlogNG —
+    /// the loop closes through the SSOT).
+    var adifUdpRole: UdpInRole
     /// Cloud-TX opt-in: upload fan-out records to the qrz.com logbook.
     var qrzEnabled: Bool
     /// Cloud-TX opt-in: upload fan-out records to Club Log (REST API v1,
@@ -87,7 +91,8 @@ struct AppSettings: Codable, Equatable {
         adifUdpEnabled: false,
         adifUdpPort: 2333,
         adifUdpArchiveEnabled: false,
-        adifUdpArchivePath: "~/Documents/PT7MSbridge/archive/udp-in"
+        adifUdpArchivePath: "~/Documents/PT7MSbridge/archive/udp-in",
+        adifUdpRole: .observation
     )
 
     init(archiveIngest: Bool, udpArchiveEnabled: Bool, udpArchivePath: String,
@@ -98,7 +103,8 @@ struct AppSettings: Codable, Equatable {
          logTimestampUTC: Bool,
          adifUdpEnabled: Bool = false, adifUdpPort: Int = 2333,
          adifUdpArchiveEnabled: Bool = false,
-         adifUdpArchivePath: String = "~/Documents/PT7MSbridge/archive/udp-in") {
+         adifUdpArchivePath: String = "~/Documents/PT7MSbridge/archive/udp-in",
+         adifUdpRole: UdpInRole = .observation) {
         self.archiveIngest = archiveIngest
         self.udpArchiveEnabled = udpArchiveEnabled
         self.udpArchivePath = udpArchivePath
@@ -114,6 +120,7 @@ struct AppSettings: Codable, Equatable {
         self.adifUdpPort = adifUdpPort
         self.adifUdpArchiveEnabled = adifUdpArchiveEnabled
         self.adifUdpArchivePath = adifUdpArchivePath
+        self.adifUdpRole = adifUdpRole
         self.qrzEnabled = qrzEnabled
         self.clublogEnabled = clublogEnabled
         self.logTimestampUTC = logTimestampUTC
@@ -174,6 +181,11 @@ struct AppSettings: Codable, Equatable {
                 ?? AppSettings.default.adifUdpArchivePath,
             oldDefault: Self.legacyAdifUdpArchivePath,
             newDefault: AppSettings.default.adifUdpArchivePath)
+        // Lenient role decode: an unknown value (a future role) must never
+        // break settings loading — fall back to the default role.
+        adifUdpRole = UdpInRole(
+            rawValue: try container.decodeIfPresent(String.self, forKey: .adifUdpRole) ?? ""
+        ) ?? AppSettings.default.adifUdpRole
         qrzEnabled = try container.decodeIfPresent(Bool.self, forKey: .qrzEnabled)
             ?? AppSettings.default.qrzEnabled
         clublogEnabled = try container.decodeIfPresent(Bool.self, forKey: .clublogEnabled)
@@ -191,6 +203,7 @@ struct AppSettings: Codable, Equatable {
               udpEnabled: Bool? = nil,
               adifUdpEnabled: Bool? = nil, adifUdpPort: Int? = nil,
               adifUdpArchiveEnabled: Bool? = nil, adifUdpArchivePath: String? = nil,
+              adifUdpRole: UdpInRole? = nil,
               qrzEnabled: Bool? = nil,
               clublogEnabled: Bool? = nil, logTimestampUTC: Bool? = nil) -> AppSettings {
         AppSettings(
@@ -211,7 +224,8 @@ struct AppSettings: Codable, Equatable {
             adifUdpEnabled: adifUdpEnabled ?? self.adifUdpEnabled,
             adifUdpPort: adifUdpPort ?? self.adifUdpPort,
             adifUdpArchiveEnabled: adifUdpArchiveEnabled ?? self.adifUdpArchiveEnabled,
-            adifUdpArchivePath: adifUdpArchivePath ?? self.adifUdpArchivePath
+            adifUdpArchivePath: adifUdpArchivePath ?? self.adifUdpArchivePath,
+            adifUdpRole: adifUdpRole ?? self.adifUdpRole
         )
     }
 
@@ -235,6 +249,14 @@ struct AppSettings: Codable, Equatable {
     var adifUdpArchiveDirURL: URL {
         URL(fileURLWithPath: (adifUdpArchivePath as NSString).expandingTildeInPath)
     }
+}
+
+/// Role of a UDP listener (design doc "UDP-Listener-Rollen"). Encoded as a
+/// string; unknown values in settings.json decode leniently to `.observation`
+/// (a future role value must never break settings loading).
+enum UdpInRole: String, Codable {
+    case observation
+    case ingest
 }
 
 /// JSON-backed persistent store (design doc decision: JSON over SQLite).

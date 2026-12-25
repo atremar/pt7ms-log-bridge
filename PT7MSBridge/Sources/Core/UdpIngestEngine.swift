@@ -1,0 +1,217 @@
+import Foundation
+import AppKit
+
+/// Ingest pipeline for the UDP In listener in role Ingest (design doc
+/// "UDP-Listener-Rollen" + "Rollen-Konfiguration und Ingest-Infrastruktur"):
+/// QSOs from sources that are NOT in the SSOT yet (WSJT-X, VarAC, …) are
+/// deduplicated against the channel's own store (`udp-ingest.json` — own
+/// history, no mixing with the fldigi store or the fan-out store) and
+/// imported into RUMlogNG via SaveAdif. The loop closes through the SSOT:
+/// RUMlogNG broadcasts the QSO back and the fan-out listener routes it to
+/// the clouds — that broadcast is also the ingest's verification, so this
+/// pipeline deliberately has no ReadAdif verification of its own.
+///
+/// Policies inherited from the fldigi ingest: never launch RUMlogNG
+/// (records stay pending), missing Automation permission keeps records
+/// pending with a visible state, a retry timer re-offers pending records,
+/// failed records wait for the manual retrigger.
+@MainActor
+final class UdpIngestEngine {
+    enum State: Equatable {
+        case idle, importing, awaitingPermission, rumlogNotRunning, error(String)
+    }
+
+    /// The channel's own store file — own history, no mixing with the fldigi
+    /// store (`store.json`) or the fan-out store (`fanout.json`).
+    private static func defaultStoreURL() -> URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("PT7MS Bridge", isDirectory: true)
+            .appendingPathComponent("udp-ingest.json")
+    }
+
+    private static let retryInterval: TimeInterval = 60
+
+    let store: Store
+    private let sender: ([AdifRecord]) async throws -> Void
+    private let isRumlogRunning: () -> Bool
+    private var isRunning = false
+    private var isImporting = false
+    /// Set when records arrive while an import is in flight — the defer's
+    /// auto-drain sends them immediately. Error-path pendings do NOT set it
+    /// (they wait for the retry timer / manual retrigger — an immediate
+    /// re-send after a TCC failure would just fail again).
+    private var hasQueuedArrivals = false
+    private var retryTimer: Timer?
+
+    var onStateChange: ((State) -> Void)?
+    /// (pending, imported, failed, entries) after every store mutation.
+    var onCountsChange: ((_ pending: Int, _ imported: Int, _ failed: Int,
+                          _ entries: [ImportEntry]) -> Void)?
+
+    /// `sender` and `isRumlogRunning` are injectable so tests can drive the
+    /// pipeline without AppleScript or a running RUMlogNG.
+    init(store: Store? = nil,
+         sender: (([AdifRecord]) async throws -> Void)? = nil,
+         isRumlogRunning: (() -> Bool)? = nil) {
+        self.store = store ?? Store(fileURL: Self.defaultStoreURL(),
+                                    settings: AppSettings.default)
+        self.sender = sender ?? { records in
+            try await RumlogNGIngest().send(records)
+        }
+        self.isRumlogRunning = isRumlogRunning ?? {
+            NSWorkspace.shared.runningApplications.contains {
+                $0.bundleIdentifier == RumlogImporter.bundleID
+            }
+        }
+        observeManualRetry()
+    }
+
+    /// Manual retrigger from the channel page ("Send pending now").
+    private func observeManualRetry() {
+        NotificationCenter.default.addObserver(
+            forName: .udpIngestManualRetry, object: nil, queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in self?.retryAll() }
+        }
+    }
+
+    func start() {
+        isRunning = true
+        startRetryTimer()
+        emitCounts()
+    }
+
+    func stop() {
+        isRunning = false
+        retryTimer?.invalidate()
+        retryTimer = nil
+    }
+
+    /// Role dispatch entry: records from the UDP In listener while the role
+    /// is Ingest. The store's dedupe IS the echo rule — a QSO already
+    /// ingested is logged and ignored instead of being sent to RUMlogNG
+    /// again (misconfigured echo, re-send from the source).
+    ///
+    /// The store IS the queue: arrivals are ALWAYS added, even while an
+    /// import is in flight (dropping them would lose QSOs). Only the send
+    /// is serialized — in-flight arrivals stay pending and the retry timer
+    /// picks them up after the current send completes.
+    func handleRecords(_ records: [AdifRecord]) {
+        guard isRunning else { return }
+        let fresh = store.add(records)
+        let duplicates = records.count - fresh.count
+        if duplicates > 0 {
+            BridgeLog.shared.info("UDP In ingest: \(duplicates) duplicate(s) ignored (already ingested).")
+        }
+        emitCounts()
+        guard !fresh.isEmpty else { return }
+        if isImporting {
+            hasQueuedArrivals = true
+            BridgeLog.shared.info("UDP In ingest: \(fresh.count) record(s) queued while an import is in flight.")
+            return
+        }
+        Task { @MainActor in await runIngest(fresh) }
+    }
+
+    /// Manual retrigger ("Send pending now"): failed records go back to
+    /// pending and everything unsent is sent again.
+    func retryAll() {
+        guard isRunning, !isImporting else { return }
+        let unsent = (store.pending + store.failed).map(\.record)
+        guard !unsent.isEmpty else { return }
+        store.markPending(unsent)
+        emitCounts()
+        Task { @MainActor in await runIngest(unsent) }
+    }
+
+    private func runIngest(_ records: [AdifRecord]) async {
+        // Terminal state for this cycle: error paths must not be overwritten
+        // back to .idle by the defer.
+        var endState: State = .idle
+        defer {
+            isImporting = false
+            onStateChange?(endState)
+            // Auto-drain: records that arrived while this import was in flight
+            // are sent immediately — no 60 s wait for the retry timer. The
+            // chain terminates when no arrivals are queued (error-path
+            // pendings wait for the retry timer instead — an immediate
+            // re-send after a TCC failure would just fail again).
+            drainQueuedArrivals()
+        }
+        isImporting = true
+        onStateChange?(.importing)
+
+        guard isRumlogRunning() else {
+            // Policy: never launch RUMlogNG ourselves; records stay pending
+            // and the retry timer re-offers them. The terminal state is
+            // emitted ONCE — by the defer (single-emission contract).
+            BridgeLog.shared.error("UDP In ingest: RUMlogNG is not running; \(records.count) record(s) stay pending.")
+            endState = .rumlogNotRunning
+            return
+        }
+
+        do {
+            try await sender(records)
+            store.markImported(records)
+            BridgeLog.shared.info("UDP In ingest: imported \(records.count) record(s) to RUMlogNG.")
+            emitCounts()
+            // No ReadAdif verification here — the loop verifies: RUMlogNG
+            // broadcasts the QSO back and the fan-out listener routes it to
+            // the clouds.
+        } catch {
+            let scriptError = error as? RumlogScriptError
+            let message = scriptError?.message ?? error.localizedDescription
+            if scriptError?.code == -1743 {
+                // Missing Automation permission (TCC) — keep records pending
+                // so the retry timer / manual retrigger can send them once
+                // granted.
+                BridgeLog.shared.error("UDP In ingest: Automation permission missing; \(records.count) record(s) stay pending.")
+                endState = .awaitingPermission
+            } else {
+                BridgeLog.shared.error("UDP In ingest failed: \(message)")
+                store.markFailed(records)
+                endState = .error(message)
+                emitCounts()
+            }
+        }
+    }
+
+    /// Sends records queued during the in-flight import. Chained via
+    /// runIngest's defer; the flag reset terminates the chain.
+    private func drainQueuedArrivals() {
+        guard isRunning, !isImporting, hasQueuedArrivals else { return }
+        hasQueuedArrivals = false
+        let pending = store.pending.map(\.record)
+        guard !pending.isEmpty else { return }
+        Task { @MainActor in await runIngest(pending) }
+    }
+
+    // MARK: - Retry
+
+    private func startRetryTimer() {
+        guard retryTimer == nil else { return }
+        retryTimer = Timer.scheduledTimer(withTimeInterval: Self.retryInterval, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.retryPending() }
+        }
+    }
+
+    /// The retry timer re-offers pending records; failed records wait for
+    /// the manual retrigger (same semantics as the fan-out route).
+    private func retryPending() {
+        guard isRunning, !isImporting else { return }
+        let pending = store.pending
+        guard !pending.isEmpty else { return }
+        guard isRumlogRunning() else { return } // state stays rumlogNotRunning
+        Task { @MainActor in await runIngest(pending.map(\.record)) }
+    }
+
+    // MARK: - Counts
+
+    private func emitCounts() {
+        onCountsChange?(store.pendingCount, store.importedCount, store.failedCount, store.entries)
+    }
+}
+
+extension Notification.Name {
+    static let udpIngestManualRetry = Notification.Name("udpIngestManualRetry")
+}

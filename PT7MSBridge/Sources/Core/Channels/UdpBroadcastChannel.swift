@@ -351,6 +351,9 @@ final class UdpBroadcastChannel {
                 return
             }
             BridgeLog.shared.info("\(config.logPrefix): QsoLoggedInfoAdif envelope (\(envelope.appVersion)) — \(envelope.adif.count) bytes ADIF payload.")
+            // Readable field view: the raw line shows the escaped envelope
+            // (faithful to the wire), this line shows the unescaped ADIF.
+            BridgeLog.shared.info("\(config.logPrefix): ADIF payload: \(Self.truncated(envelope.adif))")
             emitAdif(adifParser.parse(envelope.adif))
         case .rawAdif:
             emitAdif(adifParser.parse(text))
