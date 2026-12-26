@@ -1,7 +1,7 @@
 ---
 title: Backlog — PT7MS Bridge
-version: '0.68'
-timestamp: '2026-12-26T13:02:46-0300'
+version: '0.69'
+timestamp: '2026-12-26T13:21:31-0300'
 type: backlog
 created: '2026-12-12'
 author: meno
@@ -29,6 +29,14 @@ status: active
 
 ## Zielbild (siehe design-doc „Hub-and-Spoke“)
 
+☐ **TCC-Permission-Status nach General** — die Automation-Permission
+  (Bridge → RUMlogNG) ist eine globale Tatsache, wird aber auf drei
+  Kanalseiten einzeln angezeigt (fldigi, UDP-In-Ingest, File-In-Ingest,
+  je Engine eine eigene Probe). Vorschlag 26.12.2026: General →
+  Abschnitt „RUMlogNG“ mit granted/missing + System-Settings-Hinweis,
+  eine geteilte Probe (Start, RUMlogNG down→up, nach Import-Fehlern),
+  Kanalseiten ohne Automation-Fehleranzeige (pending/not-running
+  bleiben). Befund aus T1.4 (26.12.2026).
 ☐ **Weitere Cloud-TX-Ziele** — hamqth.com, hrdlog.net, eqsl.cc als
   Kandidaten; Muster steht (QRZ Phase 2a/2b live, Club Log REST v1
   Phase 1 live, 23.12.2026)

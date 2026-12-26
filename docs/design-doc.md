@@ -1,7 +1,7 @@
 ---
 title: DesignDoc — PT7MS Bridge
-version: '1.71'
-timestamp: '2026-12-26T13:07:52-0300'
+version: '1.72'
+timestamp: '2026-12-26T13:22:54-0300'
 type: design-doc
 created: '2026-12-12'
 author: meno
@@ -399,10 +399,12 @@ Stand v1.2 nach Live-Feedback:
    (2333) liefert im Mode Ingest Records an `UdpIngestEngine` — eigener
    Dedupe/History (`udp-ingest.json`, eigene History pro Channel, keine
    Vermischung mit `store.json`/`fanout.json`), dann SaveAdif nach
-   RUMlogNG (RumlogNGIngest). Never-Launch-Policy: RUMlogNG muss laufen,
-   sonst bleiben die QSOs pending (Retry-Timer 15 s — 26.12.2026, vorher
-   60 s; gilt für beide UdpIngestEngine-Instanzen inkl. File-In-Ingest;
-   manueller Retrigger „Send pending now“). Echo-Regel: QSO bereits im eigenen Store →
+   RUMlogNG (RumlogNGIngest). Running-Gate: der Import braucht eine
+   laufende RUMlogNG, sonst bleiben die QSOs pending (Retry-Timer 15 s —
+   26.12.2026, vorher 60 s; gilt für beide UdpIngestEngine-Instanzen
+   inkl. File-In-Ingest; manueller Retrigger „Send pending now“). Die
+   Bridge startet RUMlogNG auf Opt-in selbst (General → Startup, Default
+   aus; 25.12.2026) — die alte „Never-Launch-Policy“ ist damit abgelöst. Echo-Regel: QSO bereits im eigenen Store →
    loggen + ignorieren. Auto-Drain: während eines Imports gequeueute
    Ankünfte werden sofort nach dessen Abschluss gesendet (der Store ist
    die Queue). Kein ReadAdif-Verify — der Loop verifiziert: RUMlogNG
@@ -921,8 +923,8 @@ RX-Channels ──► Normalize ──► Dedupe ──(Ingest: SaveAdif)──�
   Infrastruktur: eigener Store `udp-ingest.json` (Dedupe-Keys +
   History-Einträge — eigene History pro Channel, keine Vermischung),
   SaveAdif-Pfad (RumlogImporter wiederverwendet), Echo-Regel (QSO
-  bereits im Store → loggen + ignorieren), Never-Launch- und
-  TCC-Policies geerbt. Reihenfolge: 1. Ingest-Infrastruktur
+  bereits im Store → loggen + ignorieren), TCC-Policy und das
+  RUMlogNG-Running-Gate geerbt (Autostart Opt-in, 25.12.2026). Reihenfolge: 1. Ingest-Infrastruktur
   (**implementiert 24.12.2026** — `UdpIngestEngine` + Store-Instanz
   `udp-ingest.json` + Role-Feld `adifUdpRole` mit Live-Dispatch,
   202 Tests grün), 2. Role-Picker in den Settings (**implementiert

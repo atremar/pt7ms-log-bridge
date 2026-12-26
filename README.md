@@ -11,11 +11,12 @@ memory so nothing goes in twice, and routes each contact where it belongs
 enable. Edits and deletions ride along: fix a callsign or drop a busted
 QSO in your logger, and the cloud logbooks follow.
 
-RUMlogNG stays the single source of truth. The Bridge never starts it on
-its own, never touches its files directly, and only uploads a QSO when a
-broadcast from your logger proves it is really in the log. If RUMlogNG is
-not running, your QSOs simply wait — nothing is lost, nothing is sent
-twice.
+RUMlogNG stays the single source of truth. The Bridge never touches its
+files directly, and only uploads a QSO when a broadcast from your logger
+proves it is really in the log. If RUMlogNG is not running, your QSOs
+simply wait — nothing is lost, nothing is sent twice. Optionally, the
+Bridge can start RUMlogNG automatically whenever it is down (Settings →
+Startup, off by default).
 
 ## How it fits together
 

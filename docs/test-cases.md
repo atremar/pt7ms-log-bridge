@@ -1,7 +1,7 @@
 ---
 title: Test Cases — PT7MS Bridge
-version: '1.1'
-timestamp: '2026-12-26T13:02:46-0300'
+version: '1.2'
+timestamp: '2026-12-26T13:21:31-0300'
 type: test-plan
 created: '2026-12-26'
 author: meno
@@ -148,16 +148,22 @@ Ingest und File-In-RUMlogNG-Ingest; Fan-out-Backoff zu den Clouds bleibt).
 
 ### T1.4 TCC-Automation-Permission fehlt
 
-**Ziel:** die Policy „RUMlogNG wird nie selbst gestartet" sichtbar machen.
+**Ziel:** die Automation-Permission (Bridge → RUMlogNG) und ihre
+Wiederherstellung sichtbar machen.
 
-**Schritte:** (nur falls steuerbar) Automation-Permission entziehen bzw.
-den Zustand prüfen, während RUMlogNG down ist und ein QSO pending geht.
+**Schritte:** System Settings → Privacy & Security → Automation →
+PT7MS Bridge → den RUMlogNG-Schalter **aus** (alternativ
+`tccutil reset AppleEvents com.atremar.pt7ms.bridge`); beobachten;
+Schalter wieder **an**.
 
-**Erwartet:** sichtbarer Hinweis/Badge an der Kanalseite (permission
-missing), QSOs bleiben pending; nach Erteilung der Permission läuft der
-Import. Kein Startversuch der Bridge.
+**Erwartet:** sichtbarer Hinweis an der Kanalseite (automation error),
+QSOs bleiben pending; nach Erteilung der Permission läuft der Import.
 
-**Ergebnis:** ☐ offen
+**Ergebnis:** ✔ bestanden (26.12.2026) — Deaktiviert: „fldigi automation
+error" sichtbar, QSO pending; Aktiviert: Import erfolgreich. UX-Befund:
+die Warnung gehört nicht auf die Kanalseite — die Permission ist global
+(Bridge → RUMlogNG) und betrifft alle Ingest-Channels; der Umzug nach
+General steht im Backlog (26.12.2026).
 
 ---
 
