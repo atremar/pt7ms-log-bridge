@@ -69,8 +69,9 @@ final class FanoutEngineTests: XCTestCase {
         await fulfillment(of: [qrzHalt, clublogHalt], timeout: 5)
     }
 
-    /// A disabled target is not offered: only the QRZ halt fires, the
-    /// clublog record stays pending.
+    /// A disabled target is not offered and not tracked (Option B): only
+    /// the QRZ halt fires; the clublog queue stays empty — enabling
+    /// backfills the record (testEnablingClublogBackfillsEarlierQSOs).
     func testHandleRecordsSkipsDisabledClublog() async {
         SettingsStore.shared.update(
             AppSettings.default.with(udpEnabled: false, qrzEnabled: true, clublogEnabled: false))
@@ -93,7 +94,39 @@ final class FanoutEngineTests: XCTestCase {
         channel.onRecords?([record("HB9ABC")], .n1mmContact)
         await fulfillment(of: [qrzHalt], timeout: 5)
         XCTAssertFalse(clublogHaltSeen)
+        // Option B: the disabled target tracks nothing.
+        XCTAssertEqual(store.pendingCount(for: "clublog"), 0)
+        XCTAssertNil(store.entries[0].uploadState(for: "clublog"))
+    }
+
+    /// Option B (26.12.2026): a target enabled AFTER QSOs arrived
+    /// backfills them (ensureTargets) — the queue fills at enable time,
+    /// not while the target is off.
+    func testEnablingClublogBackfillsEarlierQSOs() async {
+        SettingsStore.shared.update(
+            AppSettings.default.with(udpEnabled: false, qrzEnabled: true, clublogEnabled: false))
+        let qrzTX = QrzLogbookTX()
+        qrzTX.apiKeyProvider = { _ in nil }
+        let clublogTX = ClubLogTX()
+        clublogTX.tokenProvider = { nil }
+        let store = FanoutStore(fileURL: tempFile)
+        let channel = UdpBroadcastChannel.n1mmFanoutListener()
+        let engine = FanoutEngine(store: store, channel: channel,
+                                  targets: [qrzTarget(tx: qrzTX), clublogTarget(tx: clublogTX)])
+        engine.start()
+        channel.onRecords?([record("HB9ABC")], .n1mmContact)
+        // Clublog is off: nothing tracked for it.
+        XCTAssertEqual(store.pendingCount(for: "clublog"), 0)
+        XCTAssertNil(store.entries[0].uploadState(for: "clublog"))
+
+        SettingsStore.shared.update(
+            AppSettings.default.with(udpEnabled: false, qrzEnabled: true, clublogEnabled: true))
+        engine.applySettings()
+
+        // The enable backfills the earlier QSO into the clublog queue.
         XCTAssertEqual(store.pendingCount(for: "clublog"), 1)
+        XCTAssertEqual(store.entries[0].uploadState(for: "clublog")?.status, .pending)
+        engine.stop()
     }
 
     /// A third target joins via one registry entry — offers reach it

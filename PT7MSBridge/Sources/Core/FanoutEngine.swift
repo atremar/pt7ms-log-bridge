@@ -148,6 +148,15 @@ final class FanoutEngine {
         targets.map(\.id)
     }
 
+    /// Option B (26.12.2026): per-target upload states exist only for
+    /// ENABLED targets — a disabled target's queue stays empty; enabling
+    /// it backfills via ensureTargets (the Deleted-Guard keeps deleted
+    /// QSOs deleted).
+    private var enabledTargetIDs: [String] {
+        let settings = SettingsStore.shared.settings
+        return targets.filter { $0.isEnabled(settings) }.map(\.id)
+    }
+
     func start() {
         isRunning = true
         BridgeLog.shared.info("Fan-out engine starting.")
@@ -180,9 +189,18 @@ final class FanoutEngine {
     /// collapses doubles from the parallel paths. `sourceFormat` carries the
     /// sniffed wire format (the History column).
     func handleRecords(_ records: [AdifRecord], sourceFormat: String? = nil) {
-        let fresh = store.add(records, txTargets: targetIDs, sourceFormat: sourceFormat)
+        // Option B (26.12.2026): only enabled targets get upload states —
+        // a disabled target's queue stays empty; enabling it backfills via
+        // ensureTargets. The entry itself is always kept (the dedupe
+        // memory and the backfill anchor).
+        let enabled = enabledTargetIDs
+        let fresh = store.add(records, txTargets: enabled, sourceFormat: sourceFormat)
         if !fresh.isEmpty {
-            BridgeLog.shared.info("Fan-out: \(fresh.count) new QSO(s) received; pending upload for \(targetIDs.joined(separator: ", ")).")
+            if enabled.isEmpty {
+                BridgeLog.shared.info("Fan-out: \(fresh.count) new QSO(s) received; no enabled cloud target — nothing queued (backfill on enable).")
+            } else {
+                BridgeLog.shared.info("Fan-out: \(fresh.count) new QSO(s) received; pending upload for \(enabled.joined(separator: ", ")).")
+            }
         }
         offerPendingToAllTargets()
         emitCounts()
@@ -536,7 +554,10 @@ final class FanoutEngine {
         }
     }
 
-    private func applySettings() {
+    /// Applies the current settings to the targets (enable gates, backfill,
+    /// prune). Internal for unit tests — the enable/disable semantics are
+    /// core behavior (Option B).
+    func applySettings() {
         guard isRunning else { return }
         let settings = SettingsStore.shared.settings
         if settings.udpEnabled {
@@ -562,6 +583,10 @@ final class FanoutEngine {
                 offerPending(to: target)
                 offerDeletes(to: target)
             } else {
+                // Option B (26.12.2026): a disabled target tracks nothing —
+                // its pending/failed states are pruned; enabling backfills
+                // them (final and skipped states survive).
+                store.pruneTransientStates(for: target.id)
                 target.nextRetryAt = nil
                 target.tx.reset()
                 replanRetryTimer()

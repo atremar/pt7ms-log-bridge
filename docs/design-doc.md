@@ -1,7 +1,7 @@
 ---
 title: DesignDoc — PT7MS Bridge
-version: '1.72'
-timestamp: '2026-12-26T13:22:54-0300'
+version: '1.74'
+timestamp: '2026-12-26T20:21:14-0300'
 type: design-doc
 created: '2026-12-12'
 author: meno
@@ -243,7 +243,9 @@ Stand v1.2 nach Live-Feedback:
     Einträge mit Call, Date/Time, **Format** (das gesniffte Drahtformat:
     N1MM / Envelope / ADIF) und Status, Header mit „Reset all…“
     (Entries + Dedupe-Memory); Routing — die Fan-out-Tabelle
-    wiederverwendet (geteilter Store); Beobachtung — der Hinweis)
+    wiederverwendet (geteilter Store); Beobachtung — die Datagramm-Liste
+    (Zeit, Größe, Format, Call bzw. Counts — in-memory, Tail 50;
+    26.12.2026))
     und *Settings* mit Mode-Picker (Beobachtung/Ingest/Routing,
     wirksam ohne Neustart), Listener-Toggle, Port und Raw-Archive;
     und „File In“ (**eine Seite ohne Tabs, 26.12.2026** — Status, Mode-
@@ -591,6 +593,15 @@ Target #3 = ein Registry-Eintrag). Zerlegung:
   wird nie gespeichert). „Clear history“ leert Einträge **und** Dedupe-Memory:
   ein Re-Broadcast fügt den QSO neu hinzu und uploadet ihn wieder (QRZ
   ersetzt seinen eigenen Duplikat-Record per Call/Band/Mode/Datum-Match).
+- **Target-States nur für aktivierte Targets (Option B, 26.12.2026):**
+  `store.add` legt Upload-States nur für aktivierte Ziele an — ein
+  disabled Target trackt nichts (Zähler 0, Spalte „—“), das
+  Deaktivieren prünt pending/failed States (`pruneTransientStates`;
+  uploaded/deleted und der Compare-`skipped`-Marker überleben). Das
+  Aktivieren backfillt über `ensureTargets` (Deleted-Guard) — die
+  Nachlieferung passiert sichtbar im Moment des Aktivierens, nicht als
+  stille Akkumulation. Der Eintrag selbst (Dedupe-Memory) bleibt immer
+  erhalten.
 - **UDP-Ingest-State** (`udp-ingest.json`, gleicher Ordner): gleiche
   Struktur wie `store.json` (`{knownKeys, entries}`) — der eigene
   Dedupe/History des UDP-In-Strangs (Rolle Ingest); `ImportEntry` trägt

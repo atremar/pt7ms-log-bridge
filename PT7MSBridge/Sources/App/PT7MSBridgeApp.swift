@@ -101,6 +101,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         adifUdpChannel.onDatagram = { [weak self] in
             Task { @MainActor in self?.fanoutModel.adifUdpDatagramReceived() }
         }
+        adifUdpChannel.onDatagramInfo = { [weak self] info in
+            Task { @MainActor in self?.fanoutModel.applyAdifUdpDatagram(info) }
+        }
         // Role dispatch (design doc "UDP-Listener-Rollen"): the role is read
         // live per datagram batch — a role change is effective without a
         // restart. Observation: log + archive are the surface; Ingest: the

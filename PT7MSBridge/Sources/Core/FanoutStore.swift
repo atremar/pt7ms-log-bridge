@@ -172,6 +172,31 @@ final class FanoutStore: @unchecked Sendable {
         return backfilled
     }
 
+    /// Option B (26.12.2026): a disabled target tracks nothing — its
+    /// pending/failed states are removed so its queue reads zero while
+    /// the target is off. Final states (uploaded/deleted) and the
+    /// Compare's `skipped` marker survive; enabling backfills the removed
+    /// states via `ensureTargets`. Returns the number of removed states.
+    @discardableResult
+    func pruneTransientStates(for tx: String) -> Int {
+        var removed = 0
+        for index in entries.indices {
+            while let idx = entries[index].uploads.firstIndex(
+                where: { $0.tx == tx && ($0.status == .pending || $0.status == .failed) }) {
+                let status = entries[index].uploads[idx].status
+                entries[index].uploads.remove(at: idx)
+                switch status {
+                case .pending: txCounts[tx]?.pending -= 1
+                case .failed: txCounts[tx]?.failed -= 1
+                default: break
+                }
+                removed += 1
+            }
+        }
+        if removed > 0 { persist() }
+        return removed
+    }
+
     /// File-In delta import (design doc "Upload-Invariante"): aligns the
     /// per-target upload states of the given records with the dry-run
     /// verdicts. A checked target gets the verdict state — present →

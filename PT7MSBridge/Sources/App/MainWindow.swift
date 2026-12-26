@@ -821,8 +821,9 @@ private struct UdpHistoryList: View {
                 }
                 .width(min: 70, ideal: 90)
                 // Upload state per target (store model: state per QSO+TX).
-                // A disabled target's records stay pending by design — they
-                // upload once it is enabled.
+                // Option B (26.12.2026): a disabled target tracks nothing —
+                // its column shows "—" until it is enabled (the backfill
+                // then queues the earlier QSOs).
                 TableColumn("qrz") { row in
                     uploadBadge(row.entry, tx: "qrz")
                 }
@@ -857,9 +858,13 @@ private struct UdpHistoryList: View {
         case .deleted:
             Text("deleted").font(.caption).foregroundStyle(.secondary)
         case .skipped:
-            Text("not sent").font(.caption).foregroundStyle(.secondary)
-        case .pending, .none:
+            Text("skipped").font(.caption).foregroundStyle(.secondary)
+        case .pending:
             Text("pending").font(.caption).foregroundStyle(.orange)
+        case .none:
+            // Option B (26.12.2026): the target was disabled when this QSO
+            // arrived — not tracked, nothing queued (enabling backfills).
+            Text("—").font(.caption).foregroundStyle(.secondary)
         }
     }
 }
@@ -980,11 +985,7 @@ private struct AdifUdpChannelDetailView: View {
                         UdpHistoryList()
                     }
                 case .observation:
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("History fills in mode RUMlogNG Ingest or Routing.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
+                    ObserveHistoryList()
                     .padding(EdgeInsets(top: 12, leading: 16, bottom: 16, trailing: 16))
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -1108,6 +1109,53 @@ private struct AdifUdpStatusSection: View {
 /// Ingest history (role Ingest): the channel's own store entries as a table
 /// — Call, Date/Time, the sniffed wire format and the import status. Own
 /// history, no mixing with the fldigi history or the fan-out history.
+/// The Observe mode's History (26.12.2026): one row per received
+/// datagram — the observation surface without routing anything.
+private struct ObserveHistoryList: View {
+    @EnvironmentObject private var fanout: FanoutStatusModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("Received datagrams")
+                    .font(.headline)
+                Spacer()
+                Button("Reset all…") { fanout.clearAdifUdpObserveEntries() }
+                    .disabled(fanout.adifUdpObserveEntries.isEmpty)
+                    .controlSize(.small)
+            }
+            if fanout.adifUdpObserveEntries.isEmpty {
+                Text("Nothing received yet — every datagram also lands in the bridge log and the raw archive.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else {
+                Text("Logged and archived, nothing forwarded.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                ForEach(fanout.adifUdpObserveEntries) { info in
+                    HStack(spacing: 6) {
+                        Text(info.receivedAt.formatted(date: .omitted, time: .standard))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Text(info.kindLabel)
+                            .font(.caption)
+                            .lineLimit(1)
+                        Text(info.detail ?? "—")
+                            .font(.callout)
+                            .lineLimit(1)
+                        Spacer()
+                        Text("\(info.byteCount, format: .number.grouping(.never)) bytes")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+        .padding(EdgeInsets(top: 12, leading: 16, bottom: 16, trailing: 16))
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
 private struct AdifUdpIngestHistoryList: View {
     @EnvironmentObject private var fanout: FanoutStatusModel
     @State private var confirmReset = false

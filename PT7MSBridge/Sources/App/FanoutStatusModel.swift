@@ -65,6 +65,26 @@ final class FanoutStatusModel: ObservableObject {
         adifUdpIngestEntries = entries
     }
 
+    // MARK: - UDP In observe history (26.12.2026)
+
+    /// The Observe mode's surface: one row per received datagram (time,
+    /// size, sniffed format, content hint). In-memory, newest first,
+    /// tail-capped — the raw archive holds the full datagrams.
+    @Published var adifUdpObserveEntries: [UdpDatagramInfo] = []
+
+    func applyAdifUdpDatagram(_ info: UdpDatagramInfo) {
+        adifUdpObserveEntries.insert(info, at: 0)
+        if adifUdpObserveEntries.count > 50 {
+            adifUdpObserveEntries.removeLast(adifUdpObserveEntries.count - 50)
+        }
+    }
+
+    /// The Observe history's "Reset all…": clears the in-memory datagram
+    /// list — the bridge log and the raw archive keep everything.
+    func clearAdifUdpObserveEntries() {
+        adifUdpObserveEntries = []
+    }
+
     // MARK: - File In channel (role dispatch)
 
     @Published var fileInState: FileInChannel.State = .idle

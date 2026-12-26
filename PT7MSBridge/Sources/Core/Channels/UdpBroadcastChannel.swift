@@ -26,6 +26,21 @@ import Foundation
 /// and raw-ADIF shapes carry no delete protocol.
 @preconcurrency import Network
 
+/// One received datagram's observation summary — the Observe-mode
+/// History row (26.12.2026). In-memory only, not persisted; the raw
+/// archive holds the full datagram.
+struct UdpDatagramInfo: Identifiable {
+    let id = UUID()
+    let receivedAt: Date
+    let byteCount: Int
+    /// Sniffed format label ("N1MM contactinfo", "QsoLoggedInfoAdif
+    /// envelope", "ADIF").
+    let kindLabel: String
+    /// Short content hint: the parsed call (single QSO) or the
+    /// contactinfo counts; nil when nothing parsed.
+    let detail: String?
+}
+
 @MainActor
 final class UdpBroadcastChannel {
     let id: String
@@ -65,6 +80,9 @@ final class UdpBroadcastChannel {
     var onStateChange: ((State) -> Void)?
     /// Fired once per ingested datagram (drives received/last-received UI).
     var onDatagram: (() -> Void)?
+    /// Observe surface (26.12.2026): one summary per ingested datagram for
+    /// the Observe-mode History (time, size, format, content hint).
+    var onDatagramInfo: ((UdpDatagramInfo) -> Void)?
     /// Hub wire-in — Fan-out role: records from every parsed datagram, with
     /// the sniffed kind (the Ingest role labels its History entries with it).
     var onRecords: (([AdifRecord], DatagramKind) -> Void)?
@@ -338,28 +356,44 @@ final class UdpBroadcastChannel {
         // The raw FREQ value is shown exactly as received: the
         // 10-Hz-vs-MHz question is what this channel exists to answer.
         BridgeLog.shared.info("\(config.logPrefix): \(data.count) bytes [\(Self.kindLabel(kind))]: \(Self.truncated(text))")
+        var detail: String?
         switch kind {
         case .n1mmContact:
             let result = n1mmParser.parse(text)
             BridgeLog.shared.info("\(config.logPrefix): N1MM contactinfo — \(result.records.count) record(s), \(result.deletions.count) deletion(s), \(result.replacements.count) replacement(s).")
+            detail = Self.contactObserveDetail(records: result.records,
+                                               deletionCount: result.deletions.count,
+                                               replacementCount: result.replacements.count)
             if !result.records.isEmpty { onRecords?(result.records, kind) }
             if !result.deletions.isEmpty { onDeletions?(result.deletions) }
             if !result.replacements.isEmpty { onReplacements?(result.replacements) }
         case .envelope:
             guard let envelope = Self.envelopePayload(in: text) else {
                 BridgeLog.shared.error("\(config.logPrefix): envelope detected but payload extraction failed.")
+                onDatagramInfo?(UdpDatagramInfo(receivedAt: Date(), byteCount: data.count,
+                                                kindLabel: Self.kindLabel(kind),
+                                                detail: "payload extraction failed"))
                 return
             }
             BridgeLog.shared.info("\(config.logPrefix): QsoLoggedInfoAdif envelope (\(envelope.appVersion)) — \(envelope.adif.count) bytes ADIF payload.")
             // Readable field view: the raw line shows the escaped envelope
             // (faithful to the wire), this line shows the unescaped ADIF.
             BridgeLog.shared.info("\(config.logPrefix): ADIF payload: \(Self.truncated(envelope.adif))")
-            emitAdif(adifParser.parse(envelope.adif), kind: kind)
+            let result = adifParser.parse(envelope.adif)
+            detail = Self.adifObserveDetail(for: result.records)
+            emitAdif(result, kind: kind)
         case .rawAdif:
-            emitAdif(adifParser.parse(text), kind: kind)
+            let result = adifParser.parse(text)
+            detail = Self.adifObserveDetail(for: result.records)
+            emitAdif(result, kind: kind)
         case .foreignXML:
             break // handled above
         }
+        // Observe surface (26.12.2026): one summary row per ingested
+        // datagram — the Observe-mode History shows what arrived without
+        // routing anything.
+        onDatagramInfo?(UdpDatagramInfo(receivedAt: Date(), byteCount: data.count,
+                                        kindLabel: Self.kindLabel(kind), detail: detail))
     }
 
     private func emitAdif(_ result: FormatParseResult, kind: DatagramKind) {
@@ -377,6 +411,34 @@ final class UdpBroadcastChannel {
             // routing decision.
             BridgeLog.shared.info("\(config.logPrefix): trailing fragment without <EOR>: \(Self.truncated(result.trailingFragment))")
         }
+    }
+
+    // MARK: - Observe detail (testable)
+
+    /// Observe-History detail for a contactinfo datagram: the first
+    /// record's call/band/mode when a single QSO arrived (same shape as
+    /// the ADIF detail), otherwise the non-zero counts. Internal for
+    /// unit tests.
+    static func contactObserveDetail(records: [AdifRecord], deletionCount: Int,
+                                     replacementCount: Int) -> String? {
+        if records.count == 1 && deletionCount == 0 && replacementCount == 0 {
+            return adifObserveDetail(for: records)
+        }
+        var parts: [String] = []
+        if !records.isEmpty { parts.append("\(records.count) QSO") }
+        if deletionCount > 0 { parts.append("\(deletionCount) deletion(s)") }
+        if replacementCount > 0 { parts.append("\(replacementCount) replacement(s)") }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    /// Observe-History detail for an ADIF datagram: the first record's
+    /// call/band/mode. Internal for unit tests.
+    static func adifObserveDetail(for records: [AdifRecord]) -> String? {
+        guard let record = records.first else { return nil }
+        var parts = [record.call]
+        if !record.band.isEmpty { parts.append(record.band) }
+        if !record.mode.isEmpty { parts.append(record.mode) }
+        return parts.joined(separator: " ")
     }
 
     // MARK: - Format sniffing (testable)

@@ -171,6 +171,39 @@ final class FanoutStoreTests: XCTestCase {
         XCTAssertEqual(reloaded.pendingCount(for: "clublog"), 1)
     }
 
+    /// Option B (26.12.2026): disabling a target prunes its pending/failed
+    /// states — final states (uploaded/deleted) and the Compare's skipped
+    /// marker survive; enabling backfills the removed ones.
+    func testPruneTransientStatesKeepsFinalAndSkipped() {
+        let store = FanoutStore(fileURL: tempFile)
+        let uploaded = record("HB9ABC")
+        let pending = record("HB9DEF")
+        let failed = record("HB9GHI")
+        let skipped = record("HB9JKL")
+        _ = store.add([uploaded, pending, failed, skipped], txTargets: ["clublog"])
+        store.markUploaded(uploaded, tx: "clublog")
+        store.markFailed(failed, tx: "clublog", error: "HTTP 500")
+        store.applyPresenceVerdicts(
+            ["clublog": [skipped.dedupeKey: .notVerifiable]],
+            records: [skipped], allTargets: ["clublog"])
+        XCTAssertEqual(store.pendingCount(for: "clublog"), 1)
+        XCTAssertEqual(store.failedCount(for: "clublog"), 1)
+
+        XCTAssertEqual(store.pruneTransientStates(for: "clublog"), 2)
+
+        XCTAssertNil(store.entries[1].uploadState(for: "clublog"))
+        XCTAssertNil(store.entries[2].uploadState(for: "clublog"))
+        XCTAssertEqual(store.entries[0].uploadState(for: "clublog")?.status, .uploaded)
+        XCTAssertEqual(store.entries[3].uploadState(for: "clublog")?.status, .skipped)
+        XCTAssertEqual(store.pendingCount(for: "clublog"), 0)
+        XCTAssertEqual(store.failedCount(for: "clublog"), 0)
+        // Enabling backfills the pruned states; the skipped marker is
+        // never recreated (the Compare contract blocks the backfill).
+        XCTAssertEqual(store.ensureTargets(["clublog"]), 2)
+        XCTAssertEqual(store.entries[1].uploadState(for: "clublog")?.status, .pending)
+        XCTAssertEqual(store.entries[3].uploadState(for: "clublog")?.status, .skipped)
+    }
+
     // MARK: - remoteID retention (phase 2)
 
     func testMarkUploadedRetainsRemoteID() {

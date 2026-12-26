@@ -1,7 +1,7 @@
 ---
 title: Test Cases — PT7MS Bridge
-version: '1.2'
-timestamp: '2026-12-26T13:21:31-0300'
+version: '1.6'
+timestamp: '2026-12-26T20:34:43-0300'
 type: test-plan
 created: '2026-12-26'
 author: meno
@@ -183,7 +183,7 @@ Keychain), Clublog-Toggle an (Token in der Keychain).
 pending → uploaded ( paced ~1/s); qrz.com-Web-UI zeigt den QSO; TX-Seite
 qrz.com: grün, Zähler hoch.
 
-**Ergebnis:** ☐ offen
+**Ergebnis:** ✔ bestanden (26.12.2026)
 
 ### T2.2 Clublog-Upload
 
@@ -194,7 +194,7 @@ qrz.com: grün, Zähler hoch.
 **Erwartet:** Clublog-Web-UI zeigt den QSO; Fan-out-History: clublog
 uploaded; keine Vermischung mit dem qrz-Zähler.
 
-**Ergebnis:** ☐ offen
+**Ergebnis:** ✔ bestanden (26.12.2026)
 
 ### T2.3 Beide Targets gleichzeitig
 
@@ -206,20 +206,23 @@ uploaded; keine Vermischung mit dem qrz-Zähler.
 Fan-out-Zeile zeigt qrz und clublog je uploaded; ein Target-Ausfall blockiert
 das andere nicht.
 
-**Ergebnis:** ☐ offen
+**Ergebnis:** ✔ bestanden (26.12.2026) — UX-Befund: clublog aus zeigte
+trotzdem pendings (das alte Enable-Backfill-Gedächtnis) → Option B
+umgesetzt (26.12.2026): aus = nichts gequeued, an = sichtbare Nachlieferung.
 
-### T2.4 Target aus → pending → Enable-Backfill
+### T2.4 Target aus → nichts gequeued → Enable-Backfill
 
-**Ziel:** die Warteschlange pro Target.
+**Ziel:** die Warteschlange pro Target (Option B, 26.12.2026: aus = ruhig).
 
 **Schritte:** Clublog-Toggle aus; 1 QSO loggen (qrz lädt hoch, clublog
-pending); Clublog-Toggle wieder an.
+zeigt „—“ — nichts gequeued); Clublog-Toggle wieder an.
 
-**Erwartet:** clublog-Zeile bleibt pending mit Gate-Hinweis (disabled in
-settings); nach dem Enable wird der QSO automatisch nachgeliefert
-(Enable-Backfill), ohne manuellen Retry.
+**Erwartet:** während clublog aus ist: keine Queue-Einträge, Zähler 0,
+Spalte „—“; nach dem Enable springt der Backfill an — der QSO erscheint
+als pending und wird hochgeladen, ohne manuelles Zutun.
 
-**Ergebnis:** ☐ offen
+**Ergebnis:** ✔ bestanden (26.12.2026, nach Option-B-Umbau) — aus = „—“,
+Zähler 0; Enable → Backfill sichtbar, Upload läuft.
 
 ### T2.5 Auth-Hold (falscher Key)
 
@@ -228,11 +231,11 @@ settings); nach dem Enable wird der QSO automatisch nachgeliefert
 **Schritte:** qrz-API-Key in der Keychain durch einen ungültigen ersetzen;
 1 QSO loggen; danach den korrekten Key zurücklegen.
 
-**Erwartet:** TX-Seite qrz.com zeigt „auth hold" (rot/attention), Queue
+**Erwartet:** TX-Seite qrz.com zeigt „auth hold“ (rot/attention), Queue
 stoppt, QSOs bleiben pending; nach der Korrektur (Settings-Änderung) werden
 sie re-offered und hochgeladen. Clublog läuft unbeeinflusst weiter.
 
-**Ergebnis:** ☐ offen
+**Ergebnis:** ✔ bestanden (26.12.2026)
 
 ### T2.6 Delete-Mirroring
 
@@ -245,7 +248,7 @@ qsoid (Clublog); beide Web-UIs zeigen den QSO nicht mehr; Fan-out-History:
 deleted; der Store-Eintrag bleibt als deleted markiert (Deleted-Guard für
 T4.4).
 
-**Ergebnis:** ☐ offen
+**Ergebnis:** ✔ bestanden (26.12.2026)
 
 ### T2.7 Edit → Replace
 
@@ -258,7 +261,7 @@ erneuter POST → Status `updated` (Clublog matcht den Kontakt in place —
 kein Update-by-qsoid, die retained qsoid dient nur dem DELETE); kein
 orphaned Delete in der Queue (superseded delete wird gecancelt).
 
-**Ergebnis:** ☐ offen
+**Ergebnis:** ✔ bestanden (26.12.2026)
 
 ### T2.8 Echo-Regel (Loop-Schutz)
 
@@ -272,7 +275,7 @@ broadcastet ihn auf 12060.
 gewollt); RUMlogNG behält genau einen Eintrag; keine Duplikat-Warnung im
 bridge.log außer der erwarteten Echo-Zeile.
 
-**Ergebnis:** ☐ offen
+**Ergebnis:** ✔ bestanden (26.12.2026)
 
 ---
 
@@ -289,13 +292,16 @@ N1MM → 12060, ADIF → 2333) oder ein Test-Sender; Raw-Archive an
 **Schritte:** Mode „Observe"; je einen Broadcast in N1MM-contactinfo-XML,
 rohem ADIF und QsoLoggedInfoAdif-Envelope auf 2333 senden.
 
-**Erwartet:** je Format: History zeigt received + gesnifftes Format; kein
-Ingest, kein Upload, keine RUMlogNG-Änderung; bridge.log dokumentiert das
-Datagramm.
+**Erwartet:** je Format: die Observe-History listet das Datagramm (Zeit,
+Größe, Format, Call bzw. Counts); kein Ingest, kein Upload, keine
+RUMlogNG-Änderung; bridge.log + Raw-Archiv dokumentieren es byte-genau.
 
-**Ergebnis (N1MM):** ☐ offen
-**Ergebnis (ADIF):** ☐ offen
-**Ergebnis (Envelope):** ☐ offen
+**Ergebnis (N1MM):** ✔ bestanden (26.12.2026, Beleg via bridge.log +
+Archiv; die Observe-History-Liste kam mit dem Umbau vom selben Tag)
+**Ergebnis (ADIF):** offen — RUMlogNG sendet kein rohes ADIF (N1MM +
+Envelope sind seine Formate); Sender: WSJT-X (Secondary UDP Server, 2333)
+oder manuell `nc -u 127.0.0.1 2333` + eine ADIF-Zeile eintippen
+**Ergebnis (Envelope):** ✔ bestanden (26.12.2026, wie N1MM)
 
 ### T3.4–T3.6 Mode Ingest (N1MM / ADIF / Envelope)
 
@@ -324,9 +330,9 @@ History, Format-Spalte zeigt N1MM/ADIF/Envelope); RUMlogNG erhält nichts
 (kein Duplicate-Risiko); die Routing-Visualisierung zeigt die Routing-Kanten
 am UDP-In-Knoten.
 
-**Ergebnis (N1MM):** ☐ offen
-**Ergebnis (ADIF):** ☐ offen
-**Ergebnis (Envelope):** ☐ offen
+**Ergebnis (N1MM):** ✔ bestanden (26.12.2026)
+**Ergebnis (ADIF):** ✔ bestanden (26.12.2026, Envelope-ADIF-Payload)
+**Ergebnis (Envelope):** ✔ bestanden (26.12.2026)
 
 ### T3.10 Mode-Wechsel live
 
@@ -339,7 +345,7 @@ Routing) und je Stufe 1 Datagramm senden.
 Neustart nötig; der Mode-Badge am UDP-In-Knoten (Routing-Visualisierung)
 folgt.
 
-**Ergebnis:** ☐ offen
+**Ergebnis:** ✔ bestanden (26.12.2026)
 
 ### T3.11 Raw-Archive
 

@@ -1,7 +1,7 @@
 ---
 title: Backlog — PT7MS Bridge
-version: '0.69'
-timestamp: '2026-12-26T13:21:31-0300'
+version: '0.70'
+timestamp: '2026-12-26T13:35:00-0300'
 type: backlog
 created: '2026-12-12'
 author: meno
@@ -37,6 +37,11 @@ status: active
   eine geteilte Probe (Start, RUMlogNG down→up, nach Import-Fehlern),
   Kanalseiten ohne Automation-Fehleranzeige (pending/not-running
   bleiben). Befund aus T1.4 (26.12.2026).
+☐ **Backfill-Bestätigung beim Target-Enable** — wenn das Aktivieren
+  eines Cloud-Targets einen Rückstand nachliefert (ensureTargets-
+  Backfill, Option B 26.12.2026), den Nutzer vorher fragen: „Backfill
+  N earlier QSOs?“ — Kontrolle ohne das SSOT-Konvergenz-Feature zu
+  opfern.
 ☐ **Weitere Cloud-TX-Ziele** — hamqth.com, hrdlog.net, eqsl.cc als
   Kandidaten; Muster steht (QRZ Phase 2a/2b live, Club Log REST v1
   Phase 1 live, 23.12.2026)

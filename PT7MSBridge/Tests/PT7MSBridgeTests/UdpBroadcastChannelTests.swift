@@ -93,6 +93,52 @@ final class UdpBroadcastChannelTests: XCTestCase {
         XCTAssertEqual(UdpBroadcastChannel.truncated("short"), "short")
     }
 
+    // MARK: - Observe detail (26.12.2026)
+
+    @MainActor
+    func testContactObserveDetailSingleQSOShowsCallBandMode() {
+        let record = parseRecord("<CALL:8>HB9HID/M<QSO_DATE:8>20261226<TIME_ON:6>231410 <BAND:3>40m<MODE:3>SSB<EOR>")
+        XCTAssertEqual(
+            UdpBroadcastChannel.contactObserveDetail(records: [record],
+                                                     deletionCount: 0, replacementCount: 0),
+            "HB9HID/M 40m SSB")
+    }
+
+    @MainActor
+    func testContactObserveDetailCountsOmitZeroParts() {
+        XCTAssertEqual(
+            UdpBroadcastChannel.contactObserveDetail(records: [],
+                                                     deletionCount: 1, replacementCount: 0),
+            "1 deletion(s)")
+        let a = parseRecord("<CALL:5>HB9AB<QSO_DATE:8>20261226<TIME_ON:6>120000 <BAND:3>20m<MODE:3>SSB<EOR>")
+        let b = parseRecord("<CALL:5>HB9CD<QSO_DATE:8>20261226<TIME_ON:6>120100 <BAND:3>20m<MODE:3>SSB<EOR>")
+        XCTAssertEqual(
+            UdpBroadcastChannel.contactObserveDetail(records: [a, b],
+                                                     deletionCount: 1, replacementCount: 1),
+            "2 QSO · 1 deletion(s) · 1 replacement(s)")
+        XCTAssertNil(UdpBroadcastChannel.contactObserveDetail(records: [],
+                                                              deletionCount: 0, replacementCount: 0))
+    }
+
+    @MainActor
+    func testAdifObserveDetailShowsCallBandMode() {
+        let record = parseRecord("<CALL:6>DL1XYZ<QSO_DATE:8>20261224<TIME_ON:6>120000<MODE:2>CW<BAND:3>20m<EOR>")
+        XCTAssertEqual(UdpBroadcastChannel.adifObserveDetail(for: [record]), "DL1XYZ 20m CW")
+        XCTAssertNil(UdpBroadcastChannel.adifObserveDetail(for: []))
+    }
+
+    @MainActor
+    func testObserveHistoryTailCapsAtFifty() {
+        let model = FanoutStatusModel()
+        for i in 0..<55 {
+            model.applyAdifUdpDatagram(UdpDatagramInfo(receivedAt: Date(), byteCount: i,
+                                                       kindLabel: "ADIF", detail: nil))
+        }
+        XCTAssertEqual(model.adifUdpObserveEntries.count, 50)
+        XCTAssertEqual(model.adifUdpObserveEntries.first?.byteCount, 54) // newest first
+        XCTAssertEqual(model.adifUdpObserveEntries.last?.byteCount, 5)
+    }
+
     // MARK: - QsoLoggedInfoAdif envelope (RUMlogNG ADIF broadcast)
 
     /// Live sample: RUMlogNG 6.6.2 datagram captured 24.12.2026 (raw
