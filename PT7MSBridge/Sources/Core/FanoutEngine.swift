@@ -43,7 +43,7 @@ final class FanoutEngine {
     @MainActor
     final class FanoutTarget {
         let id: String
-        /// Log-line prefix ("QRZ", "Club Log").
+        /// Log-line prefix ("QRZ", "Clublog").
         let displayName: String
         let tx: CloudTXChannel
         /// Reads the target's opt-in from the current settings.
@@ -111,7 +111,7 @@ final class FanoutEngine {
             FanoutTarget(id: "qrz", displayName: "QRZ", tx: QrzLogbookTX(),
                          isEnabled: { $0.qrzEnabled }, supportsDeletes: true,
                          credentialsLabel: "API key", retryDelay: FanoutEngine.retryMin),
-            FanoutTarget(id: "clublog", displayName: "Club Log", tx: ClubLogTX(),
+            FanoutTarget(id: "clublog", displayName: "Clublog", tx: ClubLogTX(),
                          isEnabled: { $0.clublogEnabled }, supportsDeletes: true,
                          credentialsLabel: "API token", retryDelay: FanoutEngine.retryMin),
         ]
@@ -188,6 +188,28 @@ final class FanoutEngine {
         emitCounts()
     }
 
+    /// File-In Compare delta import (design doc "Upload-Invariante"):
+    /// the confirmed follow-up to the dry run. Adds the file's records
+    /// to the shared store (no blanket pending states) and seeds the
+    /// per-target states from the dry-run verdicts — only provably
+    /// missing QSOs go pending; targets that were not part of the
+    /// check are marked skipped and receive nothing.
+    func importFileInDelta(records: [AdifRecord], report: FileInDryRunEngine.Report,
+                           sourceFormat: String?) {
+        guard !records.isEmpty else { return }
+        store.add(records, txTargets: [], sourceFormat: sourceFormat)
+        var verdicts: [String: [String: Presence]] = [:]
+        for entry in report.entries {
+            verdicts[entry.targetID, default: [:]][entry.record.dedupeKey] = entry.presence
+        }
+        store.applyPresenceVerdicts(verdicts, records: records, allTargets: targetIDs)
+        let missing = Set(report.entries.filter { $0.presence == .missing }
+            .map { $0.record.dedupeKey })
+        BridgeLog.shared.info("File In: importing \(missing.count) missing QSO(s) — only what the logbook check proved missing.")
+        offerPendingToAllTargets()
+        emitCounts()
+    }
+
     /// Edited contacts (N1MM `<contactreplace>`): update the known entry and
     /// requeue it for upload. A replacement the store does not know (the
     /// original broadcast was missed) is treated as a new QSO.
@@ -240,7 +262,7 @@ final class FanoutEngine {
                 case .pending:
                     store.markDeleted(record, tx: target.id)
                     BridgeLog.shared.info("Fan-out: contact deleted before upload; \(record.call) marked deleted (\(target.displayName)).")
-                case .failed, .none:
+                case .failed, .skipped, .none:
                     store.markDeleted(record, tx: target.id)
                     BridgeLog.shared.info("Fan-out: contact deleted; \(record.call) marked deleted (\(target.displayName)).")
                 case .deleted:
@@ -574,6 +596,7 @@ final class FanoutEngine {
         var uploaded = 0
         var failed = 0
         var deleted = 0
+        var skipped = 0
     }
 
     /// History tail handed to the UI: renders stay bounded no matter how
@@ -585,7 +608,8 @@ final class FanoutEngine {
         TargetCounts(pending: store.pendingCount(for: tx),
                      uploaded: store.uploadedCount(for: tx),
                      failed: store.failedCount(for: tx),
-                     deleted: store.deletedCount(for: tx))
+                     deleted: store.deletedCount(for: tx),
+                     skipped: store.skippedCount(for: tx))
     }
 
     private func emitCounts() {

@@ -132,27 +132,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         fileInIngestEngine.start()
         adifUdpChannel.start()
 
-        // File In: the records flow per role (Compare → the fan-out hub,
-        // RUMlogNG Ingest → the channel's own ingest store).
+        // File In: the records flow per role (Compare → the mandatory
+        // logbook check, RUMlogNG Ingest → the channel's own ingest store).
         fileInChannel.onRecords = { [weak self] records, format in
             guard let self else { return }
             switch SettingsStore.shared.settings.fileInRole {
             case .compare:
-                switch SettingsStore.shared.settings.fileInCompareUpload {
-                case .importAll:
-                    // The upload supersedes any dry-run report; the
-                    // channel's own results view filters the shared
-                    // fan-out entries to exactly this file's QSOs.
-                    self.fanoutModel.clearDryRunReport()
-                    self.fanoutModel.setFileInImportKeys(Set(records.map(\.dedupeKey)))
-                    self.fanoutEngine.handleRecords(records,
-                                                    sourceFormat: format)
-                case .dryRun:
-                    self.fileInDryRunEngine.run(records: records)
-                }
+                // The check runs first; the import follows only after the
+                // user confirms the delta (the report drives the dialog).
+                self.fileInDryRunEngine.run(records: records)
             case .ingest:
                 self.fileInIngestEngine.handleRecords(records,
                                                       kind: .rawAdif)
+            }
+        }
+        // The confirm dialog's "Import" button: the delta import for
+        // the dry run's missing QSOs — records and report come from the
+        // dry run engine's retained last run.
+        NotificationCenter.default.addObserver(
+            forName: .fileInImportDelta, object: nil, queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                guard let self,
+                      let run = self.fileInDryRunEngine.lastRun else { return }
+                self.fanoutEngine.importFileInDelta(records: run.records,
+                                                    report: run.report,
+                                                    sourceFormat: "ADIF")
             }
         }
         fileInChannel.onState = { [weak self] state, fileName, recordCount in

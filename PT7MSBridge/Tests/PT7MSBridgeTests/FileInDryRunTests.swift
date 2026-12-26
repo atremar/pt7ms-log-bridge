@@ -57,8 +57,9 @@ final class FileInDryRunTests: XCTestCase {
 
     // MARK: - Settings
 
-    func testLegacySettingsWithoutFileInCompareUploadDecodeToDefault() throws {
-        // settings.json written before fileInCompareUpload existed.
+    func testLegacySettingsWithoutFileInCompareTargetsDecodeToDefault() {
+        // settings.json written before the File-In logbook selection
+        // existed.
         let legacy = """
         {"archiveIngest":true,"udpArchiveEnabled":true,"verifyImports":false,
         "fldigiLogPath":"~/.fldigi/temp/log.adif",
@@ -67,23 +68,19 @@ final class FileInDryRunTests: XCTestCase {
         "clearSourceAfterImport":true,"udpPort":12060,"udpEnabled":true,
         "qrzEnabled":false}
         """
-        let settings = try JSONDecoder().decode(AppSettings.self, from: Data(legacy.utf8))
-        XCTAssertEqual(settings.fileInCompareUpload, .importAll)
+        let settings = try? JSONDecoder().decode(AppSettings.self, from: Data(legacy.utf8))
+        XCTAssertNotNil(settings)
+        XCTAssertEqual(settings?.fileInCompareTargets, ["qrz"])
     }
 
-    func testUnknownFileInCompareUploadDecodesToDefault() throws {
-        // The lenient decode: an unknown future value must never break
-        // settings loading.
+    func testLegacyFileInCompareUploadKeyIsIgnored() {
+        // The removed upload-policy key may linger in old settings.json —
+        // it must not break decoding.
         let legacy = """
-        {"archiveIngest":true,"udpArchiveEnabled":true,"verifyImports":false,
-        "fldigiLogPath":"~/.fldigi/temp/log.adif",
-        "bridgeLogPath":"~/Documents/PT7MSbridge/bridge.log",
-        "archivePath":"~/Documents/PT7MSbridge/archive",
-        "clearSourceAfterImport":true,"udpPort":12060,"udpEnabled":true,
-        "qrzEnabled":false,"fileInCompareUpload":"later"}
+        {"qrzEnabled":false,"fileInCompareUpload":"dryRun"}
         """
-        let settings = try JSONDecoder().decode(AppSettings.self, from: Data(legacy.utf8))
-        XCTAssertEqual(settings.fileInCompareUpload, .importAll)
+        let settings = try? JSONDecoder().decode(AppSettings.self, from: Data(legacy.utf8))
+        XCTAssertEqual(settings?.fileInCompareTargets, ["qrz"])
     }
 
     // MARK: - Engine
@@ -103,7 +100,7 @@ final class FileInDryRunTests: XCTestCase {
             FanoutEngine.FanoutTarget(id: "qrz", displayName: "QRZ", tx: stub,
                                       isEnabled: { $0.qrzEnabled }, supportsDeletes: false,
                                       credentialsLabel: "API key", retryDelay: 60),
-            FanoutEngine.FanoutTarget(id: "clublog", displayName: "Club Log", tx: ClubLogTX(),
+            FanoutEngine.FanoutTarget(id: "clublog", displayName: "Clublog", tx: ClubLogTX(),
                                       isEnabled: { $0.clublogEnabled }, supportsDeletes: false,
                                       credentialsLabel: "API token", retryDelay: 60),
         ])
@@ -114,11 +111,41 @@ final class FileInDryRunTests: XCTestCase {
         dryRun.run(records: [record("HB9ABC"), record("HB9XYZ")])
         await fulfillment(of: [finished], timeout: 5)
         XCTAssertEqual(report?.checkedTargets, ["QRZ"])
-        XCTAssertEqual(report?.notCheckedTargets, ["Club Log"])
+        // Clublog is enabled but not selected for the check — it is not
+        // part of the run at all (the logbook selection narrows the list).
+        XCTAssertEqual(report?.notCheckedTargets, [])
+        XCTAssertEqual(report?.targetNames, ["qrz": "QRZ"])
         XCTAssertEqual(report?.entries.count, 2)
         XCTAssertNil(report?.error)
+        XCTAssertEqual(report?.missingKeys.count, 1)
         // The guarantee: the dry run never writes the fan-out store.
         XCTAssertTrue(store.entries.isEmpty)
+    }
+
+    func testDryRunRetainsLastRunForTheConfirmStep() async throws {
+        let tempURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString + ".json")
+        defer { try? FileManager.default.removeItem(at: tempURL) }
+        let stub = StubPresenceTX(report: PresenceReport(results: [
+            PresenceResult(record: record("HB9XYZ"), presence: .missing),
+        ]))
+        SettingsStore.shared.update(
+            AppSettings.default.with(udpEnabled: false, qrzEnabled: true))
+        let engine = FanoutEngine(store: FanoutStore(fileURL: tempURL),
+                                  channel: .n1mmFanoutListener(), targets: [
+            FanoutEngine.FanoutTarget(id: "qrz", displayName: "QRZ", tx: stub,
+                                      isEnabled: { $0.qrzEnabled }, supportsDeletes: false,
+                                      credentialsLabel: "API key", retryDelay: 60),
+        ])
+        let dryRun = FileInDryRunEngine(fanoutEngine: engine)
+        let finished = expectation(description: "dry run report")
+        dryRun.onReport = { _ in finished.fulfill() }
+        let records = [record("HB9XYZ")]
+        dryRun.run(records: records)
+        await fulfillment(of: [finished], timeout: 5)
+        // The confirm step's input: records + report travel together.
+        XCTAssertEqual(dryRun.lastRun?.records, records)
+        XCTAssertEqual(dryRun.lastRun?.report.entries.first?.presence, .missing)
     }
 
     func testDryRunWithoutCapableTargetReportsError() async throws {
@@ -129,7 +156,7 @@ final class FileInDryRunTests: XCTestCase {
             AppSettings.default.with(udpEnabled: false, qrzEnabled: false, clublogEnabled: true))
         let engine = FanoutEngine(store: FanoutStore(fileURL: tempURL),
                                   channel: .n1mmFanoutListener(), targets: [
-            FanoutEngine.FanoutTarget(id: "clublog", displayName: "Club Log", tx: ClubLogTX(),
+            FanoutEngine.FanoutTarget(id: "clublog", displayName: "Clublog", tx: ClubLogTX(),
                                       isEnabled: { $0.clublogEnabled }, supportsDeletes: false,
                                       credentialsLabel: "API token", retryDelay: 60),
         ])
@@ -140,7 +167,31 @@ final class FileInDryRunTests: XCTestCase {
         dryRun.run(records: [record("HB9ABC")])
         await fulfillment(of: [finished], timeout: 5)
         XCTAssertEqual(report?.checkedTargets, [])
-        XCTAssertEqual(report?.notCheckedTargets, ["Club Log"])
+        XCTAssertEqual(report?.notCheckedTargets, [])
+        XCTAssertNotNil(report?.error)
+    }
+
+    func testDryRunWithSelectedIncapableTargetNamesItNotChecked() async throws {
+        let tempURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString + ".json")
+        defer { try? FileManager.default.removeItem(at: tempURL) }
+        SettingsStore.shared.update(
+            AppSettings.default.with(udpEnabled: false, qrzEnabled: false, clublogEnabled: true,
+                                     fileInCompareTargets: ["clublog"]))
+        let engine = FanoutEngine(store: FanoutStore(fileURL: tempURL),
+                                  channel: .n1mmFanoutListener(), targets: [
+            FanoutEngine.FanoutTarget(id: "clublog", displayName: "Clublog", tx: ClubLogTX(),
+                                      isEnabled: { $0.clublogEnabled }, supportsDeletes: false,
+                                      credentialsLabel: "API token", retryDelay: 60),
+        ])
+        let dryRun = FileInDryRunEngine(fanoutEngine: engine)
+        let finished = expectation(description: "dry run report")
+        var report: FileInDryRunEngine.Report?
+        dryRun.onReport = { report = $0; finished.fulfill() }
+        dryRun.run(records: [record("HB9ABC")])
+        await fulfillment(of: [finished], timeout: 5)
+        XCTAssertEqual(report?.checkedTargets, [])
+        XCTAssertEqual(report?.notCheckedTargets, ["Clublog"])
         XCTAssertNotNil(report?.error)
     }
 

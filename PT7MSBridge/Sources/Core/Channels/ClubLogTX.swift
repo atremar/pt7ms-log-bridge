@@ -1,13 +1,13 @@
 import Foundation
 
-/// TX channel for the Club Log REST API v1 (fan-out route). Phase 2
+/// TX channel for the Clublog REST API v1 (fan-out route). Phase 2
 /// (23.12.2026) adds delete mirroring: every upload retains the qsoid
 /// the API returns (`remoteID`), deletions remove the QSO via
 /// `DELETE /qso/{qsoid}`. Uploads run strictly sequentially, one
 /// `POST /api/v1/qso` per QSO, paced above one per second so the
 /// account's 60-requests-per-minute allowance is never tripped (a batch
 /// endpoint exists if backlogs ever need it). Auth is a single bearer
-/// token (`cl_…`, Club Log → Settings → API) serving every callsign on
+/// token (`cl_…`, Clublog → Settings → API) serving every callsign on
 /// the account; the log is picked per record via STATION_CALLSIGN. The
 /// legacy realtime.php/putlogs.php APIs are closed to new projects and
 /// are not used. Request building and response classification live
@@ -47,7 +47,7 @@ final class ClubLogTX: CloudTXChannel, DeleteMirroringTX {
     static func resolveCall(for record: AdifRecord) -> LogResolution {
         guard let callsign = record.rawFields["STATION_CALLSIGN"],
               !callsign.isEmpty else {
-            return .halt("Record for \(record.call) has no STATION_CALLSIGN — no Club Log log selectable")
+            return .halt("Record for \(record.call) has no STATION_CALLSIGN — no Clublog log selectable")
         }
         return .call(callsign)
     }
@@ -59,7 +59,7 @@ final class ClubLogTX: CloudTXChannel, DeleteMirroringTX {
     /// >1 s keeps the account's 60-requests-per-minute allowance untripped.
     private static let pacing: TimeInterval = 1.2
 
-    /// Identifiable user agent (Club Log bans generic or spoofed agents).
+    /// Identifiable user agent (Clublog bans generic or spoofed agents).
     /// The API requires the callsign of the operator whose token is being
     /// used, in parentheses after product/version — the software author's
     /// callsign is not a substitute when someone else runs the app. The
@@ -127,14 +127,14 @@ final class ClubLogTX: CloudTXChannel, DeleteMirroringTX {
             return .skipped
         }
         guard let token = tokenProvider(), !token.isEmpty else {
-            return .halted("No Club Log API token — set it in TX → clublog → Settings")
+            return .halted("No Clublog API token — set it in TX → Clublog → Settings")
         }
         guard let qsoid = remoteIDProvider?(record).flatMap(Int.init) else {
             return .performed(.deleteFailed(
                 record: record,
                 message: "No qsoid retained (uploaded before phase 2) — re-save the QSO in the source logger to re-upload it, then delete again"))
         }
-        BridgeLog.shared.info("Club Log: deleting \(record.call) (\(record.band) \(record.mode)) as \(callsign), qsoid \(qsoid).")
+        BridgeLog.shared.info("Clublog: deleting \(record.call) (\(record.band) \(record.mode)) as \(callsign), qsoid \(qsoid).")
         return .performed(await performDelete(record, callsign: callsign, qsoid: qsoid, token: token))
     }
 
@@ -168,19 +168,19 @@ final class ClubLogTX: CloudTXChannel, DeleteMirroringTX {
             }
             // A 200 without the deleted status is no proof of removal.
             return .deleteFailed(record: record,
-                                 message: parsed?.message ?? errorMessage ?? "Unexpected Club Log response")
+                                 message: parsed?.message ?? errorMessage ?? "Unexpected Clublog response")
         case 404:
-            BridgeLog.shared.info("Club Log: delete for \(record.call) — qsoid already absent (idempotent success).")
+            BridgeLog.shared.info("Clublog: delete for \(record.call) — qsoid already absent (idempotent success).")
             return .deleted(record: record)
         case 401, 403:
             return .authHalt(message: errorMessage ?? "HTTP \(statusCode) — token rejected")
         case 429:
-            return .deleteRetryable(record: record, message: errorMessage ?? "Rate limited by Club Log",
+            return .deleteRetryable(record: record, message: errorMessage ?? "Rate limited by Clublog",
                                     retryAfter: retryAfter ?? bodyRetryAfter)
         case 444:
             // No body: the account is at least twenty times over an
             // allowance. Stop — no retry, no new connection.
-            return .banned(message: "Club Log closed the connection (HTTP 444) — limit massively exceeded")
+            return .banned(message: "Clublog closed the connection (HTTP 444) — limit massively exceeded")
         default:
             return .deleteRetryable(record: record, message: errorMessage ?? "HTTP \(statusCode)",
                                     retryAfter: retryAfter ?? bodyRetryAfter)
@@ -203,9 +203,9 @@ final class ClubLogTX: CloudTXChannel, DeleteMirroringTX {
             return .skipped
         }
         guard let token = tokenProvider(), !token.isEmpty else {
-            return .halted("No Club Log API token — set it in TX → clublog → Settings")
+            return .halted("No Clublog API token — set it in TX → Clublog → Settings")
         }
-        BridgeLog.shared.info("Club Log: uploading \(record.call) (\(record.band) \(record.mode)) as \(callsign).")
+        BridgeLog.shared.info("Clublog: uploading \(record.call) (\(record.band) \(record.mode)) as \(callsign).")
         return .performed(await performInsert(record, callsign: callsign, token: token))
     }
 
@@ -249,13 +249,13 @@ final class ClubLogTX: CloudTXChannel, DeleteMirroringTX {
 
     private func performInsert(_ record: AdifRecord, callsign: String, token: String) async -> TXUploadEvent {
         guard let body = Self.insertBody(callsign: callsign, adif: record.adifText) else {
-            return .retryableFailure(record: record, message: "Failed to encode the Club Log request body", retryAfter: nil)
+            return .retryableFailure(record: record, message: "Failed to encode the Clublog request body", retryAfter: nil)
         }
         do {
             let (statusCode, data, retryAfter) = try await post(body, callsign: callsign, token: token)
             let event = Self.event(for: statusCode, body: data, retryAfter: retryAfter, record: record)
             if case .uploaded = event, let warning = Self.parse(data)?.warning, !warning.isEmpty {
-                BridgeLog.shared.info("Club Log: warning for \(record.call): \(warning)")
+                BridgeLog.shared.info("Clublog: warning for \(record.call): \(warning)")
             }
             return event
         } catch {
@@ -288,7 +288,7 @@ final class ClubLogTX: CloudTXChannel, DeleteMirroringTX {
                 // matched the record — retain what is there.
                 return .uploaded(record: record, detail: nil, remoteID: parsed?.qsoid.map(String.init))
             default:
-                return .recordFailed(record: record, message: parsed?.message ?? "Unexpected Club Log response")
+                return .recordFailed(record: record, message: parsed?.message ?? "Unexpected Clublog response")
             }
         case 401, 403:
             return .authHalt(message: errorMessage ?? "HTTP \(statusCode) — token rejected")
@@ -298,12 +298,12 @@ final class ClubLogTX: CloudTXChannel, DeleteMirroringTX {
             // would burn the allowance for a request that cannot succeed.
             return .recordFailed(record: record, message: errorMessage ?? "QSO rejected (HTTP \(statusCode))")
         case 429:
-            return .retryableFailure(record: record, message: errorMessage ?? "Rate limited by Club Log",
+            return .retryableFailure(record: record, message: errorMessage ?? "Rate limited by Clublog",
                                      retryAfter: retryAfter ?? bodyRetryAfter)
         case 444:
             // No body: the account is at least twenty times over an
             // allowance. Stop — no retry, no new connection.
-            return .banned(message: "Club Log closed the connection (HTTP 444) — limit massively exceeded")
+            return .banned(message: "Clublog closed the connection (HTTP 444) — limit massively exceeded")
         default:
             return .retryableFailure(record: record, message: errorMessage ?? "HTTP \(statusCode)",
                                      retryAfter: retryAfter ?? bodyRetryAfter)
@@ -316,13 +316,13 @@ final class ClubLogTX: CloudTXChannel, DeleteMirroringTX {
 
     // MARK: - Transport
 
-    /// One POST to the Club Log REST API; returns status code, body data and
+    /// One POST to the Clublog REST API; returns status code, body data and
     /// an optional Retry-After value. Only transport errors throw — status
     /// classification happens in `event(for:...)`. The user agent is set
     /// per request (it carries the log's callsign — see `userAgent(for:)`).
     private func post(_ body: Data, callsign: String, token: String) async throws -> (Int, Data, TimeInterval?) {
         guard let url = URL(string: ClubLogTX.endpoint) else {
-            throw ClubLogError.network("Invalid Club Log API endpoint URL")
+            throw ClubLogError.network("Invalid Clublog API endpoint URL")
         }
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
@@ -339,13 +339,13 @@ final class ClubLogTX: CloudTXChannel, DeleteMirroringTX {
         return (http.statusCode, data, retryAfter)
     }
 
-    /// One DELETE to the Club Log REST API (`/qso/{qsoid}`); returns status
+    /// One DELETE to the Clublog REST API (`/qso/{qsoid}`); returns status
     /// code, body data and an optional Retry-After value. Only transport
     /// errors throw — status classification happens in
     /// `deleteEvent(for:...)`.
     private func delete(qsoid: Int, callsign: String, token: String) async throws -> (Int, Data, TimeInterval?) {
         guard let url = URL(string: "\(ClubLogTX.endpoint)/\(qsoid)") else {
-            throw ClubLogError.network("Invalid Club Log delete URL")
+            throw ClubLogError.network("Invalid Clublog delete URL")
         }
         var request = URLRequest(url: url)
         request.httpMethod = "DELETE"
@@ -361,7 +361,7 @@ final class ClubLogTX: CloudTXChannel, DeleteMirroringTX {
     }
 }
 
-/// Club Log transport errors (classification of HTTP statuses lives in
+/// Clublog transport errors (classification of HTTP statuses lives in
 /// `ClubLogTX.event(for:...)`).
 enum ClubLogError: Error {
     case network(String)

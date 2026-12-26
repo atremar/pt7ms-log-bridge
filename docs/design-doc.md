@@ -1,7 +1,7 @@
 ---
 title: DesignDoc — PT7MS Bridge
-version: '1.65'
-timestamp: '2026-12-25T19:07:00-0300'
+version: '1.66'
+timestamp: '2026-12-26T08:13:22-0300'
 type: design-doc
 created: '2026-12-12'
 author: meno
@@ -246,31 +246,29 @@ Stand v1.2 nach Live-Feedback:
     wiederverwendet (geteilter Store); Beobachtung — der Hinweis)
     und *Settings* mit Mode-Picker (Beobachtung/Ingest/Routing,
     wirksam ohne Neustart), Listener-Toggle, Port und Raw-Archive;
-    und „File In“ (gleiches Muster: *Status* immer sichtbar
-    — Mode, Datei, Record-Count, der Dry-run-Report bzw. die Ingest-
-    Zähler, der File-Picker („Import ADIF file…“) oben rechts neben dem
-    Mode-Headline —, darunter zwei Tabs: *History* (Default; je Mode die
-    eigenen Einträge: Compare — der Dry-run-Report oder die Import-all-
-    Ergebnisse (die Fan-out-Einträge genau dieser Datei-QSOs, live
-    gefiltert — der Store wird nicht komplett gespiegelt; letzter Lauf
-    gewinnt, ein Import-all-Lauf löscht einen älteren Report, die
-    Status-Zähler zählen nur die Datei-QSOs); RUMlogNG Ingest — die
-    file-ingest-Einträge) und *Settings*
-    mit Mode-Picker (Compare/RUMlogNG Ingest) und im Compare-Mode dem
-    Upload-Picker (Dry run vor Import all — der schonende Default
-    zuerst).
-    Zwei-Schritt-Flow (25.12.2026, Bestätigungsvariante): das Parsen
-    erkennt nur — der Status meldet „N QSOs detected“ und der
-    Start-Button (Label je Mode/Policy: „Check logbook (dry run)“ /
-    „Import all to the cloud logbooks“ / „Import into RUMlogNG“) löst
-    den Lauf aus; das Datei-Wählen allein importiert/uploadet nichts.
-    Die Records bleiben geladen, bis eine neue Datei gewählt wird — der
-    Start-Button bleibt sichtbar (Label folgt der live-Policy), ein
-    Policy-Wechsel (Dry run ↔ Import all) re-runt auf denselben Records
-    ohne Neu-Laden; ein wiederholter Start ist ungefährlich (die
-    Dedupe-Ebenen überspringen Bekanntes). Disabled-Targets werden auf
-    der Seite benannt (Dry-run-Fehlermeldung „qrz.com is off …“;
-    Import-all-Hinweis, wenn QSOs pending warten); 25.12.2026).
+    und „File In“ (**eine Seite ohne Tabs, 26.12.2026** — Status, Mode-
+    Picker und Logbuch-Auswahl und Ergebnisse untereinander): Status
+    (Mode, Datei, Record-Count, die Check-Zähler bzw. die Ingest-Zähler,
+    der File-Picker („Import ADIF file…“) oben rechts neben dem Mode-
+    Headline, der Start-Button), Settings (Mode-Picker Compare/RUMlogNG
+    Ingest; im Compare-Mode die Logbuch-Auswahl — Toggle je TX-Provider,
+    effektiv nur wenn global aktiviert UND hier ausgewählt; Club Log
+    ausgegraut mit Hinweis, bis der Query-Endpoint existiert) und die
+    Ergebnis-Liste (eine Liste: die Check-Zeilen, deren Dots von
+    Check-Ergebnissen in Live-Sendezustände morphen, sobald der
+    bestätigte Import läuft).
+    Drei-Schritt-Flow (26.12.2026, der Upload-Picker ist entfallen —
+    Dry Run ist obligatorisch): das Parsen erkennt nur — der Status
+    meldet „N QSOs detected“ und der Start-Button („Check logbooks for
+    missing QSOs“) löst den Lauf aus; das Datei-Wählen allein importiert
+    nichts. 1. Der Check läuft immer zuerst (Read-only, kein Upload,
+    keine Dedupe-Writes). 2. Der Report landet in der Ergebnis-Liste.
+    3. Bei fehlenden QSOs fragt der Bestätigungsdialog „Import N
+    QSO(s)?“ — erst der Klick auf „Import“ startet den Delta-Import
+    (nur die QSOs, die dem Ziel nachweislich fehlen). Die Records
+    bleiben geladen, bis eine neue Datei gewählt wird; ein wiederholter
+    Start ist ungefährlich (die Dedupe-Ebenen überspringen Bekanntes).
+    Disabled-Targets werden auf der Seite benannt.
   - *TX* → „RUMlogNG“ (informativ: State, Target, Policy), „qrz.com“ und
     „clublog“ je eine Seite ohne Tabs (keine History-Tabelle, die sie
     verdiente — 23.12.2026): Status oben (Dot, Zähler, Beschreibung),
@@ -726,15 +724,12 @@ RX-Channels ──► Normalize ──► Dedupe ──(Ingest: SaveAdif)──�
 
 - **RX-Channels (Input, Spokes):** liefern QSOs *in* den Hub.
   - *fldigi* — File-Watch log.adif (ADIF), implementiert.
-  - *ADIF-Datei* — der Kanal „File In“ (**implementiert 25.12.2026**):
-    Datei wählen (Open-Panel) → parsen → Role-Dispatch. Zwei Modes
-    (Mode-Picker, wirksam ohne Neustart): *Compare* — der Upload ist
-    schaltbar (Upload-Picker): *Import all* — die Datei-QSOs →
-    FanoutEngine (der geteilte Dedupe; der Server reportet
-    created/duplicate/updated — der Abgleich-Report; nur mit einem
-    RUMlogNG-ADIF-Export nutzen, die Caption warnt); *Dry run* — kein
-    Upload, der FETCH-Vergleich gegen den Cloud-Ist-Zustand
-    (**implementiert 25.12.2026**, siehe Upload-Invariante).
+  - *ADIF-Datei* — der Kanal „File In“ (**implementiert 25.12.2026,
+    Delta-Import 26.12.2026**): Datei wählen (Open-Panel) → parsen →
+    Role-Dispatch. Zwei Modes (Mode-Picker, wirksam ohne Neustart):
+    *Compare* — feste Dreier-Sequenz (Check → Report → bestätigter
+    Delta-Import; siehe Upload-Invariante; nur mit einem
+    RUMlogNG-ADIF-Export nutzen, die Caption warnt).
     *RUMlogNG Ingest* — die Datei-QSOs → eigener Store
     (`file-ingest.json`) → SaveAdif nach RUMlogNG (der Rückimport für
     fremde Logs). Drag&Drop und Cabrillo-Parser: offen (Backlog).
@@ -818,21 +813,30 @@ RX-Channels ──► Normalize ──► Dedupe ──(Ingest: SaveAdif)──�
   Loop-Falle (UDP → RUMlogNG → Broadcast → erneut Ingest) ist durch
   die Echo-Regel (QSO bereits im eigenen Store → ignoriert) und
   RUMlogNGs „No Dupes“ abgedeckt. **Der File-In-Compare-Mode
-  (25.12.2026):** der Upload ist schaltbar — **Import all** (jeder
-  Datei-QSO wird angeboten; qrz/clublog **aktualisieren bestehende**
-  Records — QRZ `RESULT=REPLACE` — und **importieren fehlende**; der
-  ehrliche Hinweis steht im UI, inkl. des Downgrade-Risikos bei einer
-  älteren Datei) und **Dry run** (**implementiert 25.12.2026** — kein
-  Upload, keine Dedupe-Writes: der Vergleich gegen den Cloud-Ist-
-  Zustand via QRZ `FETCH`, eine Anfrage pro Station/Tag
+  (26.12.2026 — feste Dreier-Sequenz, der Upload-Picker ist
+  entfallen, der Check ist obligatorisch):** 1. **Check** (Read-only
+  — kein Upload, keine Dedupe-Writes: der Vergleich gegen den
+  Cloud-Ist-Zustand via QRZ `FETCH`, eine Anfrage pro Station/Tag
   (`BETWEEN:<Tag>+<Tag>` ohne CALL-Filter, AFTERLOGID-Paging, die
   Delete-Pfad-Maschinerie), der lokale Exact-Match klassifiziert je
   QSO present/missing/not verifiable; der Lauf ist ein Batch-Step in
-  der QRZ-Queue (wartet hinter Uploads/Deletes, das Pacing bleibt),
-  Key-Auswahl pro Station wie im Upload-Pfad, ein Auth-Fehler hält
-  die Upload-Queue nie an — der Report trägt den Fehler; Club Log
-  folgt mit dem Query-Endpoint (Backlog), bis dahin im Report
-  ehrlich „not checked“).
+  der QRZ-Queue, Key-Auswahl pro Station wie im Upload-Pfad, ein
+  Auth-Fehler hält die Upload-Queue nie an — der Report trägt den
+  Fehler). 2. **Der Report landet in der Ergebnis-Liste** (History
+  wird aktualisiert). 3. **Bestätigter Delta-Import:** der Dialog
+  „Import N QSO(s)?“ fragt nach, erst der Klick startet den Import —
+  pro Target werden ausschließlich die QSOs angeboten, die dort
+  **nachweislich fehlen**; `present` wird als `uploaded` geseedet
+  (nachweislich da — nichts senden), `notVerifiable` wird nicht
+  gesendet (keine Abwesenheit nachgewiesen), nicht geprüfte Targets
+  erhalten nichts (neuer Status `skipped` — blockt Upload und
+  Enable-Backfill; Club Log fällt bis zum Query-Endpoint ganz aus
+  dem Compare-Flow, Backlog). Deleted-Entries werden nie
+  wiederbelebt (keine Resurrektion gelöschter QSOs). Damit ist das
+  Replace-/Downgrade-Risiko konstruktiv ausgeschlossen: gesendet wird
+  nur nachweislich Fehlendes. Die Logbuch-Auswahl (Toggle je
+  TX-Provider) schmälert die prüfenden Ziele — ein File, viele
+  Provider: ein Durchlauf prüft alle ausgewählten gleichzeitig.
 - **ADIF-Rollen statt universellem Routing (Entscheidung 23.12.2026):**
   Die Bridge ist strukturell eine Routing Engine (Channel-Protokolle,
   Hub-and-Spoke), aber bewusst KEIN freies n:n-Routing — RUMlogNG
@@ -1032,8 +1036,8 @@ RX-Channels ──► Normalize ──► Dedupe ──(Ingest: SaveAdif)──�
    Routing-Mode live testen (QSO auf 2333 im Mode Routing, die Cloud-
    Pending prüfen), Duplikat-REASON-Wording von QRZ im Live-Test
    verifizieren.
-7. ~~File-In-Compare-Upload-Picker~~ → **implementiert (25.12.2026):**
-   der Upload-Picker (Import all/Dry run) in den File-In-Settings; der
-   Dry run vergleicht gegen den qrz.com-Ist-Zustand via FETCH (eine
-   Anfrage pro Station/Tag, BETWEEN), ohne Upload und ohne
-   Dedupe-Writes; Club Log folgt mit dem Query-Endpoint (Backlog).
+7. ~~File-In-Compare-Upload-Picker~~ → implementiert 25.12.2026,
+   **26.12.2026 abgelöst:** der Upload-Picker ist entfernt — der
+   Check läuft immer (obligatorisch), der bestätigte Delta-Import
+   sendet nur nachweislich fehlende QSOs (siehe Upload-Invariante);
+   Club Log folgt mit dem Query-Endpoint (Backlog).

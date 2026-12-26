@@ -255,4 +255,66 @@ final class FanoutStoreTests: XCTestCase {
         let reloaded = FanoutStore(fileURL: tempFile)
         XCTAssertEqual(reloaded.entries[0].uploadState(for: "qrz")?.status, .deleted)
     }
+
+    // MARK: - File-In delta import seeding
+
+    /// The dry-run verdicts seed the per-target states: present →
+    /// uploaded (nothing to send), missing → pending (the delta),
+    /// notVerifiable → skipped; a target without a verdict is marked
+    /// skipped so the enable backfill can never pick the file's QSOs up.
+    func testApplyPresenceVerdictsSeedsStatesPerVerdict() {
+        let store = FanoutStore(fileURL: tempFile)
+        let present = record("HB9ABC")
+        let missing = record("HB9XYZ")
+        let unverifiable = record("DL1AA")
+        store.add([present, missing, unverifiable], txTargets: [])
+
+        store.applyPresenceVerdicts(
+            ["qrz": [present.dedupeKey: .present,
+                     missing.dedupeKey: .missing,
+                     unverifiable.dedupeKey: .notVerifiable],
+             "clublog": [:]],
+            records: [present, missing, unverifiable],
+            allTargets: ["qrz", "clublog"])
+
+        XCTAssertEqual(store.uploadStatus(of: present, tx: "qrz"), .uploaded)
+        XCTAssertEqual(store.uploadStatus(of: missing, tx: "qrz"), .pending)
+        XCTAssertEqual(store.uploadStatus(of: unverifiable, tx: "qrz"), .skipped)
+        XCTAssertEqual(store.uploadStatus(of: present, tx: "clublog"), .skipped)
+        XCTAssertEqual(store.pendingRecords(for: "qrz").map(\.call), ["HB9XYZ"])
+        XCTAssertEqual(store.pendingRecords(for: "clublog"), [])
+    }
+
+    /// An unchecked target keeps its existing state — a QSO already
+    /// uploaded via UDP broadcast stays uploaded; the file-in run does
+    /// not overwrite what it did not assess.
+    func testApplyPresenceVerdictsKeepsExistingStatesOfUncheckedTargets() {
+        let store = FanoutStore(fileURL: tempFile)
+        let rec = record("HB9ABC")
+        _ = store.add([rec], txTargets: ["clublog"])
+        store.markUploaded(rec, tx: "clublog")
+
+        store.applyPresenceVerdicts(["qrz": [rec.dedupeKey: .missing]],
+                                    records: [rec],
+                                    allTargets: ["qrz", "clublog"])
+
+        XCTAssertEqual(store.uploadStatus(of: rec, tx: "clublog"), .uploaded)
+        XCTAssertEqual(store.uploadStatus(of: rec, tx: "qrz"), .pending)
+    }
+
+    /// No resurrection: a deleted entry keeps its deleted state even
+    /// when a stale file claims the QSO is missing.
+    func testApplyPresenceVerdictsNeverResurrectsDeletedEntries() {
+        let store = FanoutStore(fileURL: tempFile)
+        let rec = record("HB9ABC")
+        _ = store.add([rec], txTargets: ["qrz"])
+        store.markDeleted(rec, tx: "qrz")
+
+        store.applyPresenceVerdicts(["qrz": [rec.dedupeKey: .missing]],
+                                    records: [rec],
+                                    allTargets: ["qrz", "clublog"])
+
+        XCTAssertEqual(store.uploadStatus(of: rec, tx: "qrz"), .deleted)
+        XCTAssertTrue(store.pendingRecords(for: "qrz").isEmpty)
+    }
 }

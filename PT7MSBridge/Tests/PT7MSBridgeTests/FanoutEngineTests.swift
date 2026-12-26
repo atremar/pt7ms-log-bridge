@@ -4,7 +4,7 @@ import XCTest
 /// Engine trigger tests (review fix 23.12.2026): a received QSO must be
 /// offered to every enabled target — the clublog offer was missing from
 /// handleRecords/handleReplacements, so new QSOs after app start never
-/// reached Club Log until a restart or settings change. The engine is
+/// reached Clublog until a restart or settings change. The engine is
 /// driven through the injectable channel callbacks; the TX channels are
 /// injected with empty providers so the deterministic outcome of an offer
 /// is an auth halt (no Keychain, no network). Settings run against the
@@ -37,7 +37,7 @@ final class FanoutEngineTests: XCTestCase {
     }
 
     private func clublogTarget(tx: ClubLogTX) -> FanoutEngine.FanoutTarget {
-        FanoutEngine.FanoutTarget(id: "clublog", displayName: "Club Log", tx: tx,
+        FanoutEngine.FanoutTarget(id: "clublog", displayName: "Clublog", tx: tx,
                                   isEnabled: { $0.clublogEnabled }, supportsDeletes: false,
                                   credentialsLabel: "API token", retryDelay: 60)
     }
@@ -112,6 +112,95 @@ final class FanoutEngineTests: XCTestCase {
         // The offer runs synchronously through the registry — no auth
         // halt needed as proof, the channel saw the record directly.
         XCTAssertEqual(fake.sentCalls, ["HB9ABC"])
+    }
+
+    // MARK: - File-In delta import
+
+    /// The confirmed delta import sends exactly the missing QSOs —
+    /// present ones are seeded uploaded and never offered.
+    func testImportFileInDeltaSendsOnlyMissingQSOs() {
+        let fake = RecordingTX()
+        let target = FanoutEngine.FanoutTarget(id: "fake", displayName: "Fake", tx: fake,
+                                               isEnabled: { _ in true }, supportsDeletes: false,
+                                               credentialsLabel: "API key", retryDelay: 60)
+        let engine = FanoutEngine(store: FanoutStore(fileURL: tempFile),
+                                  channel: UdpBroadcastChannel.n1mmFanoutListener(),
+                                  targets: [target])
+        engine.start()
+        let present = record("HB9ABC")
+        let missing = record("HB9XYZ")
+        let report = FileInDryRunEngine.Report(
+            checkedTargets: ["Fake"], notCheckedTargets: [],
+            targetNames: ["fake": "Fake"],
+            entries: [
+                FileInDryRunEngine.Entry(record: present, targetID: "fake", presence: .present),
+                FileInDryRunEngine.Entry(record: missing, targetID: "fake", presence: .missing),
+            ], error: nil)
+
+        engine.importFileInDelta(records: [present, missing], report: report,
+                                 sourceFormat: "ADIF")
+
+        XCTAssertEqual(fake.sentCalls, ["HB9XYZ"], "only the missing QSO is sent")
+    }
+
+    /// A target that was not part of the check receives nothing — its
+    /// states are seeded skipped, so no later backfill can pick the
+    /// file's QSOs up either.
+    func testImportFileInDeltaSkipsUncheckedTargets() {
+        let checked = RecordingTX()
+        let unchecked = RecordingTX()
+        let store = FanoutStore(fileURL: tempFile)
+        let engine = FanoutEngine(
+            store: store,
+            channel: UdpBroadcastChannel.n1mmFanoutListener(),
+            targets: [
+                FanoutEngine.FanoutTarget(id: "checked", displayName: "Checked", tx: checked,
+                                          isEnabled: { _ in true }, supportsDeletes: false,
+                                          credentialsLabel: "API key", retryDelay: 60),
+                FanoutEngine.FanoutTarget(id: "unchecked", displayName: "Unchecked", tx: unchecked,
+                                          isEnabled: { _ in true }, supportsDeletes: false,
+                                          credentialsLabel: "API key", retryDelay: 60),
+            ])
+        engine.start()
+        let rec = record("HB9ABC")
+        let report = FileInDryRunEngine.Report(
+            checkedTargets: ["Checked"], notCheckedTargets: [],
+            targetNames: ["checked": "Checked"],
+            entries: [FileInDryRunEngine.Entry(record: rec, targetID: "checked", presence: .missing)],
+            error: nil)
+
+        engine.importFileInDelta(records: [rec], report: report, sourceFormat: "ADIF")
+
+        XCTAssertEqual(checked.sentCalls, ["HB9ABC"])
+        XCTAssertEqual(unchecked.sentCalls, [], "the unchecked target receives nothing")
+        XCTAssertEqual(store.uploadStatus(of: rec, tx: "unchecked"), .skipped)
+    }
+
+    /// No resurrection: a QSO deleted in the source logger is not
+    /// re-uploaded by the delta import even when the file still has it.
+    func testImportFileInDeltaNeverResurrectsDeletedEntries() {
+        let fake = RecordingTX()
+        let store = FanoutStore(fileURL: tempFile)
+        let engine = FanoutEngine(
+            store: store,
+            channel: UdpBroadcastChannel.n1mmFanoutListener(),
+            targets: [FanoutEngine.FanoutTarget(id: "fake", displayName: "Fake", tx: fake,
+                                               isEnabled: { _ in true }, supportsDeletes: false,
+                                               credentialsLabel: "API key", retryDelay: 60)])
+        engine.start()
+        let rec = record("HB9ABC")
+        _ = store.add([rec], txTargets: ["fake"])
+        store.markDeleted(rec, tx: "fake")
+        let report = FileInDryRunEngine.Report(
+            checkedTargets: ["Fake"], notCheckedTargets: [],
+            targetNames: ["fake": "Fake"],
+            entries: [FileInDryRunEngine.Entry(record: rec, targetID: "fake", presence: .missing)],
+            error: nil)
+
+        engine.importFileInDelta(records: [rec], report: report, sourceFormat: "ADIF")
+
+        XCTAssertEqual(store.uploadStatus(of: rec, tx: "fake"), .deleted)
+        XCTAssertEqual(fake.sentCalls, [], "a deleted QSO is never re-uploaded")
     }
 }
 

@@ -10,10 +10,9 @@ import Foundation
 /// parsing only DETECTS — the user starts the run explicitly (the channel
 /// page shows the count and the start button). Nothing flows before that
 /// first click, so picking a file never uploads or imports on its own.
-/// The records stay loaded until a new file is picked: switching the
-/// upload policy (dry run ↔ import all) re-runs on the same records
-/// without re-picking the file, and a repeated start is safe — the
-/// dedupe layers skip what they already know.
+/// The records stay loaded until a new file is picked: a repeated start
+/// is safe — the dedupe layers skip what they already know, and the
+/// Compare flow re-checks on the same records.
 ///
 /// Roles (the dispatch decides where the records go):
 /// - Compare: → FanoutEngine (the shared fanout.json dedupe; the server
@@ -105,4 +104,7 @@ final class FileInChannel {
 extension Notification.Name {
     static let fileInProcess = Notification.Name("fileInProcess")
     static let fileInStart = Notification.Name("fileInStart")
+    /// The confirm dialog's "Import" button: the delta import starts for
+    /// the dry run's missing QSOs (the engine holds records + report).
+    static let fileInImportDelta = Notification.Name("fileInImportDelta")
 }

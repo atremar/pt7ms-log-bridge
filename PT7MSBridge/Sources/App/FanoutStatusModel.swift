@@ -120,19 +120,6 @@ final class FanoutStatusModel: ObservableObject {
         fileInDryRunReport = nil
     }
 
-    /// The dedupe keys of the file records the last Import-all run
-    /// offered — the Compare history filters the shared fan-out entries
-    /// to exactly these QSOs (the channel's own results, no mixing).
-    @Published private(set) var fileInImportKeys: Set<String> = []
-
-    func setFileInImportKeys(_ keys: Set<String>) {
-        fileInImportKeys = keys
-    }
-
-    func clearFileInImportKeys() {
-        fileInImportKeys = []
-    }
-
     /// Health provider for the ADIF UDP observation channel (mirrors
     /// `udpHealth`): off when disabled, healthy with waiting/receiving
     /// nuance, attention with the failure detail.

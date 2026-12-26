@@ -15,6 +15,10 @@ struct UploadState: Codable, Equatable {
 
     enum Status: String, Codable {
         case pending, uploaded, failed, deleted
+        /// Assessed but deliberately not uploaded (File-In Compare: a
+        /// logbook that was not part of the check — it receives nothing
+        /// from the file, now or via a later backfill).
+        case skipped
     }
 
     enum CodingKeys: String, CodingKey {
@@ -81,6 +85,7 @@ final class FanoutStore: @unchecked Sendable {
         var uploaded = 0
         var failed = 0
         var deleted = 0
+        var skipped = 0
 
         mutating func add(_ status: UploadState.Status) {
             switch status {
@@ -88,7 +93,8 @@ final class FanoutStore: @unchecked Sendable {
             case .uploaded: uploaded += 1
             case .failed: failed += 1
             case .deleted: deleted += 1
-                       }
+            case .skipped: skipped += 1
+            }
         }
 
         mutating func remove(_ status: UploadState.Status?) {
@@ -98,6 +104,7 @@ final class FanoutStore: @unchecked Sendable {
             case .uploaded: uploaded -= 1
             case .failed: failed -= 1
             case .deleted: deleted -= 1
+            case .skipped: skipped -= 1
             }
         }
     }
@@ -165,6 +172,56 @@ final class FanoutStore: @unchecked Sendable {
         return backfilled
     }
 
+    /// File-In delta import (design doc "Upload-Invariante"): aligns the
+    /// per-target upload states of the given records with the dry-run
+    /// verdicts. A checked target gets the verdict state — present →
+    /// uploaded (provably there, nothing to send), missing → pending
+    /// (the delta import), notVerifiable → skipped (no upload without
+    /// proof). A target without a verdict (not selected for the check)
+    /// is marked skipped when it has no state yet — the file's QSOs must
+    /// not reach it later through the enable backfill. Deleted entries
+    /// are never resurrected; existing states of unchecked targets are
+    /// left alone (a UDP-broadcast upload keeps its truthful state).
+    func applyPresenceVerdicts(_ verdicts: [String: [String: Presence]],
+                               records: [AdifRecord], allTargets: [String]) {
+        for record in records {
+            guard let entryIdx = entryIndexByKey[record.dedupeKey] else { continue }
+            for tx in allTargets {
+                // No resurrection: a QSO deleted in the source logger
+                // stays deleted even when a stale file still has it.
+                if entries[entryIdx].uploadState(for: tx)?.status == .deleted { continue }
+                if let verdict = verdicts[tx]?[record.dedupeKey] {
+                    switch verdict {
+                    case .present: seedState(record, tx: tx, status: .uploaded)
+                    case .missing: seedState(record, tx: tx, status: .pending)
+                    case .notVerifiable: seedState(record, tx: tx, status: .skipped)
+                    }
+                } else if entries[entryIdx].uploadState(for: tx) == nil {
+                    seedState(record, tx: tx, status: .skipped)
+                }
+            }
+        }
+        persist()
+    }
+
+    /// Sets a record's status for a target, creating the state when the
+    /// target has none yet (File-In records enter the store without
+    /// blanket pending states — only assessed targets get a state).
+    private func seedState(_ record: AdifRecord, tx: String, status: UploadState.Status) {
+        guard let entryIdx = entryIndexByKey[record.dedupeKey] else { return }
+        if let uploadIdx = entries[entryIdx].uploads.firstIndex(where: { $0.tx == tx }) {
+            let old = entries[entryIdx].uploads[uploadIdx].status
+            guard old != status else { return }
+            entries[entryIdx].uploads[uploadIdx].status = status
+            entries[entryIdx].uploads[uploadIdx].updatedAt = Date()
+            adjustCount(tx: tx, from: old, to: status)
+        } else {
+            entries[entryIdx].uploads.append(
+                UploadState(tx: tx, status: status, attempts: 0))
+            txCounts[tx, default: TxCounts()].add(status)
+        }
+    }
+
     func pendingCount(for tx: String) -> Int {
         txCounts[tx]?.pending ?? 0
     }
@@ -191,6 +248,10 @@ final class FanoutStore: @unchecked Sendable {
 
     func deletedCount(for tx: String) -> Int {
         txCounts[tx]?.deleted ?? 0
+    }
+
+    func skippedCount(for tx: String) -> Int {
+        txCounts[tx]?.skipped ?? 0
     }
 
     // MARK: - Edits and deletes

@@ -538,7 +538,7 @@ private struct AboutView: View {
             VStack(alignment: .leading, spacing: 6) {
                 LabeledContent("Version:", value: version)
                 LabeledContent("Author:", value: "Meno (PT7MS)")
-                LabeledContent("Special thanks to:", value: "HB9BFM")
+                LabeledContent("Special thanks to:", value: "Hanspeter (HB9BFM)")
                 LabeledContent("Source:") {
                     Link("github.com/atremar/pt7ms-log-bridge", destination: Self.githubURL)
                 }
@@ -856,6 +856,8 @@ private struct UdpHistoryList: View {
             Text("failed").font(.caption).foregroundStyle(.red)
         case .deleted:
             Text("deleted").font(.caption).foregroundStyle(.secondary)
+        case .skipped:
+            Text("not sent").font(.caption).foregroundStyle(.secondary)
         case .pending, .none:
             Text("pending").font(.caption).foregroundStyle(.orange)
         }
@@ -1207,7 +1209,7 @@ private struct AdifUdpSettingsView: View {
                     Text("Routing (direct to clouds)").tag(UdpInRole.routing)
                 }
                 .pickerStyle(.segmented)
-                Text("Observe: everything your logger sends goes to the bridge log — nothing is forwarded. RUMlog Ingest: new QSOs are imported into RUMlogNG; duplicates are skipped. Routing: new QSOs go straight to the enabled cloud logbooks (qrz.com, Club Log) — RUMlogNG is not involved. Applies immediately, no restart.")
+                Text("Observe: everything your logger sends goes to the bridge log — nothing is forwarded. RUMlog Ingest: new QSOs are imported into RUMlogNG; duplicates are skipped. Routing: new QSOs go straight to the enabled cloud logbooks (qrz.com, Clublog) — RUMlogNG is not involved. Applies immediately, no restart.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -1271,32 +1273,17 @@ private struct AdifUdpSettingsView: View {
 /// record count, the result per role), below tabs History (default) and
 /// Settings (the mode picker and the file picker).
 private struct FileInChannelDetailView: View {
-    enum ChannelTab: String, Hashable {
-        case history, settings
-    }
-
-    @EnvironmentObject private var fanout: FanoutStatusModel
-    @EnvironmentObject private var settings: SettingsStore
-    @State private var tab: ChannelTab = .history
-
     var body: some View {
-        VStack(spacing: 0) {
-            FileInStatusSection()
-            Divider()
-            Picker("Channel pane", selection: $tab) {
-                Label("History", systemImage: "clock.arrow.circlepath").tag(ChannelTab.history)
-                Label("Settings", systemImage: "gearshape").tag(ChannelTab.settings)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                FileInStatusSection()
+                Divider()
+                FileInSettingsView()
+                Divider()
+                FileInHistorySection()
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .padding(8)
-            Divider()
-            switch tab {
-            case .history: FileInHistorySection()
-            case .settings: FileInSettingsView()
-            }
+            .padding(20)
         }
-        .frame(maxHeight: .infinity, alignment: .top)
         .navigationTitle("Channel: File In")
     }
 }
@@ -1304,11 +1291,12 @@ private struct FileInChannelDetailView: View {
 private struct FileInStatusSection: View {
     @EnvironmentObject private var fanout: FanoutStatusModel
     @EnvironmentObject private var settings: SettingsStore
+    @State private var confirmImport = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
-                Text("Mode: \(modeLabel)")
+                Text(modeLabel)
                     .font(.headline)
                 Spacer()
                 Button("Import ADIF file…") {
@@ -1328,7 +1316,7 @@ private struct FileInStatusSection: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
             } else {
-                Text("No file imported yet — pick one in Settings.")
+                Text("No file picked yet — pick one above.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }
@@ -1344,11 +1332,10 @@ private struct FileInStatusSection: View {
                 HStack(spacing: 6) {
                     Text("\(fanout.fileInRecordCount, format: .number.grouping(.never)) QSOs in file")
                         .font(.callout)
-                    switch settings.settings.fileInRole {
-                    case .compare:
-                        dryRunCountsText
+                    if settings.settings.fileInRole == .compare {
+                        checkCountsText
                             .font(.callout)
-                    case .ingest:
+                    } else {
                         Text("· \(fanout.fileInIngestPending, format: .number.grouping(.never)) pending · \(fanout.fileInIngestImported, format: .number.grouping(.never)) imported")
                             .font(.callout)
                     }
@@ -1356,9 +1343,8 @@ private struct FileInStatusSection: View {
                 disabledTargetHints
             }
             // The start button stays visible while a file with records is
-            // loaded — its label follows the live policy, so a dry run can
-            // be followed by an import all on the same records without
-            // re-picking the file.
+            // loaded. Compare starts the mandatory logbook check; the
+            // import follows only after the confirmation dialog.
             if fanout.fileInRecordCount > 0 {
                 Button(startLabel) {
                     NotificationCenter.default.post(name: .fileInStart, object: nil)
@@ -1366,7 +1352,7 @@ private struct FileInStatusSection: View {
             }
             switch settings.settings.fileInRole {
             case .compare:
-                Text(compareModeCaption)
+                Text("Mode: Compare — the file's QSOs are checked against the selected logbooks. Missing QSOs are imported only after you confirm; nothing is sent without your OK.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             case .ingest:
@@ -1380,8 +1366,24 @@ private struct FileInStatusSection: View {
                     .foregroundStyle(.red)
             }
         }
-        .padding(EdgeInsets(top: 12, leading: 16, bottom: 8, trailing: 16))
         .frame(maxWidth: .infinity, alignment: .leading)
+        .onChange(of: fanout.fileInDryRunReport) { report in
+            // The check finished: ask for the import when QSOs are
+            // missing. An errored check never offers an import.
+            guard let report, report.error == nil,
+                  !report.missingKeys.isEmpty else { return }
+            confirmImport = true
+        }
+        .confirmationDialog("Import missing QSOs?",
+                            isPresented: $confirmImport,
+                            titleVisibility: .visible) {
+            Button(importLabel) {
+                NotificationCenter.default.post(name: .fileInImportDelta, object: nil)
+            }
+            Button("Not now", role: .cancel) {}
+        } message: {
+            Text(confirmMessage)
+        }
     }
 
     /// Import-all hint: QSOs went pending while a cloud target is off —
@@ -1390,17 +1392,17 @@ private struct FileInStatusSection: View {
         if settings.settings.fileInRole == .compare {
             if !settings.settings.qrzEnabled && !settings.settings.clublogEnabled,
                fanout.pendingCount > 0 || fanout.clublogPendingCount > 0 {
-                Text("qrz.com and Clublog are off — the detected QSOs wait until a target is enabled.")
+                Text("qrz.com and Clublog are off — the missing QSOs wait until a logbook is switched on.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             } else {
                 if !settings.settings.qrzEnabled && fanout.pendingCount > 0 {
-                    Text("qrz.com is off — \(fanout.pendingCount, format: .number.grouping(.never)) QSO(s) wait until it is enabled.")
+                    Text("qrz.com is off — \(fanout.pendingCount, format: .number.grouping(.never)) QSO(s) wait until it is switched on.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
                 if !settings.settings.clublogEnabled && fanout.clublogPendingCount > 0 {
-                    Text("Clublog is off — \(fanout.clublogPendingCount, format: .number.grouping(.never)) QSO(s) wait until it is enabled.")
+                    Text("Clublog is off — \(fanout.clublogPendingCount, format: .number.grouping(.never)) QSO(s) wait until it is switched on.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -1412,45 +1414,37 @@ private struct FileInStatusSection: View {
     private var startLabel: String {
         switch settings.settings.fileInRole {
         case .compare:
-            switch settings.settings.fileInCompareUpload {
-            case .dryRun: return "Check logbook (dry run)"
-            case .importAll: return "Import all to the cloud logbooks"
-            }
+            return "Check logbooks for missing QSOs"
         case .ingest:
             return "Import into RUMlogNG"
         }
     }
 
-    /// The compare counts suffix: dry-run progress while checking, the
-    /// report's counts afterwards — nothing without a report (the shared
-    /// target counters live on the TX pages and the Routing view, not
-    /// here).
-    @ViewBuilder private var dryRunCountsText: some View {
+    /// The compare counts suffix: check progress while running, the
+    /// report's counts afterwards — nothing without a report (the
+    /// shared target counters live on the TX pages and the Routing
+    /// view, not here).
+    @ViewBuilder private var checkCountsText: some View {
         if fanout.fileInDryRunRunning {
-            Text("· checking logbook… \(fanout.fileInDryRunDone, format: .number.grouping(.never))/\(fanout.fileInDryRunTotal, format: .number.grouping(.never))")
+            Text("· checking logbooks… \(fanout.fileInDryRunDone, format: .number.grouping(.never))/\(fanout.fileInDryRunTotal, format: .number.grouping(.never))")
         } else if let report = fanout.fileInDryRunReport {
             let present = report.entries.filter { $0.presence == .present }.count
             let missing = report.entries.filter { $0.presence == .missing }.count
             let unchecked = report.entries.count - present - missing
-            Text("· \(present, format: .number.grouping(.never)) present · \(missing, format: .number.grouping(.never)) missing · \(unchecked, format: .number.grouping(.never)) not checked")
-        } else if !fanout.fileInImportKeys.isEmpty {
-            // The Import-all run's own QSOs — not the shared store's
-            // global counters.
-            let filtered = fanout.entries
-                .filter { fanout.fileInImportKeys.contains($0.record.dedupeKey) }
-            let pending = filtered.filter { $0.uploadState(for: "qrz")?.status == .pending }.count
-            let uploaded = filtered.filter { $0.uploadState(for: "qrz")?.status == .uploaded }.count
-            Text("· \(pending, format: .number.grouping(.never)) pending · \(uploaded, format: .number.grouping(.never)) uploaded")
+            Text("· \(present, format: .number.grouping(.never)) already in the logbook · \(missing, format: .number.grouping(.never)) missing · \(unchecked, format: .number.grouping(.never)) could not be checked")
         }
     }
 
-    private var compareModeCaption: String {
-        switch settings.settings.fileInCompareUpload {
-        case .importAll:
-            return "Mode: Compare — the file's QSOs are compared against the enabled cloud logbooks; the server reports what was missing (created) and what was already there (duplicate). Use only with a RUMlogNG ADIF export."
-        case .dryRun:
-            return "Mode: Compare, dry run — nothing is uploaded; the file's QSOs are looked up in the qrz.com logbook and the report shows what is already there and what is missing."
-        }
+    private var importLabel: String {
+        let count = fanout.fileInDryRunReport?.missingKeys.count ?? 0
+        return "Import \(count) QSO(s)"
+    }
+
+    private var confirmMessage: String {
+        guard let report = fanout.fileInDryRunReport else { return "" }
+        let names = report.targetNames.values.sorted().joined(separator: ", ")
+        let file = fanout.fileInFileName ?? "the file"
+        return "\(report.missingKeys.count) QSO(s) in \(file) are missing in the \(names) logbook. Import them now?"
     }
 
     private var modeLabel: String {
@@ -1469,7 +1463,7 @@ private struct FileInHistorySection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("Import history")
+                Text("Results")
                     .font(.headline)
                 Spacer()
                 Button(resetButtonLabel) { confirmReset = true }
@@ -1479,11 +1473,9 @@ private struct FileInHistorySection: View {
             switch settings.settings.fileInRole {
             case .compare:
                 if let report = fanout.fileInDryRunReport {
-                    dryRunReportList(report)
-                } else if !fanout.fileInImportKeys.isEmpty {
-                    importResultList
+                    checkResultList(report)
                 } else {
-                    Text("No results yet — pick a file and run it.")
+                    Text("No results yet — pick a file and check it.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -1512,8 +1504,6 @@ private struct FileInHistorySection: View {
                 }
             }
         }
-        .padding(EdgeInsets(top: 12, leading: 16, bottom: 16, trailing: 16))
-        .frame(maxWidth: .infinity, alignment: .leading)
         .confirmationDialog(
             resetDialogTitle,
             isPresented: $confirmReset,
@@ -1523,7 +1513,6 @@ private struct FileInHistorySection: View {
                 switch settings.settings.fileInRole {
                 case .compare:
                     fanout.clearDryRunReport()
-                    fanout.clearFileInImportKeys()
                 case .ingest:
                     NotificationCenter.default.post(name: .fileIngestReset, object: nil)
                 }
@@ -1532,7 +1521,7 @@ private struct FileInHistorySection: View {
         } message: {
             switch settings.settings.fileInRole {
             case .compare:
-                Text("The dry-run report and the import results view are cleared. The shared fan-out history is not touched.")
+                Text("The check report is cleared. QSOs already sent stay in the logbooks; the shared fan-out history is not touched.")
             case .ingest:
                 Text("The bridge forgets every QSO it has imported from files on this channel: importing the same file again adds the QSOs to RUMlogNG again — as duplicates.")
             }
@@ -1549,7 +1538,7 @@ private struct FileInHistorySection: View {
     private var resetDisabled: Bool {
         switch settings.settings.fileInRole {
         case .compare:
-            return fanout.fileInDryRunReport == nil && fanout.fileInImportKeys.isEmpty
+            return fanout.fileInDryRunReport == nil
         case .ingest:
             return fanout.fileInIngestPending == 0
                 && fanout.fileInIngestImported == 0
@@ -1583,10 +1572,12 @@ private struct FileInHistorySection: View {
         }
     }
 
-    /// The dry-run report list: shown until the next run replaces it.
-    /// One row per QSO with a presence dot per cloud target — green =
-    /// present, red = missing, gray = not checked.
-    @ViewBuilder private func dryRunReportList(_ report: FileInDryRunEngine.Report) -> some View {
+    /// The check result list: one row per QSO with a dot per logbook.
+    /// The dots start as the check's verdicts (green = already in the
+    /// logbook, red = missing, gray = not checked) and switch to the
+    /// live send states once the confirmed import runs (orange = being
+    /// sent, green = sent, red = failed).
+    @ViewBuilder private func checkResultList(_ report: FileInDryRunEngine.Report) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             if !report.notCheckedTargets.isEmpty {
                 Text("Not checked: \(report.notCheckedTargets.joined(separator: ", ")) — no logbook query yet.")
@@ -1617,11 +1608,11 @@ private struct FileInHistorySection: View {
                 ForEach(Array(dryRunRows(report).enumerated()), id: \.offset) { _, row in
                     HStack(spacing: 6) {
                         Circle()
-                            .fill(presenceColor(row.presence["qrz"]))
+                            .fill(dot(for: row.record, target: "qrz", presence: row.presence["qrz"]))
                             .frame(width: 8, height: 8)
                             .frame(width: 32, alignment: .leading)
                         Circle()
-                            .fill(presenceColor(row.presence["clublog"]))
+                            .fill(dot(for: row.record, target: "clublog", presence: row.presence["clublog"]))
                             .frame(width: 8, height: 8)
                             .frame(width: 44, alignment: .leading)
                         Text(row.record.call)
@@ -1635,6 +1626,9 @@ private struct FileInHistorySection: View {
                             .foregroundStyle(.secondary)
                     }
                 }
+                Text("Green: already in the logbook or sent. Red: missing or failed. Orange: being sent. Gray: not checked.")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
             }
         }
     }
@@ -1655,77 +1649,33 @@ private struct FileInHistorySection: View {
         return order.compactMap { byKey[$0] }
     }
 
-    /// Presence dot color: green = present, red = missing, gray = not
-    /// checked (no entry for the target, or the lookup could not decide).
-    private func presenceColor(_ presence: Presence?) -> Color {
+    /// One dot per logbook: the live send state while the import runs
+    /// (the fan-out store has a state for the target), otherwise the
+    /// check's verdict.
+    private func dot(for record: AdifRecord, target: String, presence: Presence?) -> Color {
+        if let state = fanoutEntriesByKey[record.dedupeKey]?.uploadState(for: target) {
+            switch state.status {
+            case .uploaded: return .green
+            case .pending: return .orange
+            case .failed: return .red
+            case .deleted, .skipped: return .gray
+            }
+        }
         switch presence {
         case .present: return .green
         case .missing: return .red
-        case .notVerifiable, .none: return .gray
+        case .notVerifiable, nil: return .gray
         }
     }
 
-    /// The Import-all results: the shared fan-out entries filtered to
-    /// exactly this file's QSOs — live upload states per target, same
-    /// dot language as the dry-run report.
-    @ViewBuilder private var importResultList: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
-                Text("qrz")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .frame(width: 32, alignment: .leading)
-                Text("clublog")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .frame(width: 44, alignment: .leading)
-                Spacer()
-            }
-            ForEach(fileInImportEntries, id: \.record.dedupeKey) { entry in
-                HStack(spacing: 6) {
-                    Circle()
-                        .fill(uploadDot(entry, tx: "qrz"))
-                        .frame(width: 8, height: 8)
-                        .frame(width: 32, alignment: .leading)
-                    Circle()
-                        .fill(uploadDot(entry, tx: "clublog"))
-                        .frame(width: 8, height: 8)
-                        .frame(width: 44, alignment: .leading)
-                    Text(entry.record.call)
-                        .font(.callout)
-                    Text("\(entry.record.band) \(entry.record.mode)")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Text(qsoTimestamp(entry.record))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
-        }
-    }
-
-    private var fileInImportEntries: [FanoutEntry] {
-        Array(fanout.entries
-            .filter { fanout.fileInImportKeys.contains($0.record.dedupeKey) }
-            .reversed())
-    }
-
-    /// Upload-state dot: green = uploaded, orange = pending, red =
-    /// failed, gray = deleted/unknown.
-    private func uploadDot(_ entry: FanoutEntry, tx: String) -> Color {
-        switch entry.uploadState(for: tx)?.status {
-        case .uploaded: return .green
-        case .pending: return .orange
-        case .failed: return .red
-        case .deleted, .none: return .gray
-        }
+    private var fanoutEntriesByKey: [String: FanoutEntry] {
+        Dictionary(fanout.entries.map { ($0.record.dedupeKey, $0) },
+                   uniquingKeysWith: { first, _ in first })
     }
 }
 
 private struct FileInSettingsView: View {
     @EnvironmentObject private var settings: SettingsStore
-    @EnvironmentObject private var fanout: FanoutStatusModel
 
     private var fileInRoleBinding: Binding<FileInRole> {
         Binding(
@@ -1734,22 +1684,10 @@ private struct FileInSettingsView: View {
         )
     }
 
-    private var fileInUploadBinding: Binding<FileInCompareUpload> {
-        Binding(
-            get: { settings.settings.fileInCompareUpload },
-            set: { settings.update(settings.settings.with(fileInCompareUpload: $0)) }
-        )
-    }
-
-    private var settingsModeCaption: String {
+    private var modeCaption: String {
         switch settings.settings.fileInRole {
         case .compare:
-            switch settings.settings.fileInCompareUpload {
-            case .importAll:
-                return "Import all: every QSO in the file is offered to the enabled cloud logbooks — qrz.com and Clublog update existing entries and import missing ones. Use only with a RUMlogNG ADIF export. Applies immediately, no restart."
-            case .dryRun:
-                return "Dry run: nothing is uploaded — the file's QSOs are looked up in the qrz.com logbook; the report shows what is already there and what is missing. Clublog cannot be checked yet. Applies immediately, no restart."
-            }
+            return "Compare: the file's QSOs are checked against the selected logbooks; missing QSOs are imported only after you confirm. Use it with a RUMlogNG ADIF export. Applies immediately, no restart."
         case .ingest:
             return "RUMlogNG Ingest: the file's QSOs are imported into RUMlogNG; duplicates are skipped. Use it for logs from other programs. Applies immediately, no restart."
         }
@@ -1759,23 +1697,60 @@ private struct FileInSettingsView: View {
         VStack(alignment: .leading, spacing: 20) {
             settingsSection("Mode") {
                 Picker("Mode", selection: fileInRoleBinding) {
-                    Text("Compare (qrz, clublog)").tag(FileInRole.compare)
+                    Text("Compare").tag(FileInRole.compare)
                     Text("RUMlogNG Ingest").tag(FileInRole.ingest)
                 }
                 .pickerStyle(.segmented)
-                if settings.settings.fileInRole == .compare {
-                    Picker("Upload", selection: fileInUploadBinding) {
-                        Text("Dry run").tag(FileInCompareUpload.dryRun)
-                        Text("Import all").tag(FileInCompareUpload.importAll)
-                    }
-                    .pickerStyle(.segmented)
-                }
-                Text(settingsModeCaption)
+                Text(modeCaption)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+            if settings.settings.fileInRole == .compare {
+                settingsSection("Logbooks") {
+                    FileInLogbookToggle(id: "qrz", name: "qrz.com", note: nil)
+                    FileInLogbookToggle(id: "clublog", name: "Clublog",
+                                        note: "Cannot be checked yet — the logbook query is coming.")
+                    Text("The file is checked against the selected logbooks; the others receive nothing from this file.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
         }
-        .padding(20)
+    }
+}
+
+/// One logbook row of the File-In check selection. A note disables the
+/// toggle — a logbook without a query cannot be checked, so it cannot
+/// be selected either.
+private struct FileInLogbookToggle: View {
+    let id: String
+    let name: String
+    let note: String?
+    @EnvironmentObject private var settings: SettingsStore
+
+    private var isOn: Binding<Bool> {
+        Binding(
+            get: { settings.settings.fileInCompareTargets.contains(id) },
+            set: { on in
+                var targets = settings.settings.fileInCompareTargets
+                if on { targets.insert(id) } else { targets.remove(id) }
+                settings.update(settings.settings.with(fileInCompareTargets: targets))
+            }
+        )
+    }
+
+    var body: some View {
+        Toggle(isOn: isOn) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name)
+                if let note {
+                    Text(note)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .disabled(note != nil)
     }
 }
 
