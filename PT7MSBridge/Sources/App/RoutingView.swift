@@ -1,18 +1,21 @@
 import SwiftUI
 
 /// Routing page (design doc "Routing-Visualisierung"): the full route at
-/// a glance as a Z-flow — RX sources (fldigi, UDP In) left, RUMlogNG as the SSOT
-/// hub in the center, the N1MM UDP broadcast channel below it, cloud
-/// targets right: fldigi ─▶ RUMlogNG ─▶ (UDP broadcast) ─▶ N1MM UDP ─▶
-/// qrz.com / clublog. The UDP In node's edges follow its live mode
-/// (Observe: none — log only; Ingest: ─▶ RUMlogNG; Routing: ─▶ the clouds
-/// directly, hub bypassed) and its card carries the mode badge.
-/// RUMlogNG has the dual role (TX target of the ingest, source of the
-/// broadcast) — the hub position shows both. Edges carry activity and
-/// health: gray when either endpoint is off, otherwise the worse endpoint
-/// severity — fed from the ChannelHealth providers, no second color
-/// mapping. The topology is fixed, so node positions are derived from the
-/// view size; no layout algorithm.
+/// a glance as a Z-flow — RX sources left (fldigi, File In, N1MM UDP,
+/// UDP In), RUMlogNG as the SSOT hub in the center, cloud targets right:
+/// fldigi ─▶ RUMlogNG ─▶ (UDP broadcast) ─▶ N1MM UDP ─▶ qrz.com /
+/// clublog. The UDP In node's edges follow its live mode (Observe: none
+/// — log only; Ingest: ─▶ RUMlogNG; Routing: ─▶ the clouds directly,
+/// hub bypassed) and its card carries the mode badge. The File In node
+/// sits directly below fldigi, active once a file is loaded; its edges
+/// follow the role too (Ingest: ─▶ RUMlogNG; Compare: ─▶ qrz.com only —
+/// Clublog follows with its query endpoint — bowing below the hub card,
+/// the bypass is by design). RUMlogNG has the dual role (TX target of
+/// the ingest, source of the broadcast) — the hub position shows both.
+/// Edges carry activity and health: gray when either endpoint is off,
+/// otherwise the worse endpoint severity — fed from the ChannelHealth
+/// providers, no second color mapping. The topology is fixed, so node
+/// positions are derived from the view size; no layout algorithm.
 struct RoutingView: View {
     @Binding var selection: SidebarItem?
     @EnvironmentObject private var status: StatusModel
@@ -25,18 +28,21 @@ struct RoutingView: View {
             GeometryReader { geo in
                 let w = geo.size.width
                 let h = geo.size.height
-                // Z-flow positions: the UDP listeners left (fldigi, UDP In,
-                // N1MM UDP — all inputs to the bridge), the hub center, the
-                // targets right. The broadcast edge (hub → N1MM UDP) reads
+                // Z-flow positions: the RX column left (fldigi, File In,
+                // N1MM UDP, UDP In — all inputs to the bridge), the hub center,
+                // the targets right. The broadcast edge (hub → N1MM UDP) reads
                 // backwards by design — the arrow carries the direction.
-                let fldigiPos = CGPoint(x: w * 0.14, y: h * 0.18)
-                let udpInPos = CGPoint(x: w * 0.14, y: h * 0.82)
+                let fldigiPos = CGPoint(x: w * 0.14, y: h * 0.12)
+                let fileInPos = CGPoint(x: w * 0.14, y: h * 0.36)
+                let udpPos = CGPoint(x: w * 0.14, y: h * 0.62)
+                let udpInPos = CGPoint(x: w * 0.14, y: h * 0.86)
                 let rumlogPos = CGPoint(x: w * 0.50, y: h * 0.30)
-                let udpPos = CGPoint(x: w * 0.14, y: h * 0.50)
                 let qrzPos = CGPoint(x: w * 0.86, y: h * 0.35)
                 let clublogPos = CGPoint(x: w * 0.86, y: h * 0.75)
 
                 let fldigi = status.channelHealth
+                let fileIn = fanout.fileInHealth()
+                let fileInRole = settings.settings.fileInRole
                 let udpIn = fanout.adifUdpHealth()
                 let udpInRole = settings.settings.adifUdpRole
                 let udp = fanout.udpHealth(clublogEnabled: settings.settings.clublogEnabled)
@@ -87,6 +93,26 @@ struct RoutingView: View {
                                         channel: udpIn.severity, target: clublog.severity).dotColor)
                     }
 
+                    // File In edges follow the live role (design doc
+                    // "ADIF-Rollen"): Ingest = into the hub like fldigi;
+                    // Compare = straight to the logbooks that can be
+                    // checked — qrz.com today, Clublog follows with its
+                    // query endpoint. The Compare edge bows below the hub
+                    // card: it bypasses RUMlogNG by design, and the arc
+                    // keeps it off the hub card.
+                    if fileInRole == .ingest {
+                        RoutingEdge(from: fileInPos, to: rumlogPos,
+                                    color: ChannelSeverity.ingestEdgeSeverity(
+                                        source: fileIn.severity,
+                                        targetRunning: status.rumlogRunning).dotColor)
+                    }
+                    if fileInRole == .compare {
+                        RoutingEdge(from: fileInPos, to: qrzPos,
+                                    color: ChannelSeverity.fanoutEdgeSeverity(
+                                        channel: fileIn.severity, target: qrz.severity).dotColor,
+                                    bow: 60)
+                    }
+
                     Text("RX")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.secondary)
@@ -98,6 +124,8 @@ struct RoutingView: View {
 
                     RoutingNode(health: fldigi,
                                 action: { selection = .fldigi }).position(fldigiPos)
+                    RoutingNode(health: fileIn, badge: fileInRole.shortLabel,
+                                action: { selection = .fileRX }).position(fileInPos)
                     RoutingNode(health: udpIn, badge: udpInRole.shortLabel,
                                 action: { selection = .adifUdp }).position(udpInPos)
                     RoutingNode(health: rumlog,
@@ -186,6 +214,10 @@ private struct RoutingEdge: View {
     let from: CGPoint
     let to: CGPoint
     let color: Color
+    /// Perpendicular control-point offset: a gentle bow keeps overlapping
+    /// edges distinguishable; a larger bow routes an edge past a card it
+    /// must not touch (the File-In Compare edge arcs below the hub).
+    var bow: CGFloat = 14
 
     var body: some View {
         let dx = to.x - from.x
@@ -199,10 +231,9 @@ private struct RoutingEdge: View {
         let start = CGPoint(x: from.x + ux * inset, y: from.y + uy * inset)
         let arrowTip = CGPoint(x: to.x - ux * inset, y: to.y - uy * inset)
         let lineEnd = CGPoint(x: arrowTip.x - ux * 10, y: arrowTip.y - uy * 10)
-        // Gentle bow perpendicular to the direction keeps overlapping
-        // edges distinguishable.
-        let control = CGPoint(x: (start.x + lineEnd.x) / 2 - uy * 14,
-                               y: (start.y + lineEnd.y) / 2 + ux * 14)
+        // The bow is perpendicular to the direction.
+        let control = CGPoint(x: (start.x + lineEnd.x) / 2 - uy * bow,
+                               y: (start.y + lineEnd.y) / 2 + ux * bow)
         ZStack {
             EdgeCurve(from: start, to: lineEnd, control: control)
                 .stroke(color, style: StrokeStyle(lineWidth: 2, lineCap: .round))

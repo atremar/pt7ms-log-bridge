@@ -137,6 +137,33 @@ final class FanoutStatusModel: ObservableObject {
         }
     }
 
+    /// Health provider for the File In channel (routing page node). A
+    /// pick-and-process channel has no "off" toggle: gray until a file
+    /// is loaded ("aktiv wenn Datei geladen"), green with the record
+    /// count, red with the parse error. The logbook check runs green
+    /// ("checking…") — its outcome lives on the channel page.
+    func fileInHealth() -> ChannelHealth {
+        if fileInDryRunRunning {
+            return .healthy(.fileRX, stateText: "checking…")
+        }
+        switch fileInState {
+        case .error(let message):
+            return ChannelHealth(id: .fileRX, severity: .attention,
+                                 stateText: "error", detailText: message,
+                                 statsText: nil, statsFailedText: nil)
+        case .parsing:
+            return .healthy(.fileRX, stateText: "parsing")
+        case .idle:
+            guard fileInRecordCount > 0 else {
+                return ChannelHealth(id: .fileRX, severity: .off, stateText: "no file",
+                                     detailText: nil, statsText: nil, statsFailedText: nil)
+            }
+            return .healthy(.fileRX, stateText: "\(fileInRecordCount) QSOs")
+        case .detected(let count):
+            return .healthy(.fileRX, stateText: "\(count) QSOs")
+        }
+    }
+
     // MARK: - Per-target accessors (UI providers stay channel-specific)
 
     var qrzAuthHalted: Bool { authHalts["qrz"] ?? false }

@@ -1,7 +1,7 @@
 ---
 title: DesignDoc — PT7MS Bridge
-version: '1.66'
-timestamp: '2026-12-26T08:13:22-0300'
+version: '1.67'
+timestamp: '2026-12-26T09:10:33-0300'
 type: design-doc
 created: '2026-12-12'
 author: meno
@@ -899,11 +899,18 @@ RX-Channels ──► Normalize ──► Dedupe ──(Ingest: SaveAdif)──�
   (**implementiert 24.12.2026** — `UdpIngestEngine` + Store-Instanz
   `udp-ingest.json` + Role-Feld `adifUdpRole` mit Live-Dispatch,
   202 Tests grün), 2. Role-Picker in den Settings (**implementiert
-  24.12.2026**), 3. Routing-Visualisierung (der
-  Z-Flow zeigt die konfigurierten Rollen und Kanten: Ingest-Listener
-  ─▶ RUMlogNG, RUMlogNG ─▶ Broadcast ─▶ Fan-out-Listener ─▶ Clouds;
-  Knoten spaltenbasiert, sobald eine Seite mehr als ~3 Knoten hat) —
-  noch offen.
+  24.12.2026**), 3. Routing-Visualisierung (**implementiert 26.12.2026**
+  — der Z-Flow zeigt alle Kanäle und die live konfigurierten Rollen:
+  RX-Spalte links (fldigi, File In, N1MM UDP, UDP In — File In direkt
+  unter fldigi, grau/„no file“ bis eine Datei geladen ist, dann grün
+  mit QSO-Zahl), RUMlogNG als Hub center, Clouds rechts; UDP-In-Kanten
+  je Mode (Observe: keine, Ingest: ─▶ RUMlogNG, Routing: ─▶ Clouds),
+  File-In-Kanten je Rolle (Ingest: ─▶ RUMlogNG; Compare: ─▶ qrz.com
+  allein — Clublog folgt mit dem Query-Endpoint —, als Bogen unter dem
+  Hub-Knoten vorbei, der Bypass ist das Design); Kantenfarben aus den
+  ChannelHealth-Severities (grau = Endpunkt aus, sonst die schlechtere
+  Severity), Knoten klickbar zur Kanalseite, Mode-Badges an UDP In und
+  File In).
 - **Phase 2 — UDP-Listener universalisieren (implementiert
   24.12.2026):** der bewährte N1MM-Listener (12060) läuft auf der
   universellen Klasse — `UdpBroadcastChannel` ist pro Instanz
