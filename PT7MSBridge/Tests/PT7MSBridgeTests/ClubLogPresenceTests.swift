@@ -17,8 +17,8 @@ final class ClubLogPresenceTests: XCTestCase {
     // MARK: - Request building
 
     func testQueryBodyBuildsOneFilterPerRecordWithTimeWindow() throws {
-        let body = try XCTUnwrap(
-            ClubLogTX.queryBody(records: [record("VK0IR")]))
+        let built = ClubLogTX.queryBody(records: [record("VK0IR")])
+        let body = try XCTUnwrap(built.data)
         let json = try XCTUnwrap(
             try JSONSerialization.jsonObject(with: body) as? [String: Any])
         let filters = try XCTUnwrap(json["filters"] as? [[String: Any]])
@@ -32,9 +32,51 @@ final class ClubLogPresenceTests: XCTestCase {
         XCTAssertEqual(filter["to"] as? String, "2026-01-02T14:08:00Z")
     }
 
-    func testQueryBodySkipsRecordsWithoutParsableTime() throws {
-        let body = ClubLogTX.queryBody(records: [record("VK0IR", time: "bogus")])
-        XCTAssertNil(body, "a record without a QSO time gets no filter")
+    func testQueryBodySkipsRecordsWithoutParsableTime() {
+        let built = ClubLogTX.queryBody(records: [record("VK0IR", time: "bogus")])
+        XCTAssertNil(built.data, "a record without a QSO time gets no filter")
+        XCTAssertEqual(built.reason, "no parsable QSO time in the batch (calls: VK0IR)")
+    }
+
+    // MARK: - Live-verified response shape (26.12.2026)
+
+    /// The query answer carries the contact time under `qsodate` and the
+    /// band as the meter number ("40") — both live-verified.
+    @MainActor
+    func testQueryResponseReadsQsodateAndBuildsCandidate() {
+        let body = Data("""
+        {"results":[{"filter":{"dxcall":"HB9HID/M"},"qsos":[{"qsoid":3354560003,"dxcall":"HB9HID/M","qsodate":"2026-12-26T23:31:18Z","band":"40","mode":"SSB"}]}]}
+        """.utf8)
+        let answers = ClubLogTX.parseQueryResponse(body, records: [record("HB9HID/M")])
+        XCTAssertNotNil(answers)
+        XCTAssertEqual(answers?.count, 1)
+        let candidate = answers?.first?.candidates.first
+        XCTAssertEqual(candidate?.qsoDate, "20261226")
+        XCTAssertEqual(candidate?.timeOn, "233118")
+        XCTAssertEqual(candidate?.band, "40")
+    }
+
+    @MainActor
+    func testBandsMatchToleratesMeterNumberShape() {
+        XCTAssertTrue(ClubLogTX.bandsMatch("40", "40m"))
+        XCTAssertTrue(ClubLogTX.bandsMatch("40m", "40"))
+        XCTAssertTrue(ClubLogTX.bandsMatch("40m", "40M"))
+        XCTAssertTrue(ClubLogTX.bandsMatch("70cm", "70cm"))
+        // No false match across the meter-number boundary: "70cm" must
+        // never equal a plain "70" (that would be 70 m).
+        XCTAssertFalse(ClubLogTX.bandsMatch("70cm", "70"))
+        XCTAssertFalse(ClubLogTX.bandsMatch("20m", "40m"))
+    }
+
+    @MainActor
+    func testClassifyQueryToleratesMeterNumberBand() {
+        let record = AdifRecord(call: "HB9HID/M", qsoDate: "20261226", timeOn: "233118",
+                                band: "40m", mode: "SSB", rawFields: [:])
+        let candidate = AdifRecord(call: "HB9HID/M", qsoDate: "20261226", timeOn: "233118",
+                                   band: "40", mode: "SSB", rawFields: [:])
+        let answers = [ClubLogTX.QueryAnswer(candidates: [candidate])]
+        let results = ClubLogTX.classifyQuery(records: [record], answers: answers)
+        XCTAssertEqual(results.first?.presence, .present)
     }
 
     // MARK: - Response decoding

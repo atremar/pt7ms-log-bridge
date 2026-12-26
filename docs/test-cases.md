@@ -1,7 +1,7 @@
 ---
 title: Test Cases — PT7MS Bridge
-version: '1.6'
-timestamp: '2026-12-26T20:34:43-0300'
+version: '1.8'
+timestamp: '2026-12-26T20:56:54-0300'
 type: test-plan
 created: '2026-12-26'
 author: meno
@@ -372,8 +372,8 @@ QSOs, die sicher in den Clouds sind (aus Phase 2), und neuen QSOs.
 **Ziel:** der Komplett-Durchlauf der Dreier-Sequenz.
 
 **Schritte:** (nur sinnvoll, wenn die Clouds noch leer sind — sonst T4.2)
-Datei wählen → „N QSOs detected" → „Check logbooks for missing QSOs" →
-Report lesen → Bestätigungsdialog „Import N QSO(s)?" → Import.
+Datei wählen → „N QSOs detected“ → „Check logbooks for missing QSOs“ →
+Report lesen → **Import-Button im Report** → Import.
 
 **Erwartet:** Check read-only (kein Upload, keine Dedupe-Writes — bridge.log
 zeigt nur FETCH/Query); Report: alle QSOs missing (rote Dots); nach dem
@@ -381,7 +381,11 @@ Import: genau die fehlenden QSOs in qrz UND clublog; die Ergebnis-Dots
 morphen zu den Live-Sendezuständen (uploaded); `present`-QSOs werden nicht
 angerührt.
 
-**Ergebnis:** ☐ offen
+**Ergebnis:** ✔ bestanden (26.12.2026) — Check read-only, Report alle
+missing, Delta-Import in beide Logbücher. UX-Befund: der auto-präsente
+Bestätigungsdialog kam nur 1x, war bei Fokusverlust leer und hing nicht am
+Report → durch den persistenten Import-Button im Report ersetzt
+(26.12.2026).
 
 ### T4.2 Teilbestand → korrektes Delta
 
@@ -472,7 +476,12 @@ Decoder das Response-Shape missversteht: das Roh-Sample aus dem bridge.log
 sichern und den Decoder fixen (1–2 Zeilen). **Nach Verifikation:** die
 Clublog-Kante in der Routing-Visualisierung ergänzen (fehlt bewusst).
 
-**Ergebnis:** ☐ offen
+**Ergebnis:** ✔ bestanden (26.12.2026) — der erste Live-Lauf entlarvte
+die Bugs: die Antwort trägt `qsodate` (der Decoder las `datetime` →
+Kandidaten ohne Zeit) und das Band als Meter-Nummer „40“ (Match gegen
+„40m“ scheiterte). Beides gefixt (Decoder + `bandsMatch`), Diagnose-Logs
+(Kandidaten je Filter + Roh-Sample) bleiben. Retest: Clublog-Spalte
+zeigt present für die hochgeladenen QSOs.
 
 ---
 

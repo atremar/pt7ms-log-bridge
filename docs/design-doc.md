@@ -1,7 +1,7 @@
 ---
 title: DesignDoc — PT7MS Bridge
-version: '1.74'
-timestamp: '2026-12-26T20:21:14-0300'
+version: '1.76'
+timestamp: '2026-12-26T20:56:54-0300'
 type: design-doc
 created: '2026-12-12'
 author: meno
@@ -265,9 +265,13 @@ Stand v1.2 nach Live-Feedback:
     missing QSOs“) löst den Lauf aus; das Datei-Wählen allein importiert
     nichts. 1. Der Check läuft immer zuerst (Read-only, kein Upload,
     keine Dedupe-Writes). 2. Der Report landet in der Ergebnis-Liste.
-    3. Bei fehlenden QSOs fragt der Bestätigungsdialog „Import N
-    QSO(s)?“ — erst der Klick auf „Import“ startet den Delta-Import
-    (nur die QSOs, die dem Ziel nachweislich fehlen). Die Records
+    3. Bei fehlenden QSOs bietet der Report den Import-Button („Import N
+    missing QSO(s)“) — sichtbar, solange der Report steht und der Import
+    noch nicht lief; der Klick startet den Delta-Import (nur die QSOs,
+    die dem Ziel nachweislich fehlen). Der auto-präsente
+    Bestätigungsdialog (26.12. vormittags) kam nur 1x, war bei
+    Fokusverlust leer und hing nicht am Report — durch den Button
+    ersetzt. Die Records
     bleiben geladen, bis eine neue Datei gewählt wird; ein wiederholter
     Start ist ungefährlich (die Dedupe-Ebenen überspringen Bekanntes).
     Disabled-Targets werden auf der Seite benannt.
@@ -1089,5 +1093,10 @@ RX-Channels ──► Normalize ──► Dedupe ──(Ingest: SaveAdif)──�
    sendet nur nachweislich fehlende QSOs (siehe Upload-Invariante).
    ~~Club-Log-Query-Endpoint~~ → implementiert 26.12.2026
    (`POST /logs/{call}/qsos/query`, siehe „Cloud-TX: Club Log“);
-   offen: das Response-Shape live verifizieren (Decoder-Fallback
-   loggt das Roh-Sample).
+   **Response-Shape live verifiziert (26.12.2026, Roh-Sample im
+   bridge.log):** die Antwort trägt die Kontaktzeit unter `qsodate`
+   (ISO 8601) und das Band als Meter-Nummer („40“ statt „40m“) — der
+   Decoder liest jetzt `qsodate` (`datetime` als Fallback) und der
+   Band-Vergleich toleriert die Meter-Nummern-Form (`bandsMatch`,
+   „70cm“ matcht bewusst nicht gegen „70“). Diagnose-Logging bleibt:
+   Kandidaten je Filter + Roh-Sample.

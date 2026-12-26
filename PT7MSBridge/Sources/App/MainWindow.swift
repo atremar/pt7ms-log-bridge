@@ -1347,7 +1347,6 @@ private struct FileInChannelDetailView: View {
 private struct FileInStatusSection: View {
     @EnvironmentObject private var fanout: FanoutStatusModel
     @EnvironmentObject private var settings: SettingsStore
-    @State private var confirmImport = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -1400,7 +1399,7 @@ private struct FileInStatusSection: View {
             }
             // The start button stays visible while a file with records is
             // loaded. Compare starts the mandatory logbook check; the
-            // import follows only after the confirmation dialog.
+            // import follows via the report's Import button.
             if fanout.fileInRecordCount > 0 {
                 Button(startLabel) {
                     NotificationCenter.default.post(name: .fileInStart, object: nil)
@@ -1408,7 +1407,7 @@ private struct FileInStatusSection: View {
             }
             switch settings.settings.fileInRole {
             case .compare:
-                Text("Mode: Compare — the file's QSOs are checked against the selected logbooks. Missing QSOs are imported only after you confirm; nothing is sent without your OK.")
+                Text("Mode: Compare — the file's QSOs are checked against the selected logbooks. The report offers the import of missing QSOs as a button; nothing is sent without your OK.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             case .ingest:
@@ -1427,23 +1426,6 @@ private struct FileInStatusSection: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .onChange(of: fanout.fileInDryRunReport) { report in
-            // The check finished: ask for the import when QSOs are
-            // missing. An errored check never offers an import.
-            guard let report, report.error == nil,
-                  !report.missingKeys.isEmpty else { return }
-            confirmImport = true
-        }
-        .confirmationDialog("Import missing QSOs?",
-                            isPresented: $confirmImport,
-                            titleVisibility: .visible) {
-            Button(importLabel) {
-                NotificationCenter.default.post(name: .fileInImportDelta, object: nil)
-            }
-            Button("Not now", role: .cancel) {}
-        } message: {
-            Text(confirmMessage)
-        }
     }
 
     /// The ingest pipeline block (role RUMlogNG Ingest): TCC badge, error,
@@ -1525,18 +1507,6 @@ private struct FileInStatusSection: View {
             let unchecked = report.entries.count - present - missing
             Text("· \(present, format: .number.grouping(.never)) already in the logbook · \(missing, format: .number.grouping(.never)) missing · \(unchecked, format: .number.grouping(.never)) could not be checked")
         }
-    }
-
-    private var importLabel: String {
-        let count = fanout.fileInDryRunReport?.missingKeys.count ?? 0
-        return "Import \(count) QSO(s)"
-    }
-
-    private var confirmMessage: String {
-        guard let report = fanout.fileInDryRunReport else { return "" }
-        let names = report.targetNames.values.sorted().joined(separator: ", ")
-        let file = fanout.fileInFileName ?? "the file"
-        return "\(report.missingKeys.count) QSO(s) in \(file) are missing in the \(names) logbook. Import them now?"
     }
 
     private var modeLabel: String {
@@ -1718,9 +1688,17 @@ private struct FileInHistorySection: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-                Text("Green: already in the logbook or sent. Red: missing or failed. Orange: being sent. Gray: not checked.")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
+                // The import offer lives with the report (26.12.2026): a
+                // persistent button instead of the 1x-only confirmation
+                // dialog (which came up empty on focus loss). Re-running
+                // the check or Clear report… re-arms it.
+                if report.error == nil, !report.missingKeys.isEmpty,
+                   !fanout.fileInDeltaImportDone {
+                    Button("Import \(report.missingKeys.count, format: .number.grouping(.never)) missing QSO(s)") {
+                        fanout.fileInDeltaImportDone = true
+                        NotificationCenter.default.post(name: .fileInImportDelta, object: nil)
+                    }
+                }
             }
         }
     }

@@ -418,9 +418,12 @@ final class ClubLogTX: CloudTXChannel, DeleteMirroringTX, PresenceCheckingTX {
             } catch {
                 BridgeLog.shared.error("Clublog check pacing interrupted: \(error.localizedDescription)")
             }
-            guard let body = Self.queryBody(records: batch) else {
+            let built = Self.queryBody(records: batch)
+            guard let body = built.data else {
+                let reason = built.reason ?? "unknown reason"
+                BridgeLog.shared.error("Clublog check: query not built (\(reason)).")
                 if report.error == nil {
-                    report.error = "Failed to encode the Clublog query body"
+                    report.error = "Clublog query not built: \(reason)"
                 }
                 report.results += batch.map { PresenceResult(record: $0, presence: .notVerifiable) }
                 done += batch.count
@@ -435,6 +438,16 @@ final class ClubLogTX: CloudTXChannel, DeleteMirroringTX, PresenceCheckingTX {
                     report.results += batch.map { PresenceResult(record: $0, presence: .notVerifiable) }
                     BridgeLog.shared.error("Clublog check: log \(callsign) not checked (\(failure)).")
                 } else if let answers = Self.parseQueryResponse(data, records: batch) {
+                    // Live verification (design doc Offener Punkt 7): the
+                    // candidate count per filter plus a trimmed raw sample —
+                    // filter effectiveness vs. local match failures are
+                    // exactly what this phase must separate.
+                    let perFilter = zip(batch, answers)
+                        .map { "\($0.call)→\($1.candidates.count)" }
+                        .joined(separator: ", ")
+                    let sample = String(decoding: data.prefix(300), as: UTF8.self)
+                    BridgeLog.shared.info(
+                        "Clublog check: candidates per filter [\(perFilter)] — sample: \(sample)")
                     report.results += Self.classifyQuery(records: batch, answers: answers)
                     BridgeLog.shared.info(
                         "Clublog check: \(batch.count) QSO(s) in log \(callsign) — " +
@@ -464,8 +477,10 @@ final class ClubLogTX: CloudTXChannel, DeleteMirroringTX, PresenceCheckingTX {
     /// Query request body: one filter per record — dxcall, band, mode and a
     /// from/to window around the QSO's time (ISO 8601 UTC). Static for unit
     /// tests. Records without a parsable QSO time get no filter — the
-    /// caller classifies them not verifiable.
-    static func queryBody(records: [AdifRecord]) -> Data? {
+    /// caller classifies them not verifiable. Returns the body, or the
+    /// reason it could not be built (no parsable QSO time in the batch, or
+    /// an encode failure — the caller logs the reason verbatim).
+    static func queryBody(records: [AdifRecord]) -> (data: Data?, reason: String?) {
         struct Body: Encodable {
             var filters: [Filter]
         }
@@ -487,8 +502,14 @@ final class ClubLogTX: CloudTXChannel, DeleteMirroringTX, PresenceCheckingTX {
                                   from: Self.isoStamp.string(from: from),
                                   to: Self.isoStamp.string(from: to)))
         }
-        guard !filters.isEmpty else { return nil }
-        return try? JSONEncoder().encode(Body(filters: filters))
+        guard !filters.isEmpty else {
+            return (nil, "no parsable QSO time in the batch (calls: \(records.map(\.call).joined(separator: ", ")))")
+        }
+        do {
+            return (try JSONEncoder().encode(Body(filters: filters)), nil)
+        } catch {
+            return (nil, "JSON encode failed: \(error.localizedDescription)")
+        }
     }
 
     /// ISO 8601 UTC formatter for the query window ("2026-01-02T14:03:00Z").
@@ -564,6 +585,10 @@ final class ClubLogTX: CloudTXChannel, DeleteMirroringTX, PresenceCheckingTX {
             var qsoid: Int?
             var dxcall: String?
             var call: String?
+            /// Live-verified 26.12.2026: the query answer carries the
+            /// contact time under `qsodate` ("2026-12-26T23:31:18Z");
+            /// `datetime` stays as a shape fallback.
+            var qsodate: String?
             var datetime: String?
             var band: String?
             var mode: String?
@@ -574,7 +599,7 @@ final class ClubLogTX: CloudTXChannel, DeleteMirroringTX, PresenceCheckingTX {
         }
         func candidate(_ qso: QSO) -> AdifRecord? {
             guard let call = qso.dxcall ?? qso.call, !call.isEmpty else { return nil }
-            let (date, time) = Self.queryDateTimeParts(qso.datetime)
+            let (date, time) = Self.queryDateTimeParts(qso.qsodate ?? qso.datetime)
             var fields: [String: String] = [:]
             if let qsoid = qso.qsoid { fields["APP_CLUBLOG_QSOID"] = String(qsoid) }
             if let band = qso.band { fields["BAND"] = band }
@@ -630,14 +655,31 @@ final class ClubLogTX: CloudTXChannel, DeleteMirroringTX, PresenceCheckingTX {
             let present = answer.candidates.contains { candidate in
                 Self.baseCall(candidate.call) == Self.baseCall(record.call)
                     && (candidate.qsoDate.isEmpty || candidate.qsoDate == record.qsoDate)
-                    && (candidate.band.isEmpty
-                        || candidate.band.caseInsensitiveCompare(record.band) == .orderedSame)
+                    && (candidate.band.isEmpty || Self.bandsMatch(candidate.band, record.band))
                     && (candidate.mode.isEmpty
                         || candidate.mode.caseInsensitiveCompare(record.mode) == .orderedSame)
                     && Self.timeMatches(candidate.timeOn, record.timeOn)
             }
             return PresenceResult(record: record, presence: present ? .present : .missing)
         }
+    }
+
+    /// Band comparison tolerant to the query answer's meter-number shape:
+    /// Clublog returns "40" where ADIF writes "40m" (live-verified
+    /// 26.12.2026). Strips a trailing "m" from both sides when the
+    /// remainder is all digits ("70cm" passes through — no false match
+    /// against a plain "70"). Internal for unit tests.
+    static func bandsMatch(_ a: String, _ b: String) -> Bool {
+        if a.caseInsensitiveCompare(b) == .orderedSame { return true }
+        return Self.meterNumber(a) == Self.meterNumber(b)
+    }
+
+    private static func meterNumber(_ band: String) -> String {
+        let lower = band.lowercased()
+        guard lower.hasSuffix("m") else { return lower }
+        let prefix = lower.dropLast()
+        guard !prefix.isEmpty, prefix.allSatisfy(\.isNumber) else { return lower }
+        return String(prefix)
     }
 
     /// Contact-time match within the tolerance, tolerating "HHmm" vs

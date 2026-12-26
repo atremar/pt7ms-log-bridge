@@ -120,6 +120,10 @@ final class FanoutStatusModel: ObservableObject {
     @Published var fileInDryRunDone = 0
     @Published var fileInDryRunTotal = 0
     @Published var fileInDryRunReport: FileInDryRunEngine.Report?
+    /// The Compare report's import offer: true once the delta import ran
+    /// for the current report — the Import button hides afterwards. A new
+    /// check (new report) or Clear report… re-arms it.
+    @Published var fileInDeltaImportDone = false
 
     func applyDryRunRunning(_ running: Bool) {
         fileInDryRunRunning = running
@@ -136,6 +140,7 @@ final class FanoutStatusModel: ObservableObject {
 
     func applyDryRunReport(_ report: FileInDryRunEngine.Report) {
         fileInDryRunReport = report
+        fileInDeltaImportDone = false
     }
 
     /// The Compare mode's "Clear report…": drops the in-memory dry-run
@@ -143,6 +148,7 @@ final class FanoutStatusModel: ObservableObject {
     /// on the Routing page.
     func clearDryRunReport() {
         fileInDryRunReport = nil
+        fileInDeltaImportDone = false
     }
 
     /// Health provider for the ADIF UDP observation channel (mirrors
