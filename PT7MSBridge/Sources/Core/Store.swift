@@ -108,7 +108,7 @@ struct AppSettings: Codable, Equatable {
         logTimestampUTC: true,
         rumlogAutostart: false,
         fileInRole: .compare,
-        fileInCompareTargets: ["qrz"],
+        fileInCompareTargets: ["qrz", "clublog"],
         adifUdpEnabled: false,
         adifUdpPort: 2333,
         adifUdpArchiveEnabled: false,
@@ -124,7 +124,7 @@ struct AppSettings: Codable, Equatable {
          logTimestampUTC: Bool,
          rumlogAutostart: Bool = false,
          fileInRole: FileInRole = .compare,
-         fileInCompareTargets: Set<String> = ["qrz"],
+         fileInCompareTargets: Set<String> = ["qrz", "clublog"],
          adifUdpEnabled: Bool = false, adifUdpPort: Int = 2333,
          adifUdpArchiveEnabled: Bool = false,
          adifUdpArchivePath: String = "~/Documents/PT7MSbridge/archive/udp-in",
@@ -288,8 +288,39 @@ struct AppSettings: Codable, Equatable {
         URL(fileURLWithPath: (udpArchivePath as NSString).expandingTildeInPath)
     }
 
+    /// The adifUdpArchiveDirURL as an absolute URL (~ expanded).
     var adifUdpArchiveDirURL: URL {
         URL(fileURLWithPath: (adifUdpArchivePath as NSString).expandingTildeInPath)
+    }
+
+    /// Names of the fields that differ between two settings snapshots —
+    /// the settings-change log line reports these instead of dumping the
+    /// whole struct. New fields extend this list by one line.
+    func changedKeys(vs other: AppSettings) -> [String] {
+        var keys: [String] = []
+        if archiveIngest != other.archiveIngest { keys.append("archiveIngest") }
+        if udpArchiveEnabled != other.udpArchiveEnabled { keys.append("udpArchiveEnabled") }
+        if udpArchivePath != other.udpArchivePath { keys.append("udpArchivePath") }
+        if verifyImports != other.verifyImports { keys.append("verifyImports") }
+        if fldigiLogPath != other.fldigiLogPath { keys.append("fldigiLogPath") }
+        if bridgeLogPath != other.bridgeLogPath { keys.append("bridgeLogPath") }
+        if archivePath != other.archivePath { keys.append("archivePath") }
+        if clearSourceAfterImport != other.clearSourceAfterImport { keys.append("clearSourceAfterImport") }
+        if fldigiEnabled != other.fldigiEnabled { keys.append("fldigiEnabled") }
+        if udpPort != other.udpPort { keys.append("udpPort") }
+        if udpEnabled != other.udpEnabled { keys.append("udpEnabled") }
+        if adifUdpEnabled != other.adifUdpEnabled { keys.append("adifUdpEnabled") }
+        if adifUdpPort != other.adifUdpPort { keys.append("adifUdpPort") }
+        if adifUdpArchiveEnabled != other.adifUdpArchiveEnabled { keys.append("adifUdpArchiveEnabled") }
+        if adifUdpArchivePath != other.adifUdpArchivePath { keys.append("adifUdpArchivePath") }
+        if adifUdpRole != other.adifUdpRole { keys.append("adifUdpRole") }
+        if qrzEnabled != other.qrzEnabled { keys.append("qrzEnabled") }
+        if clublogEnabled != other.clublogEnabled { keys.append("clublogEnabled") }
+        if logTimestampUTC != other.logTimestampUTC { keys.append("logTimestampUTC") }
+        if rumlogAutostart != other.rumlogAutostart { keys.append("rumlogAutostart") }
+        if fileInRole != other.fileInRole { keys.append("fileInRole") }
+        if fileInCompareTargets != other.fileInCompareTargets { keys.append("fileInCompareTargets") }
+        return keys
     }
 }
 

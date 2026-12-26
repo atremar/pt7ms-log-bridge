@@ -1,7 +1,7 @@
 ---
 title: DesignDoc — PT7MS Bridge
-version: '1.68'
-timestamp: '2026-12-26T09:23:13-0300'
+version: '1.70'
+timestamp: '2026-12-26T10:00:34-0300'
 type: design-doc
 created: '2026-12-12'
 author: meno
@@ -443,6 +443,19 @@ synchron, Netzwerk läuft im eigenen Task:
   fehlende qsoids existieren (`POST /logs/{call}/qsos/query`,
   `GET /logs/{call}/qsos`, `APP_CLUBLOG_QSOID` im Export) — von der
   Bridge bewusst nicht genutzt (SSOT, siehe Delete-Mirroring).
+- **Query-Endpoint (File-In-Compare, implementiert 26.12.2026):**
+  `POST /logs/{call}/qsos/query` — 1–100 Filter pro Request, jeder
+  Filter braucht `dxcall` (optional `band` in Metern, `mode` als
+  ADIF-String, `from`/`to` ISO 8601 UTC); die Antwort liefert pro
+  Filter die Treffer mit qsoid, max. 100 pro Filter. Die Bridge
+  sendet einen Filter pro Datei-QSO (dxcall+band+mode, ±5-min-Fenster
+  um die QSO-Zeit — Band/Mode im Filter halten die Antwort klein, die
+  100er-Cap greift praktisch nie; greift sie doch: notVerifiable,
+  gleiche Ehrlichkeitsregel wie der QRZ-Seiten-Cap). Response-Shape:
+  Decoder akzeptiert Array- und Wrapper-Form (`qsos`/`results` pro
+  Filter); eine unverständliche Antwort loggt ein gekürztes Roh-Sample
+  in den Bridge-Log und wird notVerifiable — das Shape ist live zu
+  verifizieren (OpenAPI-Referenz ist login-gated).
 - **Queue:** strikt sequenziell, ein INSERT pro QSO, Pacing 1,2 s,
   Timeout 15 s. Limits (23.12.2026 verifiziert): 60 req/min API-weit
   (aktuelle UTC-Minute), 500 general/day, 10.000 QSO-Upload-Requests/
@@ -732,10 +745,16 @@ RX-Channels ──► Normalize ──► Dedupe ──(Ingest: SaveAdif)──�
     RUMlogNG-ADIF-Export nutzen, die Caption warnt).
     *RUMlogNG Ingest* — die Datei-QSOs → eigener Store
     (`file-ingest.json`) → SaveAdif nach RUMlogNG (der Rückimport für
-    fremde Logs; UX vollständig seit 26.12.2026 — TCC-Badge,
-    RUMlogNG-not-running-Hinweis, Fehleranzeige und „Send pending
-    now“ wie UDP In). Drag&Drop und Cabrillo-Parser: offen
-    (Backlog).
+    fremde Logs; **der Loop schließt sich wie bei UDP-In über den
+    Broadcast: RUMlogNG sendet die importierten QSOs zurück, der
+    Fan-out-Listener routet sie in die Clouds — kein Kanal muss dafür
+    deaktiviert werden; wer den Upload nicht will, schaltet die
+    Cloud-Logbücher aus (die QSOs bleiben dann pending), die
+    Dedupe-Schichten (Fan-out-Store, RUMlogNG „No Dupes“, Echo-Regeln
+    je Ingest-Store) fangen jedes Echo**; UX vollständig seit
+    26.12.2026 — TCC-Badge, RUMlogNG-not-running-Hinweis, Fehleranzeige
+    und „Send pending now“ wie UDP In). Drag&Drop und Cabrillo-Parser:
+    offen (Backlog).
   - *Cabrillo-Datei* — Contest-Log-Import, Parser wandelt in Records.
   - *UDP N1MM* — ContactInfo (XML), Port konfigurierbar (N1MM-Default
     12060), Quelle: RUMlogNG-Broadcast — **implementiert
@@ -833,13 +852,16 @@ RX-Channels ──► Normalize ──► Dedupe ──(Ingest: SaveAdif)──�
   (nachweislich da — nichts senden), `notVerifiable` wird nicht
   gesendet (keine Abwesenheit nachgewiesen), nicht geprüfte Targets
   erhalten nichts (neuer Status `skipped` — blockt Upload und
-  Enable-Backfill; Club Log fällt bis zum Query-Endpoint ganz aus
-  dem Compare-Flow, Backlog). Deleted-Entries werden nie
-  wiederbelebt (keine Resurrektion gelöschter QSOs). Damit ist das
-  Replace-/Downgrade-Risiko konstruktiv ausgeschlossen: gesendet wird
-  nur nachweislich Fehlendes. Die Logbuch-Auswahl (Toggle je
-  TX-Provider) schmälert die prüfenden Ziele — ein File, viele
-  Provider: ein Durchlauf prüft alle ausgewählten gleichzeitig.
+  Enable-Backfill). Deleted-Entries werden nie wiederbelebt (keine
+  Resurrektion gelöschter QSOs). Damit ist das Replace-/Downgrade-
+  Risiko konstruktiv ausgeschlossen: gesendet wird nur nachweislich
+  Fehlendes. Die Logbuch-Auswahl (Toggle je TX-Provider) schmälert
+  die prüfenden Ziele — ein File, viele Provider: ein Durchlauf
+  prüft alle ausgewählten gleichzeitig. **Clublog-Check seit
+  26.12.2026 live:** `ClubLogTX` implementiert
+  `PresenceCheckingTX` über den Query-Endpoint (siehe „Cloud-TX:
+  Club Log“), Default-Auswahl ist qrz+clublog; das Response-Shape
+  ist live zu verifizieren (Decoder-Log-Fallback ist eingebaut).
 - **ADIF-Rollen statt universellem Routing (Entscheidung 23.12.2026):**
   Die Bridge ist strukturell eine Routing Engine (Channel-Protokolle,
   Hub-and-Spoke), aber bewusst KEIN freies n:n-Routing — RUMlogNG
@@ -1049,5 +1071,8 @@ RX-Channels ──► Normalize ──► Dedupe ──(Ingest: SaveAdif)──�
 7. ~~File-In-Compare-Upload-Picker~~ → implementiert 25.12.2026,
    **26.12.2026 abgelöst:** der Upload-Picker ist entfernt — der
    Check läuft immer (obligatorisch), der bestätigte Delta-Import
-   sendet nur nachweislich fehlende QSOs (siehe Upload-Invariante);
-   Club Log folgt mit dem Query-Endpoint (Backlog).
+   sendet nur nachweislich fehlende QSOs (siehe Upload-Invariante).
+   ~~Club-Log-Query-Endpoint~~ → implementiert 26.12.2026
+   (`POST /logs/{call}/qsos/query`, siehe „Cloud-TX: Club Log“);
+   offen: das Response-Shape live verifizieren (Decoder-Fallback
+   loggt das Roh-Sample).

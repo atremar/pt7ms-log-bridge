@@ -70,7 +70,7 @@ final class FileInDryRunTests: XCTestCase {
         """
         let settings = try? JSONDecoder().decode(AppSettings.self, from: Data(legacy.utf8))
         XCTAssertNotNil(settings)
-        XCTAssertEqual(settings?.fileInCompareTargets, ["qrz"])
+        XCTAssertEqual(settings?.fileInCompareTargets, ["qrz", "clublog"])
     }
 
     func testLegacyFileInCompareUploadKeyIsIgnored() {
@@ -80,7 +80,7 @@ final class FileInDryRunTests: XCTestCase {
         {"qrzEnabled":false,"fileInCompareUpload":"dryRun"}
         """
         let settings = try? JSONDecoder().decode(AppSettings.self, from: Data(legacy.utf8))
-        XCTAssertEqual(settings?.fileInCompareTargets, ["qrz"])
+        XCTAssertEqual(settings?.fileInCompareTargets, ["qrz", "clublog"])
     }
 
     // MARK: - Engine
@@ -95,7 +95,8 @@ final class FileInDryRunTests: XCTestCase {
             PresenceResult(record: record("HB9XYZ"), presence: .missing),
         ]))
         SettingsStore.shared.update(
-            AppSettings.default.with(udpEnabled: false, qrzEnabled: true, clublogEnabled: true))
+            AppSettings.default.with(udpEnabled: false, qrzEnabled: true, clublogEnabled: true,
+                                     fileInCompareTargets: ["qrz"]))
         let engine = FanoutEngine(store: store, channel: .n1mmFanoutListener(), targets: [
             FanoutEngine.FanoutTarget(id: "qrz", displayName: "QRZ", tx: stub,
                                       isEnabled: { $0.qrzEnabled }, supportsDeletes: false,
@@ -153,7 +154,8 @@ final class FileInDryRunTests: XCTestCase {
             .appendingPathComponent(UUID().uuidString + ".json")
         defer { try? FileManager.default.removeItem(at: tempURL) }
         SettingsStore.shared.update(
-            AppSettings.default.with(udpEnabled: false, qrzEnabled: false, clublogEnabled: true))
+            AppSettings.default.with(udpEnabled: false, qrzEnabled: false, clublogEnabled: true,
+                                     fileInCompareTargets: []))
         let engine = FanoutEngine(store: FanoutStore(fileURL: tempURL),
                                   channel: .n1mmFanoutListener(), targets: [
             FanoutEngine.FanoutTarget(id: "clublog", displayName: "Clublog", tx: ClubLogTX(),
@@ -171,16 +173,21 @@ final class FileInDryRunTests: XCTestCase {
         XCTAssertNotNil(report?.error)
     }
 
+    /// Clublog is now presence-capable: a selected Clublog target is
+    /// checked (here with a stub), and the report names it.
     func testDryRunWithSelectedIncapableTargetNamesItNotChecked() async throws {
         let tempURL = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString + ".json")
         defer { try? FileManager.default.removeItem(at: tempURL) }
+        let stub = StubPresenceTX(report: PresenceReport(results: [
+            PresenceResult(record: record("HB9ABC"), presence: .present),
+        ]))
         SettingsStore.shared.update(
             AppSettings.default.with(udpEnabled: false, qrzEnabled: false, clublogEnabled: true,
                                      fileInCompareTargets: ["clublog"]))
         let engine = FanoutEngine(store: FanoutStore(fileURL: tempURL),
                                   channel: .n1mmFanoutListener(), targets: [
-            FanoutEngine.FanoutTarget(id: "clublog", displayName: "Clublog", tx: ClubLogTX(),
+            FanoutEngine.FanoutTarget(id: "clublog", displayName: "Clublog", tx: stub,
                                       isEnabled: { $0.clublogEnabled }, supportsDeletes: false,
                                       credentialsLabel: "API token", retryDelay: 60),
         ])
@@ -190,9 +197,10 @@ final class FileInDryRunTests: XCTestCase {
         dryRun.onReport = { report = $0; finished.fulfill() }
         dryRun.run(records: [record("HB9ABC")])
         await fulfillment(of: [finished], timeout: 5)
-        XCTAssertEqual(report?.checkedTargets, [])
-        XCTAssertEqual(report?.notCheckedTargets, ["Clublog"])
-        XCTAssertNotNil(report?.error)
+        XCTAssertEqual(report?.checkedTargets, ["Clublog"])
+        XCTAssertEqual(report?.targetNames, ["clublog": "Clublog"])
+        XCTAssertEqual(report?.entries.first?.presence, .present)
+        XCTAssertNil(report?.error)
     }
 
     // MARK: - Helpers

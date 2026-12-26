@@ -46,6 +46,9 @@ final class SettingsStore: ObservableObject {
     func update(_ newSettings: AppSettings) {
         let logMoved = newSettings.bridgeLogPath != settings.bridgeLogPath
         let stampStyleChanged = newSettings.logTimestampUTC != settings.logTimestampUTC
+        // Compact change line instead of a full-struct dump: the operator
+        // sees what changed and when, without the noise.
+        let changedKeys = settings.changedKeys(vs: newSettings)
         settings = newSettings
         do {
             let encoded = try JSONEncoder().encode(newSettings)
@@ -63,7 +66,9 @@ final class SettingsStore: ObservableObject {
             // Switch before logging so the change lands in the new file.
             BridgeLog.shared.updateLocation(newSettings.bridgeLogURL)
         }
-        BridgeLog.shared.info("Settings updated: \(newSettings)")
+        if !changedKeys.isEmpty {
+            BridgeLog.shared.info("Settings changed: \(changedKeys.joined(separator: ", "))")
+        }
         NotificationCenter.default.post(name: .settingsChanged, object: nil)
     }
 }

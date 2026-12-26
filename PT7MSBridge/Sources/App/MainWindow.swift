@@ -1367,6 +1367,9 @@ private struct FileInStatusSection: View {
                 Text("Mode: RUMlogNG Ingest — the file's QSOs are imported into RUMlogNG; duplicates are skipped. Use it for logs from other programs.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                Text("RUMlogNG broadcasts the imported QSOs and the Bridge mirrors them to the enabled cloud logbooks — no need to switch anything off. If you do not want them uploaded, switch the cloud logbooks off first; your QSOs wait as pending.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 ingestBlock
             }
             if let error = fanout.fileInDryRunReport?.error, !fanout.fileInDryRunRunning {
@@ -1690,11 +1693,15 @@ private struct FileInHistorySection: View {
         return order.compactMap { byKey[$0] }
     }
 
-    /// One dot per logbook: the live send state while the import runs
-    /// (the fan-out store has a state for the target), otherwise the
-    /// check's verdict.
+    /// One dot per logbook, purely from the check's verdict — except for
+    /// a missing QSO during the confirmed import: its live send state
+    /// overlays the red (orange = being sent, green = sent, red =
+    /// failed). Store states from other routes (an earlier UDP upload)
+    /// never color the report: a logbook that was not part of the check
+    /// shows gray, not its history.
     private func dot(for record: AdifRecord, target: String, presence: Presence?) -> Color {
-        if let state = fanoutEntriesByKey[record.dedupeKey]?.uploadState(for: target) {
+        if presence == .missing,
+           let state = fanoutEntriesByKey[record.dedupeKey]?.uploadState(for: target) {
             switch state.status {
             case .uploaded: return .green
             case .pending: return .orange
@@ -1730,7 +1737,7 @@ private struct FileInSettingsView: View {
         case .compare:
             return "Compare: the file's QSOs are checked against the selected logbooks; missing QSOs are imported only after you confirm. Use it with a RUMlogNG ADIF export. Applies immediately, no restart."
         case .ingest:
-            return "RUMlogNG Ingest: the file's QSOs are imported into RUMlogNG; duplicates are skipped. Use it for logs from other programs. Applies immediately, no restart."
+            return "RUMlogNG Ingest: the file's QSOs are imported into RUMlogNG; duplicates are skipped. Use it for logs from other programs. The imported QSOs travel on to the enabled cloud logbooks via RUMlogNG's broadcast — switch the cloud logbooks off first if you do not want that. Applies immediately, no restart."
         }
     }
 
@@ -1749,8 +1756,7 @@ private struct FileInSettingsView: View {
             if settings.settings.fileInRole == .compare {
                 settingsSection("Logbooks") {
                     FileInLogbookToggle(id: "qrz", name: "qrz.com", note: nil)
-                    FileInLogbookToggle(id: "clublog", name: "Clublog",
-                                        note: "Cannot be checked yet — the logbook query is coming.")
+                    FileInLogbookToggle(id: "clublog", name: "Clublog", note: nil)
                     Text("The file is checked against the selected logbooks; the others receive nothing from this file.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -1760,9 +1766,7 @@ private struct FileInSettingsView: View {
     }
 }
 
-/// One logbook row of the File-In check selection. A note disables the
-/// toggle — a logbook without a query cannot be checked, so it cannot
-/// be selected either.
+/// One logbook row of the File-In check selection.
 private struct FileInLogbookToggle: View {
     let id: String
     let name: String
@@ -1791,7 +1795,6 @@ private struct FileInLogbookToggle: View {
                 }
             }
         }
-        .disabled(note != nil)
     }
 }
 

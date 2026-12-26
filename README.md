@@ -43,7 +43,12 @@ twice.
     what is already there and what is missing. Missing QSOs are only
     imported after you confirm — nothing is sent without your OK.
   - **RUMlogNG Ingest** — for logs from other programs: the file's QSOs
-    are imported into RUMlogNG; duplicates are skipped.
+    are imported into RUMlogNG; duplicates are skipped. From there they
+    travel on like any contact you logged yourself — RUMlogNG
+    broadcasts them and the Bridge mirrors them to your cloud
+    logbooks. Do not want an old log uploaded? Switch the cloud
+    logbooks off before the import — your QSOs wait as pending and
+    nothing goes up twice: the duplicate memory catches every echo.
 
 ## Cloud logbooks (opt-in per target)
 

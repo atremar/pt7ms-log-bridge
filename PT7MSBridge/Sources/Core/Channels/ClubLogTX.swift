@@ -14,7 +14,7 @@ import Foundation
 /// here; sequencing (queue, pacing, gates) lives in the shared
 /// SequencedTXQueue (design doc "Gemeinsame Cloud-TX-Bausteine").
 @MainActor
-final class ClubLogTX: CloudTXChannel, DeleteMirroringTX {
+final class ClubLogTX: CloudTXChannel, DeleteMirroringTX, PresenceCheckingTX {
 
     let id = "clublog"
 
@@ -53,11 +53,26 @@ final class ClubLogTX: CloudTXChannel, DeleteMirroringTX {
     }
 
     private static let endpoint = "https://clublog.org/api/v1/qso"
+    /// QSO query endpoint (File-In Compare): one request carries up to 100
+    /// filters, each filter returns its matching QSOs (at most 100).
+    private static let queryEndpoint = "https://clublog.org/api/v1/logs"
     /// Bundle version for the user agent; falls back to 1.0 outside a
     /// bundled app (e.g. unit tests).
     private static let appVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
     /// >1 s keeps the account's 60-requests-per-minute allowance untripped.
     private static let pacing: TimeInterval = 1.2
+    /// Filters per query request (API maximum).
+    private static let queryFilterLimit = 100
+    /// A filter answer of exactly this many QSOs may be clipped — the view
+    /// proves nothing then (same honesty rule as the QRZ page cap).
+    private static let queryAnswerCap = 100
+    /// The `from`/`to` window around a QSO's time: wide enough for TIME_ON
+    /// formatting differences between loggers, narrow enough to keep the
+    /// answer small.
+    private static let queryWindow: TimeInterval = 5 * 60
+    /// Contact-time match tolerance between the file record and a query
+    /// answer (same value as the QRZ presence check).
+    private static let timeMatchTolerance: TimeInterval = 90
 
     /// Identifiable user agent (Clublog bans generic or spoofed agents).
     /// The API requires the callsign of the operator whose token is being
@@ -312,6 +327,335 @@ final class ClubLogTX: CloudTXChannel, DeleteMirroringTX {
 
     private static func parse(_ body: Data) -> ClubLogResponse? {
         try? JSONDecoder().decode(ClubLogResponse.self, from: body)
+    }
+
+    // MARK: - Presence check (File-In Compare)
+
+    /// The File-In logbook check: looks the records up in the Clublog log
+    /// without uploading. Runs as one batch operation through the shared
+    /// queue (waits behind pending uploads/deletes, keeps the pacing
+    /// discipline). Read-only — no store is touched, and a failure never
+    /// halts the upload queue: the report carries the error instead.
+    func checkPresence(_ records: [AdifRecord],
+                       progress: @escaping (Int, Int) -> Void) async -> PresenceReport {
+        await withCheckedContinuation { continuation in
+            queue.enqueueBatch { [weak self] in
+                guard let self else {
+                    continuation.resume(returning: PresenceReport(error: "Channel is gone"))
+                    return .completed
+                }
+                let report = await self.performPresenceCheck(records, progress: progress)
+                continuation.resume(returning: report)
+                return .completed
+            }
+        }
+    }
+
+    private func performPresenceCheck(_ records: [AdifRecord],
+                                       progress: @escaping (Int, Int) -> Void) async -> PresenceReport {
+        var report = PresenceReport()
+        // Group by station callsign: the log is picked per record like in
+        // the upload path; one station's records share one query series.
+        var order: [String] = []
+        var groups: [String: [AdifRecord]] = [:]
+        for record in records {
+            let station = record.rawFields["STATION_CALLSIGN"] ?? ""
+            if groups[station] == nil { order.append(station) }
+            groups[station, default: []].append(record)
+        }
+        var done = 0
+        progress(0, records.count)
+        for station in order {
+            guard let group = groups[station] else { continue }
+            // Pacing between stations: the queue paces only between
+            // operations, and this whole batch is one operation.
+            if done > 0 {
+                do {
+                    try await Task.sleep(nanoseconds: UInt64(ClubLogTX.pacing * 1_000_000_000))
+                } catch {
+                    BridgeLog.shared.error("Clublog check pacing interrupted: \(error.localizedDescription)")
+                }
+            }
+            switch Self.resolveCall(for: group[0]) {
+            case .call(let callsign):
+                guard let token = tokenProvider(), !token.isEmpty else {
+                    if report.error == nil {
+                        report.error = "No Clublog API token — set it in TX → Clublog → Settings"
+                    }
+                    report.results += group.map { PresenceResult(record: $0, presence: .notVerifiable) }
+                    BridgeLog.shared.error("Clublog check: log \(callsign) not checked (no API token).")
+                    done += group.count
+                    progress(done, records.count)
+                    continue
+                }
+                await classifyGroup(group, callsign: callsign, token: token,
+                                    report: &report, progress: progress,
+                                    done: &done, total: records.count)
+            case .halt(let reason):
+                if report.error == nil { report.error = reason }
+                report.results += group.map { PresenceResult(record: $0, presence: .notVerifiable) }
+                BridgeLog.shared.error("Clublog check: not checked (\(reason)).")
+                done += group.count
+                progress(done, records.count)
+            }
+        }
+        return report
+    }
+
+    /// One station's records through the query endpoint: filter batches of
+    /// 100, one request per batch, local exact match per record.
+    private func classifyGroup(_ group: [AdifRecord], callsign: String, token: String,
+                               report: inout PresenceReport,
+                               progress: @escaping (Int, Int) -> Void,
+                               done: inout Int, total: Int) async {
+        let batches = stride(from: 0, to: group.count,
+                             by: ClubLogTX.queryFilterLimit).map {
+            Array(group[$0..<min($0 + ClubLogTX.queryFilterLimit, group.count)])
+        }
+        for batch in batches {
+            do {
+                try await Task.sleep(nanoseconds: UInt64(ClubLogTX.pacing * 1_000_000_000))
+            } catch {
+                BridgeLog.shared.error("Clublog check pacing interrupted: \(error.localizedDescription)")
+            }
+            guard let body = Self.queryBody(records: batch) else {
+                if report.error == nil {
+                    report.error = "Failed to encode the Clublog query body"
+                }
+                report.results += batch.map { PresenceResult(record: $0, presence: .notVerifiable) }
+                done += batch.count
+                progress(done, total)
+                continue
+            }
+            do {
+                let (statusCode, data, retryAfter) = try await query(body, callsign: callsign, token: token)
+                if let failure = Self.queryFailure(statusCode: statusCode, body: data,
+                                                    retryAfter: retryAfter) {
+                    if report.error == nil { report.error = failure }
+                    report.results += batch.map { PresenceResult(record: $0, presence: .notVerifiable) }
+                    BridgeLog.shared.error("Clublog check: log \(callsign) not checked (\(failure)).")
+                } else if let answers = Self.parseQueryResponse(data, records: batch) {
+                    report.results += Self.classifyQuery(records: batch, answers: answers)
+                    BridgeLog.shared.info(
+                        "Clublog check: \(batch.count) QSO(s) in log \(callsign) — " +
+                        "\(answers.filter { $0.candidates.count >= ClubLogTX.queryAnswerCap }.count) filter(s) at the answer cap.")
+                } else {
+                    // Undecodable body: log a trimmed raw sample for the live
+                    // verification of the response shape (the OpenAPI
+                    // reference is login-gated; the LLM page does not spell
+                    // the query response fields out).
+                    let sample = String(decoding: data.prefix(400), as: UTF8.self)
+                    BridgeLog.shared.error("Clublog check: unrecognized response for log \(callsign) — \(sample)")
+                    if report.error == nil {
+                        report.error = "Unrecognized Clublog response — see the bridge log"
+                    }
+                    report.results += batch.map { PresenceResult(record: $0, presence: .notVerifiable) }
+                }
+            } catch {
+                if report.error == nil { report.error = error.localizedDescription }
+                report.results += batch.map { PresenceResult(record: $0, presence: .notVerifiable) }
+                BridgeLog.shared.error("Clublog check: log \(callsign) not checked (\(error.localizedDescription)).")
+            }
+            done += batch.count
+            progress(done, total)
+        }
+    }
+
+    /// Query request body: one filter per record — dxcall, band, mode and a
+    /// from/to window around the QSO's time (ISO 8601 UTC). Static for unit
+    /// tests. Records without a parsable QSO time get no filter — the
+    /// caller classifies them not verifiable.
+    static func queryBody(records: [AdifRecord]) -> Data? {
+        struct Body: Encodable {
+            var filters: [Filter]
+        }
+        struct Filter: Encodable {
+            var dxcall: String
+            var band: String
+            var mode: String
+            var from: String
+            var to: String
+        }
+        var filters: [Filter] = []
+        for record in records {
+            guard let start = record.qsoDateTime else { continue }
+            let from = start.addingTimeInterval(-queryWindow)
+            let to = start.addingTimeInterval(queryWindow)
+            filters.append(Filter(dxcall: record.call,
+                                  band: record.band,
+                                  mode: record.mode,
+                                  from: Self.isoStamp.string(from: from),
+                                  to: Self.isoStamp.string(from: to)))
+        }
+        guard !filters.isEmpty else { return nil }
+        return try? JSONEncoder().encode(Body(filters: filters))
+    }
+
+    /// ISO 8601 UTC formatter for the query window ("2026-01-02T14:03:00Z").
+    private static let isoStamp: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd'T'HH:mm:ss'Z'"
+        formatter.timeZone = TimeZone(identifier: "UTC")
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        return formatter
+    }()
+
+    /// One POST to the query endpoint; returns status code, body data and an
+    /// optional Retry-After value. Only transport errors throw.
+    private func query(_ body: Data, callsign: String, token: String) async throws -> (Int, Data, TimeInterval?) {
+        // The callsign goes into the path as it stands — the API explicitly
+        // forbids percent-encoding the slash of a portable prefix.
+        guard let url = URL(string: "\(ClubLogTX.queryEndpoint)/\(callsign)/qsos/query") else {
+            throw ClubLogError.network("Invalid Clublog query URL")
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.httpBody = body
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue(Self.userAgent(for: callsign), forHTTPHeaderField: "User-Agent")
+
+        let (data, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse else {
+            throw ClubLogError.network("No HTTP response from clublog.org")
+        }
+        let retryAfter = http.value(forHTTPHeaderField: "Retry-After").flatMap(TimeInterval.init)
+        return (http.statusCode, data, retryAfter)
+    }
+
+    /// Maps a query response's status code to a user-facing failure; nil
+    /// when the body is the answer to classify. Static for unit tests.
+    static func queryFailure(statusCode: Int, body: Data, retryAfter: TimeInterval?) -> String? {
+        let parsed = parse(body)
+        let errorMessage = parsed?.error?.message
+        switch statusCode {
+        case 200:
+            return nil
+        case 401, 403:
+            return errorMessage ?? "HTTP \(statusCode) — token rejected"
+        case 429:
+            let bodyRetryAfter = parsed?.error?.details?.retryAfter.map { TimeInterval($0) }
+            let wait = Int(retryAfter ?? bodyRetryAfter ?? 60)
+            return errorMessage ?? "Rate limited by Clublog — wait \(wait) s"
+        case 444:
+            return "Clublog closed the connection (HTTP 444) — limit massively exceeded"
+        default:
+            return errorMessage ?? "HTTP \(statusCode)"
+        }
+    }
+
+    /// One filter's answer: the QSOs the logbook returned for it.
+    struct QueryAnswer: Equatable {
+        var candidates: [AdifRecord] = []
+        /// True when the answer hit the 100-QSO cap — the view may be
+        /// clipped, absence is not proven.
+        var capped: Bool = false
+    }
+
+    /// Decodes the query response into one answer per filter, in request
+    /// order. Returns nil when the shape is not understood (the caller logs
+    /// a raw sample for the live verification). Static for unit tests.
+    /// Accepted shapes (OpenAPI reference is login-gated; the LLM page
+    /// says "each filter returns the matching QSOs and their qsoid values"):
+    /// a JSON array of filter results, or an object wrapping that array
+    /// under `results`/`filters`.
+    static func parseQueryResponse(_ body: Data, records: [AdifRecord]) -> [QueryAnswer]? {
+        struct QSO: Decodable {
+            var qsoid: Int?
+            var dxcall: String?
+            var call: String?
+            var datetime: String?
+            var band: String?
+            var mode: String?
+        }
+        struct FilterResult: Decodable {
+            var qsos: [QSO]?
+            var results: [QSO]?
+        }
+        func candidate(_ qso: QSO) -> AdifRecord? {
+            guard let call = qso.dxcall ?? qso.call, !call.isEmpty else { return nil }
+            let (date, time) = Self.queryDateTimeParts(qso.datetime)
+            var fields: [String: String] = [:]
+            if let qsoid = qso.qsoid { fields["APP_CLUBLOG_QSOID"] = String(qsoid) }
+            if let band = qso.band { fields["BAND"] = band }
+            if let mode = qso.mode { fields["MODE"] = mode }
+            return AdifRecord(call: call, qsoDate: date, timeOn: time,
+                              band: qso.band ?? "", mode: qso.mode ?? "",
+                              rawFields: fields)
+        }
+        func answers(from filterResults: [FilterResult]) -> [QueryAnswer]? {
+            guard filterResults.count == records.count else { return nil }
+            return filterResults.map { result in
+                let qsos = result.qsos ?? result.results ?? []
+                return QueryAnswer(candidates: qsos.compactMap(candidate),
+                                   capped: qsos.count >= queryAnswerCap)
+            }
+        }
+        // Shape A: a bare JSON array of filter results.
+        if let array = try? JSONDecoder().decode([FilterResult].self, from: body) {
+            return answers(from: array)
+        }
+        // Shape B: an object wrapping the array.
+        struct Wrapper: Decodable {
+            var results: [FilterResult]?
+            var filters: [FilterResult]?
+        }
+        if let wrapper = try? JSONDecoder().decode(Wrapper.self, from: body),
+           let array = wrapper.results ?? wrapper.filters {
+            return answers(from: array)
+        }
+        return nil
+    }
+
+    /// Splits a query datetime ("2026-01-02T14:03:00Z" or "2026-01-02
+    /// 14:03:00") into ADIF-style date (yyyyMMdd) and time (HHmmss).
+    private static func queryDateTimeParts(_ datetime: String?) -> (String, String) {
+        guard let datetime, datetime.count >= 19 else { return ("", "") }
+        let digits = datetime.compactMap { $0.isNumber ? $0 : nil }
+        guard digits.count >= 14 else { return ("", "") }
+        let date = digits.prefix(8).map(String.init).joined()
+        let time = digits.dropFirst(8).prefix(6).map(String.init).joined()
+        return (date, time)
+    }
+
+    /// Classifies one filter batch: present when a candidate matches the
+    /// record exactly (base call, UTC day, time within tolerance, band and
+    /// mode); a capped answer proves nothing — not verifiable. Static for
+    /// unit tests.
+    static func classifyQuery(records: [AdifRecord], answers: [QueryAnswer]) -> [PresenceResult] {
+        zip(records, answers).map { record, answer in
+            if answer.capped {
+                return PresenceResult(record: record, presence: .notVerifiable)
+            }
+            let present = answer.candidates.contains { candidate in
+                Self.baseCall(candidate.call) == Self.baseCall(record.call)
+                    && (candidate.qsoDate.isEmpty || candidate.qsoDate == record.qsoDate)
+                    && (candidate.band.isEmpty
+                        || candidate.band.caseInsensitiveCompare(record.band) == .orderedSame)
+                    && (candidate.mode.isEmpty
+                        || candidate.mode.caseInsensitiveCompare(record.mode) == .orderedSame)
+                    && Self.timeMatches(candidate.timeOn, record.timeOn)
+            }
+            return PresenceResult(record: record, presence: present ? .present : .missing)
+        }
+    }
+
+    /// Contact-time match within the tolerance, tolerating "HHmm" vs
+    /// "HHmmss" formatting (same rule as the QRZ presence check).
+    private static func timeMatches(_ a: String, _ b: String) -> Bool {
+        guard let aSeconds = AdifRecord.timeSeconds(a),
+              let bSeconds = AdifRecord.timeSeconds(b) else { return false }
+        return abs(aSeconds - bSeconds) <= Int(timeMatchTolerance)
+    }
+
+    /// Base call without the prefix segment ("F/HB9HID" → "HB9HID") — same
+    /// rule as the QRZ presence check.
+    private static func baseCall(_ call: String) -> String {
+        guard let slash = call.uppercased().firstIndex(of: "/") else {
+            return call.uppercased()
+        }
+        let suffix = call[call.index(after: slash)...]
+        return suffix.isEmpty ? call.uppercased() : String(suffix).uppercased()
     }
 
     // MARK: - Transport

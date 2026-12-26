@@ -1,7 +1,7 @@
 ---
 title: Backlog — PT7MS Bridge
-version: '0.66'
-timestamp: '2026-12-26T08:13:22-0300'
+version: '0.67'
+timestamp: '2026-12-26T09:37:40-0300'
 type: backlog
 created: '2026-12-12'
 author: meno
@@ -24,12 +24,6 @@ status: active
 ## Distribution
 
 ☐ **App-Icon + Assets.xcassets** — eigenes Icon statt Systemsymbol
-☐ **Club-Log-Query-Endpoint** — `POST /logs/{call}/qsos/query`
-  implementieren (bisher „bewusst nicht genutzt — SSOT“); die
-  Einsätze: der Club-Log-Zweig des File-In-Compare (qrz.com läuft
-  seit 25.12.2026; seit dem Delta-Import 26.12.2026 ist Club Log
-  komplett aus dem Compare-Flow, bis der Query-Endpoint existiert)
-  und der ClubLog-Backfill über Batch
 ☐ **Homebrew Tap** — optional, eigener Tap (Cask auf die Release-DMG), erst
   bei Nachfrage (Entscheidung 24.12.2026, design-doc)
 
@@ -50,9 +44,9 @@ status: active
   INSERT-Schleife (kein Batch-API). Dedupe doppelt: Fanout-Store +
   Server. UI-Ort offen (RX „ADIF-Datei“ mit Rollenwahl vs. eigener
   Abgleich-Eingang). Kein freies RX→Cloud-Routing (Entscheidung
-  23.12.2026, design-doc „ADIF-Rollen“).
-☐ **Datei-RX/TX: ADIF + Cabrillo** — Import (RX; Rolle: Rückimport →
-  Ingest nach RUMlogNG — der Cloud-Abgleich ist das eigene
-  ADIF-Abgleich-Item) und Export (TX); gute Protokoll-Erprobung ohne
-  Netz-/Keychain-Bedarf
+  23.12.2026, design-doc „ADIF-Rollen").
 ☐ **Dedupe-Semantik fortgesetzte QSOs** — Erkenntnisse 13.12.2026: fldigis TIME_ON ist stabil (Minuten-auflösend, Sekunden 00, ADIF-legal), kein Rewrite-Risiko; RUMlogNG mappt unsere TIME_OFF in sein exportiertes `time_on`. Offen: zwei Records mit identischem TIME_ON, aber verschiedener TIME_OFF (Doppel-Start nach Restart) werden vom Store-Key als Duplikat behandelt — Entscheidung: TIME_OFF in Key? Toleranz? Operator-Verhalten dokumentieren?
+☐ **Datei-RX/TX: ADIF + Cabrillo** — Cabrillo-Parser (Contest-Log-Import)
+  und ADIF-Export (TX); gute Protokoll-Erprobung ohne Netz-/Keychain-
+  Bedarf. ADIF-Import (Rückimport + Compare) ist mit File In live
+  (25./26.12.2026).
