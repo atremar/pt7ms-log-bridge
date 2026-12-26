@@ -29,7 +29,10 @@ final class UdpIngestEngine {
             .appendingPathComponent("udp-ingest.json")
     }
 
-    private static let retryInterval: TimeInterval = 60
+    /// 15 s (26.12.2026, vorher 60 s): the tick is a cheap probe — the
+    /// shorter wait serves the impatient operator after starting RUMlogNG.
+    /// Covers both instances: UDP-In ingest and File-In RUMlogNG ingest.
+    private static let retryInterval: TimeInterval = 15
 
     let store: Store
     private let sender: ([AdifRecord]) async throws -> Void

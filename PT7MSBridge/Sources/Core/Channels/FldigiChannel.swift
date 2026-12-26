@@ -121,8 +121,10 @@ final class FldigiChannel: RXChannel {
                 // Directory exists, file doesn't: with clear-source-after-import
                 // the file is empty-but-present; absent means fldigi has not
                 // logged its first QSO yet (or was reset) — a normal waiting
-                // state, not an error. The re-arm retry picks the file up when
-                // fldigi recreates it with the next logged QSO.
+                // state, not an error. The re-arm retry re-arms the watcher
+                // and catches up with a read as soon as fldigi recreates the
+                // file — the creation content would otherwise sit unread
+                // until the next write event.
                 BridgeLog.shared.info("Watch target not present yet: \(path.path)")
                 onState?(.waiting)
             } else {
@@ -147,13 +149,21 @@ final class FldigiChannel: RXChannel {
     private func scheduleRearmRetry() {
         rearmTimer?.invalidate()
         rearmTimer = Timer.scheduledTimer(withTimeInterval: 10, repeats: false) { [weak self] _ in
-            Task { @MainActor in
-                guard let self, self.isRunning else { return }
-                if self.armWatcher() {
-                    BridgeLog.shared.info("Watch target recovered: \(self.path.path)")
-                    self.onState?(.up)
-                }
-            }
+            Task { @MainActor in self?.recoverWatcher() }
+        }
+    }
+
+    /// The re-arm step (the 10-s retry while the source file is absent):
+    /// re-arms the watcher and catches up with a read — the file may
+    /// already carry fldigi's first QSO(s); the creation happened while no
+    /// watcher was armed, so no write event will fire for it. Internal for
+    /// unit tests.
+    func recoverWatcher() {
+        guard isRunning else { return }
+        if armWatcher() {
+            BridgeLog.shared.info("Watch target recovered: \(path.path)")
+            onState?(.up)
+            pollNow()
         }
     }
 

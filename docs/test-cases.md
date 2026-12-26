@@ -1,7 +1,7 @@
 ---
 title: Test Cases — PT7MS Bridge
 version: '1.1'
-timestamp: '2026-12-26T10:19:05-0300'
+timestamp: '2026-12-26T13:02:46-0300'
 type: test-plan
 created: '2026-12-26'
 author: meno
@@ -28,6 +28,9 @@ status: active
 
 Build: `5b9ca25` · v0.7.0-Debug (Developer-ID-signiert) · 235 Unit-Tests grün
 Vorbedingung: Full Wipe (Phase 0) ausgeführt
+Fix während des Laufs (26.12. ~12:50): fldigi Re-Arm-Catch-up — die
+Recovery liest die frisch erzeugte log.adif jetzt sofort (T1.1); lokale
+Builds ab diesem Fix haben 236 Unit-Tests grün.
 Bekannt: bestehende `settings.json` trägt `fileInCompareTargets: ["qrz"]` — das
 Clublog-Toggle einmal anklicken (T0.3), sonst prüft Compare nur qrz.
 Erwartet: beim ersten Keychain-Zugriff **ein** Passwort-Prompt (alte ACL der
@@ -58,7 +61,7 @@ Ad-hoc-Binary) → „Always Allow" → danach dauerhaft ruhig.
 **Erwartet:** alle Zähler 0, alle Histories leer, keine Fehlermeldungen beim
 Start; qrz/Clublog/RUMlogNG Web-UI zeigen leere Logbücher.
 
-**Ergebnis:** ☐ offen
+**Ergebnis:** ✔ bestanden (26.12.2026)
 
 ### T0.2 Baseline: alles aus
 
@@ -67,10 +70,10 @@ Start; qrz/Clublog/RUMlogNG Web-UI zeigen leere Logbücher.
 **Schritte:** alle RX-Toggles aus (fldigi, UDP In, N1MM UDP), beide Cloud-TX
 aus, RUMlogNG nicht laufen lassen.
 
-**Erwartet:** Menü-Bar-Icon grau/neutral; jede Kanalseite zeigt „Off" bzw.
+**Erwartet:** Menü-Bar-Icon grau/neutral; jede Kanalseite zeigt „Off“ bzw.
 den Disabled-Zustand (grau), keine roten Dots, keine Fehler im bridge.log.
 
-**Ergebnis:** ☐ offen
+**Ergebnis:** ✔ bestanden (26.12.2026)
 
 ### T0.3 Settings-Übernahme prüfen
 
@@ -83,7 +86,7 @@ an- und stehen lassen (qrz + clublog ausgewählt).
 **Erwartet:** Toggle-Zustand bleibt über Bridge-Restart erhalten
 (neu: `fileInCompareTargets: ["qrz","clublog"]` in der settings.json).
 
-**Ergebnis:** ☐ offen
+**Ergebnis:** ✔ bestanden (26.12.2026)
 
 ---
 
@@ -95,12 +98,16 @@ an- und stehen lassen (qrz + clublog ausgewählt).
 
 **Schritte:** fldigi-Toggle an; in fldigi 1 QSO loggen (log.adif schreiben).
 
-**Erwartet:** bridge.log „parsed/imported"; RUMlogNG-Logfenster zeigt den
+**Erwartet:** bridge.log „parsed/imported“; RUMlogNG-Logfenster zeigt den
 QSO; fldigi-History: 1 imported; Menü-Bar fldigi-Status grün (receiving);
 `log.adif` wird nach dem Import geleert (`clearSourceAfterImport`,
 Default an) — fldigis Logbook-Datei bleibt unberührt.
 
-**Ergebnis:** ☐ offen
+**Ergebnis:** ✔ bestanden (26.12.2026, nach Re-Arm-Fix) — Bridge-Neustart:
+QSO wird per Start-Catch-up geholt; RUMlogNG down → pending, nach dem
+Start importiert (der 5-s-Probe-/Retry-Timer, der „Augenblick“ ist
+normal); und der Fix-Pfad: Bridge down, log.adif gelöscht, Bridge up,
+QSO geloggt → sofort importiert. Erstdurchlauf ✘ siehe oben.
 
 ### T1.2 Duplikat
 
@@ -112,20 +119,32 @@ Call — z. B. Log-Zeile duplizieren).
 **Erwartet:** bridge.log meldet Duplikat/skipped; RUMlogNG bekommt keinen
 zweiten Eintrag; History-Zähler unverändert.
 
-**Ergebnis:** ☐ offen
+**Semantik (Entscheidung 26.12.2026, strict Key bleibt):** der Dedupe-Key
+ist `CALL|QSO_DATE|TIME_ON|BAND|MODE` (spiegelt RUMlog „No Dupes“) —
+gleicher Zeitstempel = Duplikat, anderer Zeitstempel = neuer QSO. Die
+Bridge rät nicht (SSOT: der sendende Logger entscheidet); ein Re-Log nach
+einem fldigi-Restart erzeugt einen Zweitrecord in RUMlogNG, der über den
+Delete-Mirror selbstheilt (T2.6). Keine Toleranz, keine Konfiguration.
+
+**Ergebnis:** ✔ bestanden (26.12.2026, nach Logzeilen-Fix) — gleicher
+Zeitstempel: Duplikat erkannt, Logzeile „fldigi: 1 duplicate(s) ignored
+(already imported).“ erschien. Erstdurchlauf ✘ (stummes Dedupe) siehe oben.
 
 ### T1.3 RUMlogNG down → pending → Retry
 
 **Ziel:** die Warteschlange und der Retry-Timer.
 
-**Schritte:** RUMlogNG beenden; 1 QSO in fldigi loggen; warten (60-s-Raster);
+**Schritte:** RUMlogNG beenden; 1 QSO in fldigi loggen; warten (15-s-Raster);
 RUMlogNG starten.
 
 **Erwartet:** QSO bleibt pending (History + Status), Hinweis „RUMlogNG is not
 running"; nach dem Start wird er innerhalb der Retry-Frist importiert — ohne
 manuelles Zutun.
 
-**Ergebnis:** ☐ offen
+**Ergebnis:** ✔ bestanden (26.12.2026) — pending, nach dem RUMlogNG-Start
+importiert. Befund: 60 s Retry „nichts für Ungeduldige" → Retry-Intervall
+der Ingest-Engines auf 15 s gesetzt (26.12.2026; gilt für fldigi, UDP-In-
+Ingest und File-In-RUMlogNG-Ingest; Fan-out-Backoff zu den Clouds bleibt).
 
 ### T1.4 TCC-Automation-Permission fehlt
 

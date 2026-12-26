@@ -85,6 +85,10 @@ final class ImportEngine {
 
     private func handleRecords(_ records: [AdifRecord]) {
         let fresh = store.add(records)
+        let duplicates = records.count - fresh.count
+        if duplicates > 0 {
+            BridgeLog.shared.info("fldigi: \(duplicates) duplicate(s) ignored (already imported).")
+        }
         emitCounts()
         guard !fresh.isEmpty else { return }
         ingestRecords(fresh)
@@ -104,7 +108,10 @@ final class ImportEngine {
     /// Automation permission was missing at import time) — re-offer pending
     /// records every 60 s while RUMlogNG is reachable.
     private func scheduleRetryTimer() {
-        retryTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
+        // 15 s (26.12.2026, vorher 60 s): the tick is a cheap probe (RUMlogNG
+        // running check + pending count) — the shorter wait serves the
+        // impatient operator after starting RUMlogNG.
+        retryTimer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in
             Task { @MainActor in await self?.retryPending() }
         }
     }

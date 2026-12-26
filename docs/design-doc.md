@@ -1,7 +1,7 @@
 ---
 title: DesignDoc — PT7MS Bridge
-version: '1.70'
-timestamp: '2026-12-26T10:00:34-0300'
+version: '1.71'
+timestamp: '2026-12-26T13:07:52-0300'
 type: design-doc
 created: '2026-12-12'
 author: meno
@@ -24,7 +24,7 @@ einmalige Installationsbestätigung, fertig — der klassische LaunchAgent/Apple
 - **Repo:** `pt7ms-log-bridge` (`/Users/meno/DATA/REPO/pt7ms-log-bridge`, Projektordner
   `PT7MSBridge/`; bis 13.12.2026 `fldigi2rumlog` — Umbenennung für GitHub)
 - **Naming-Constraint:** keine Verwendung der Marke „RUMlog"; Branding über
-  Rufzeichen PT7MS.
+    Rufzeichen PT7MS.
 
 ## Kontext & Ziele
 
@@ -296,7 +296,8 @@ Stand v1.2 nach Live-Feedback:
    die ganze Strecke (Watch, Import, Retry) steht still, pendente Records bleiben
    unangetastet liegen, der manuelle Retrigger ist blockiert; nichts geht
    verloren. Wieder an: Watch resumed, Permission-Probe erneut, pendente
-   Records werden binnen 60 s nachgeholt. Status „Disabled“ (Popover-Zeile
+   Records werden binnen 15 s nachgeholt (26.12.2026, vorher 60 s — der
+   Retry-Tick ist eine billige Probe). Status „Disabled“ (Popover-Zeile
    „off“ grau ohne Statistik; Menübelt-Icon grau, rot wenn RUMlogNG
    nicht läuft).
 2. **Parser:** Bei Ereignis nicht sofort parsen, sondern mit Debounce (500ms–2s)
@@ -399,8 +400,9 @@ Stand v1.2 nach Live-Feedback:
    Dedupe/History (`udp-ingest.json`, eigene History pro Channel, keine
    Vermischung mit `store.json`/`fanout.json`), dann SaveAdif nach
    RUMlogNG (RumlogNGIngest). Never-Launch-Policy: RUMlogNG muss laufen,
-   sonst bleiben die QSOs pending (Retry-Timer 60 s, manueller Retrigger
-   „Send pending now“). Echo-Regel: QSO bereits im eigenen Store →
+   sonst bleiben die QSOs pending (Retry-Timer 15 s — 26.12.2026, vorher
+   60 s; gilt für beide UdpIngestEngine-Instanzen inkl. File-In-Ingest;
+   manueller Retrigger „Send pending now“). Echo-Regel: QSO bereits im eigenen Store →
    loggen + ignorieren. Auto-Drain: während eines Imports gequeueute
    Ankünfte werden sofort nach dessen Abschluss gesendet (der Store ist
    die Queue). Kein ReadAdif-Verify — der Loop verifiziert: RUMlogNG
