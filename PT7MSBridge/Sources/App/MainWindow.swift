@@ -970,10 +970,18 @@ private struct AdifUdpChannelDetailView: View {
             case .history:
                 switch settings.settings.adifUdpRole {
                 case .ingest: AdifUdpIngestHistoryList()
-                case .routing: UdpHistoryList()
+                case .routing:
+                    VStack(spacing: 0) {
+                        Text("Shared with the N1MM UDP page — a reset clears all received QSOs.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(EdgeInsets(top: 8, leading: 12, bottom: 0, trailing: 12))
+                        UdpHistoryList()
+                    }
                 case .observation:
                     VStack(alignment: .leading, spacing: 12) {
-                        Text("History fills in mode RUMlog Ingest or Routing.")
+                        Text("History fills in mode RUMlogNG Ingest or Routing.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -1029,7 +1037,7 @@ private struct AdifUdpStatusSection: View {
             }
             switch settings.settings.adifUdpRole {
             case .ingest:
-                Text("Mode: RUMlog Ingest — QSOs are imported into RUMlogNG.")
+                Text("Mode: RUMlogNG Ingest — QSOs are imported into RUMlogNG.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 ingestBlock
@@ -1038,7 +1046,7 @@ private struct AdifUdpStatusSection: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             case .observation:
-                Text("Mode: Observe — everything goes to the bridge log.")
+                Text("Mode: Observe — everything your logger sends goes to the bridge log; nothing is forwarded.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -1082,7 +1090,7 @@ private struct AdifUdpStatusSection: View {
 
     private var statusColor: Color {
         switch fanout.adifUdpState {
-        case .disabled: return Color(red: 1.0, green: 0.72, blue: 0.0)
+        case .disabled: return .gray
         case .listening: return .green
         case .failed: return .red
         }
@@ -1090,9 +1098,9 @@ private struct AdifUdpStatusSection: View {
 
     private var statusText: String {
         switch fanout.adifUdpState {
-        case .disabled: return "Listener disabled"
-        case .listening: return fanout.adifUdpReceivedCount > 0 ? "Receiving" : "Waiting for datagrams"
-        case .failed: return "Listener error"
+        case .disabled: return "Off"
+        case .listening: return fanout.adifUdpReceivedCount > 0 ? "Receiving" : "Waiting for broadcasts"
+        case .failed: return "Error"
         }
     }
 }
@@ -1205,11 +1213,11 @@ private struct AdifUdpSettingsView: View {
             settingsSection("Mode") {
                 Picker("Mode", selection: adifUdpRoleBinding) {
                     Text("Observe (log only)").tag(UdpInRole.observation)
-                    Text("RUMlog Ingest").tag(UdpInRole.ingest)
-                    Text("Routing (direct to clouds)").tag(UdpInRole.routing)
+                    Text("RUMlogNG Ingest").tag(UdpInRole.ingest)
+                    Text("Routing (direct to logbooks)").tag(UdpInRole.routing)
                 }
                 .pickerStyle(.segmented)
-                Text("Observe: everything your logger sends goes to the bridge log — nothing is forwarded. RUMlog Ingest: new QSOs are imported into RUMlogNG; duplicates are skipped. Routing: new QSOs go straight to the enabled cloud logbooks (qrz.com, Clublog) — RUMlogNG is not involved. Applies immediately, no restart.")
+                Text("Observe: everything your logger sends goes to the bridge log — nothing is forwarded. RUMlogNG Ingest: new QSOs are imported into RUMlogNG; duplicates are skipped. Routing: new QSOs go straight to the enabled cloud logbooks (qrz.com, Clublog) — RUMlogNG is not involved. Applies immediately, no restart.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -1230,7 +1238,7 @@ private struct AdifUdpSettingsView: View {
                         applyPort()
                     }
                 }
-                Text("Applied on Return. Default \(AppSettings.default.adifUdpPort, format: .number.grouping(.never)) (WSJT-X Secondary UDP Server convention) — point the sending logger's ADIF target here.")
+                Text("Applied on Return. Default \(AppSettings.default.adifUdpPort, format: .number.grouping(.never)) (WSJT-X Secondary UDP Server convention) — set your logger's UDP output to this port.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -1359,6 +1367,7 @@ private struct FileInStatusSection: View {
                 Text("Mode: RUMlogNG Ingest — the file's QSOs are imported into RUMlogNG; duplicates are skipped. Use it for logs from other programs.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                ingestBlock
             }
             if let error = fanout.fileInDryRunReport?.error, !fanout.fileInDryRunRunning {
                 Text(error)
@@ -1383,6 +1392,38 @@ private struct FileInStatusSection: View {
             Button("Not now", role: .cancel) {}
         } message: {
             Text(confirmMessage)
+        }
+    }
+
+    /// The ingest pipeline block (role RUMlogNG Ingest): TCC badge, error,
+    /// not-running hint and manual retrigger — mirrors the UDP In page.
+    @ViewBuilder private var ingestBlock: some View {
+        if fanout.fileInIngestState == .awaitingPermission {
+            Button {
+                if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation") {
+                    NSWorkspace.shared.open(url)
+                }
+            } label: {
+                Label("Automation permission missing — open System Settings",
+                      systemImage: "hand.raised.fill")
+            }
+            .controlSize(.small)
+        }
+        if case .error(let message) = fanout.fileInIngestState {
+            Text(message)
+                .font(.callout)
+                .foregroundStyle(.red)
+        }
+        if case .rumlogNotRunning = fanout.fileInIngestState {
+            Text("RUMlogNG is not running — your QSOs are waiting and will be imported when it starts.")
+                .font(.callout)
+                .foregroundStyle(.orange)
+        }
+        if fanout.fileInIngestPending > 0 || fanout.fileInIngestFailed > 0 {
+            Button("Send pending now") {
+                NotificationCenter.default.post(name: .fileIngestManualRetry, object: nil)
+            }
+            .controlSize(.small)
         }
     }
 

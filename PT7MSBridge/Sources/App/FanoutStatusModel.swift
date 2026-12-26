@@ -70,6 +70,7 @@ final class FanoutStatusModel: ObservableObject {
     @Published var fileInState: FileInChannel.State = .idle
     @Published var fileInFileName: String?
     @Published var fileInRecordCount = 0
+    @Published var fileInIngestState: UdpIngestEngine.State = .idle
     @Published var fileInIngestPending = 0
     @Published var fileInIngestImported = 0
     @Published var fileInIngestFailed = 0
@@ -79,6 +80,10 @@ final class FanoutStatusModel: ObservableObject {
         fileInState = state
         if let fileName { fileInFileName = fileName }
         fileInRecordCount = recordCount
+    }
+
+    func applyFileInIngest(_ state: UdpIngestEngine.State) {
+        fileInIngestState = state
     }
 
     func applyFileInIngestCounts(pending: Int, imported: Int, failed: Int,
@@ -178,11 +183,12 @@ final class FanoutStatusModel: ObservableObject {
     var clublogUploadedCount: Int { targetCounts["clublog"]?.uploaded ?? 0 }
     var clublogFailedCount: Int { targetCounts["clublog"]?.failed ?? 0 }
 
-    /// Status dot: green (listener bound), amber (disabled), red (failed).
+    /// Status dot: green (listener bound), gray (disabled), red (failed)
+    /// — the shared three-color channel language.
     var statusDotColor: Color {
         switch state {
         case .listening: return .green
-        case .disabled: return Color(red: 1.0, green: 0.72, blue: 0.0)
+        case .disabled: return .gray
         case .failed: return .red
         }
     }

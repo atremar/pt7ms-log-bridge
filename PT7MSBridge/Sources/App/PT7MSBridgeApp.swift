@@ -175,6 +175,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         fileInDryRunEngine.onReport = { [weak self] report in
             Task { @MainActor in self?.fanoutModel.applyDryRunReport(report) }
         }
+        fileInIngestEngine.onStateChange = { [weak self] state in
+            Task { @MainActor in self?.fanoutModel.applyFileInIngest(state) }
+        }
         fileInIngestEngine.onCountsChange = { [weak self] pending, imported, failed, entries in
             Task { @MainActor in
                 self?.fanoutModel.applyFileInIngestCounts(pending: pending,

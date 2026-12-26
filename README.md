@@ -1,35 +1,49 @@
 # PT7MS Bridge
 
-A macOS menu bar app that connects your logging programs with
-[RUMlogNG](https://dl2rum.de/rumsoft/RUMLog.html) and mirrors your QSOs
-to the cloud logbooks — automatically, in real time, while you operate.
+A macOS menu bar app for the shack: it connects your logging programs with
+[RUMlogNG](https://dl2rum.de/rumsoft/RUMLog.html) and mirrors your QSOs to
+the cloud logbooks — automatically, in real time, while you are on the air.
 
-The Bridge listens to UDP broadcasts from your logging programs
-(N1MM-style XML or ADIF — both work), checks each QSO against its own
-duplicate memory and routes it where it belongs: into RUMlogNG, the
-master logbook, or straight to the cloud logbooks you enable. QSOs made
-in fldigi arrive the same way — the Bridge watches fldigi's ADIF log
-file and imports new QSOs into RUMlogNG.
+Work a station, log it in your favorite program, and the Bridge does the
+rest: it picks up every QSO the moment it is logged, keeps a duplicate
+memory so nothing goes in twice, and routes each contact where it belongs
+— into RUMlogNG as your master logbook, and on to the cloud logbooks you
+enable. Edits and deletions ride along: fix a callsign or drop a busted
+QSO in your logger, and the cloud logbooks follow.
 
-RUMlogNG stays the single source of truth: the Bridge never starts it,
-never writes its files directly, and only touches a QSO when a broadcast
-proves it is in the logbook.
+RUMlogNG stays the single source of truth. The Bridge never starts it on
+its own, never touches its files directly, and only uploads a QSO when a
+broadcast from your logger proves it is really in the log. If RUMlogNG is
+not running, your QSOs simply wait — nothing is lost, nothing is sent
+twice.
 
 ## How it fits together
 
-- **fldigi** — the Bridge watches fldigi's ADIF log file, deduplicates
-  new QSOs and imports them into RUMlogNG.
+- **fldigi** — the Bridge watches fldigi's ADIF log file
+  (`~/.fldigi/temp/log.adif`), checks new QSOs against its duplicate
+  memory and imports them into RUMlogNG. Digital-mode contacts land in
+  the master log without touching fldigi.
 - **N1MM UDP (port 12060)** — RUMlogNG broadcasts every logged, edited
-  or deleted QSO N1MM-style; the Bridge mirrors it to the cloud
-  logbooks you enable.
-- **UDP In (port 2333)** — a second listener for any logger that
-  broadcasts ADIF (WSJT-X, VarAC, …). Three modes, switchable any time:
-  - **Observe** — everything goes to the bridge log; nothing is
-    forwarded. Use it to see what a logger sends.
-  - **RUMlog Ingest** — new QSOs are imported into RUMlogNG; from there
-    they reach the cloud logbooks.
+  or deleted QSO in N1MM style; the Bridge picks up the broadcast and
+  mirrors it to the cloud logbooks you enable. The broadcast is the
+  proof: what your log says is what gets uploaded.
+- **UDP In (port 2333)** — a second listener for any logger that can
+  send ADIF over UDP (WSJT-X, VarAC, …). Three modes, switchable any
+  time without a restart:
+  - **Observe** — everything your logger sends goes to the bridge log;
+    nothing is forwarded. Ideal to see what a logger actually puts on
+    the wire.
+  - **RUMlogNG Ingest** — new QSOs are imported into RUMlogNG; from
+    there they reach the cloud logbooks through the normal broadcast.
   - **Routing** — new QSOs go straight to the enabled cloud logbooks;
     RUMlogNG is not involved.
+- **File In** — pick an ADIF file and put its QSOs to work:
+  - **Compare** — for your RUMlogNG ADIF export: the Bridge checks
+    every QSO in the file against the selected cloud logbooks and shows
+    what is already there and what is missing. Missing QSOs are only
+    imported after you confirm — nothing is sent without your OK.
+  - **RUMlogNG Ingest** — for logs from other programs: the file's QSOs
+    are imported into RUMlogNG; duplicates are skipped.
 
 ## Cloud logbooks (opt-in per target)
 
@@ -44,8 +58,10 @@ proves it is in the logbook.
 - **Start at login** (opt-in) — registered via SMAppService
 - **Upgrade guards** — detects and offers to remove the retired
   AutoImport LaunchAgents; gates cloud uploads while QSO Upload Utility
-  (the RUMlogNG companion uploader) is running
-- **Menu bar UI** — channel status, pending queue, bridge log
+  (the RUMlogNG companion uploader) is running, so nothing goes up twice
+- **Menu bar UI** — channel status, pending queue, bridge log; the
+  routing page shows the whole flow at a glance: who feeds the log,
+  where QSOs go, what is waiting
 - **Raw archive** (opt-in per channel) — saves incoming data exactly as
   it arrived, for troubleshooting
 
@@ -85,8 +101,8 @@ Architecture, decisions and protocol notes:
 ## Privacy
 
 No telemetry. Cloud uploads are strictly opt-in per target; API keys
-and tokens live in the macOS Keychain. The app is deliberately **not
-sandboxed** (it needs file-system events and Apple Events) — see the
+and tokens live in the macOS Keychain. The app is deliberately **not**
+sandboxed (it needs file-system events and Apple Events) — see the
 design doc for the reasoning.
 
 ## License

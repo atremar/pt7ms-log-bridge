@@ -13,9 +13,8 @@ import Foundation
 /// Two instances exist (role model "UDP-Listener-Rollen"):
 /// - `n1mmFanoutListener()` — port 12060, role Fan-out: wired into the
 ///   FanoutEngine, uploads to the enabled cloud targets.
-/// - `udpInListener()` — port 2333, role Beobachtung: logs everything to
-///   the bridge log, deliberately NOT wired into the hub yet (Ingest is
-///   opt-in once the role wiring lands).
+/// - `udpInListener()` — port 2333, role per live settings dispatch
+///   (Observe/Ingest/Routing, design doc "UDP-Listener-Rollen").
 ///
 /// The transport skeleton mirrors the proven N1MM listener (connection cap,
 /// size cap, idle sweep, coalesced anomaly summaries, opt-in raw archive
@@ -593,9 +592,10 @@ extension UdpBroadcastChannel {
             }))
     }
 
-    /// The observation listener (port 2333): UDP In — logs everything to the
-    /// bridge log, not wired into the hub (role model: Beobachtung; Ingest
-    /// is opt-in once the role wiring lands).
+    /// The UDP In listener (port 2333): receives whatever the logger
+    /// broadcasts and hands the records to the live role dispatch (design
+    /// doc "UDP-Listener-Rollen") — Observe logs only, Ingest imports into
+    /// RUMlogNG, Routing feeds the cloud logbooks directly.
     static func udpInListener() -> UdpBroadcastChannel {
         UdpBroadcastChannel(config: UdpBroadcastChannel.Config(
             id: "udp-in",

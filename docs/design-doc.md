@@ -1,7 +1,7 @@
 ---
 title: DesignDoc — PT7MS Bridge
-version: '1.67'
-timestamp: '2026-12-26T09:10:33-0300'
+version: '1.68'
+timestamp: '2026-12-26T09:23:13-0300'
 type: design-doc
 created: '2026-12-12'
 author: meno
@@ -732,7 +732,10 @@ RX-Channels ──► Normalize ──► Dedupe ──(Ingest: SaveAdif)──�
     RUMlogNG-ADIF-Export nutzen, die Caption warnt).
     *RUMlogNG Ingest* — die Datei-QSOs → eigener Store
     (`file-ingest.json`) → SaveAdif nach RUMlogNG (der Rückimport für
-    fremde Logs). Drag&Drop und Cabrillo-Parser: offen (Backlog).
+    fremde Logs; UX vollständig seit 26.12.2026 — TCC-Badge,
+    RUMlogNG-not-running-Hinweis, Fehleranzeige und „Send pending
+    now“ wie UDP In). Drag&Drop und Cabrillo-Parser: offen
+    (Backlog).
   - *Cabrillo-Datei* — Contest-Log-Import, Parser wandelt in Records.
   - *UDP N1MM* — ContactInfo (XML), Port konfigurierbar (N1MM-Default
     12060), Quelle: RUMlogNG-Broadcast — **implementiert
