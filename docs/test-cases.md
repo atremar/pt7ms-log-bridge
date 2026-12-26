@@ -1,0 +1,564 @@
+---
+title: Test Cases — PT7MS Bridge
+version: '1.1'
+timestamp: '2026-12-26T10:19:05-0300'
+type: test-plan
+created: '2026-12-26'
+author: meno
+project: pt7ms-log-bridge
+status: active
+---
+
+# Test Cases — PT7MS Bridge
+
+> Systematische End-to-End-Szenarien für einen Qualifikationslauf ab
+> leerem Bestand (Full Wipe). Reihenfolge so gebaut, dass spätere Phasen
+> auf früheren aufbauen — Abkürzen nur nach vorne, nie mitten durch.
+>
+> **Ergebnis-Protokoll:** je Testfall eine Ergebnis-Zeile
+> (`☐ offen · ✔ bestanden (Datum) · ✘ fehlgeschlagen — Befund`).
+> Die technischen Beweise liegen im `bridge.log`
+> (`~/Documents/PT7MSbridge/bridge.log`) — das Urteil hier referenziert
+> die Logzeile. Beobachtungsflächen: Bridge-Kanalseiten (Status, History,
+> Dots), Menü-Bar-Icon, RUMlogNG-Logfenster, qrz.com/Club-Log-Web-UI.
+>
+> App-Bezeichnungen stehen auf Englisch, wie sie in der UI erscheinen.
+
+## Testlauf 1 — 26.12.2026
+
+Build: `5b9ca25` · v0.7.0-Debug (Developer-ID-signiert) · 235 Unit-Tests grün
+Vorbedingung: Full Wipe (Phase 0) ausgeführt
+Bekannt: bestehende `settings.json` trägt `fileInCompareTargets: ["qrz"]` — das
+Clublog-Toggle einmal anklicken (T0.3), sonst prüft Compare nur qrz.
+Erwartet: beim ersten Keychain-Zugriff **ein** Passwort-Prompt (alte ACL der
+Ad-hoc-Binary) → „Always Allow" → danach dauerhaft ruhig.
+
+---
+
+## Phase 0 — Reset & Baseline
+
+### T0.1 Full Wipe
+
+**Ziel:** definierter Nullzustand über alle Systeme.
+
+**Schritte:**
+1. qrz.com: Web-UI → Logbook → alle QSOs löschen.
+2. Club Log: Web-UI → Logbook → alle QSOs löschen.
+3. RUMlogNG: Log leeren (alle QSOs entfernen).
+4. Bridge: je Kanalseite die History leeren — fldigi (Reset all…), UDP In
+   (Reset all…), N1MM UDP (Reset all…), File In Ingest (Reset all…) und
+   Clear report…; Routing-Seite: Fan-out-History leeren (geteilter Store).
+   Dazu `~/.fldigi/temp/log.adif` leeren — der Watcher pollt beim Arm
+   sofort, alte Reste würden sonst beim ersten Start als Import
+   reinlaufen und T1.1 verfälschen.
+5. Bridge beenden und neu starten (clean runtime state).
+6. Position im `bridge.log` notieren (oder Datei umbenennen/archivieren),
+   damit neue Beweise eindeutig sind.
+
+**Erwartet:** alle Zähler 0, alle Histories leer, keine Fehlermeldungen beim
+Start; qrz/Clublog/RUMlogNG Web-UI zeigen leere Logbücher.
+
+**Ergebnis:** ☐ offen
+
+### T0.2 Baseline: alles aus
+
+**Ziel:** die Ruhe-Zustände stimmen.
+
+**Schritte:** alle RX-Toggles aus (fldigi, UDP In, N1MM UDP), beide Cloud-TX
+aus, RUMlogNG nicht laufen lassen.
+
+**Erwartet:** Menü-Bar-Icon grau/neutral; jede Kanalseite zeigt „Off" bzw.
+den Disabled-Zustand (grau), keine roten Dots, keine Fehler im bridge.log.
+
+**Ergebnis:** ☐ offen
+
+### T0.3 Settings-Übernahme prüfen
+
+**Ziel:** die bestehende settings.json trägt die neuen Felder sauber.
+
+**Schritte:** File In → Settings öffnen; bei Compare die Target-Toggles
+ansehen (qrz an, Clublog aus — Legacy-Bestand), Clublog-Toggle einmal
+an- und stehen lassen (qrz + clublog ausgewählt).
+
+**Erwartet:** Toggle-Zustand bleibt über Bridge-Restart erhalten
+(neu: `fileInCompareTargets: ["qrz","clublog"]` in der settings.json).
+
+**Ergebnis:** ☐ offen
+
+---
+
+## Phase 1 — fldigi → RUMlogNG (Klassiker)
+
+### T1.1 Erster Import
+
+**Ziel:** der Grundpfad fldigi → Bridge → RUMlogNG.
+
+**Schritte:** fldigi-Toggle an; in fldigi 1 QSO loggen (log.adif schreiben).
+
+**Erwartet:** bridge.log „parsed/imported"; RUMlogNG-Logfenster zeigt den
+QSO; fldigi-History: 1 imported; Menü-Bar fldigi-Status grün (receiving);
+`log.adif` wird nach dem Import geleert (`clearSourceAfterImport`,
+Default an) — fldigis Logbook-Datei bleibt unberührt.
+
+**Ergebnis:** ☐ offen
+
+### T1.2 Duplikat
+
+**Ziel:** Dedupe über den Store-Key.
+
+**Schritte:** denselben QSO in fldigi erneut loggen (gleiche Zeit, gleicher
+Call — z. B. Log-Zeile duplizieren).
+
+**Erwartet:** bridge.log meldet Duplikat/skipped; RUMlogNG bekommt keinen
+zweiten Eintrag; History-Zähler unverändert.
+
+**Ergebnis:** ☐ offen
+
+### T1.3 RUMlogNG down → pending → Retry
+
+**Ziel:** die Warteschlange und der Retry-Timer.
+
+**Schritte:** RUMlogNG beenden; 1 QSO in fldigi loggen; warten (60-s-Raster);
+RUMlogNG starten.
+
+**Erwartet:** QSO bleibt pending (History + Status), Hinweis „RUMlogNG is not
+running"; nach dem Start wird er innerhalb der Retry-Frist importiert — ohne
+manuelles Zutun.
+
+**Ergebnis:** ☐ offen
+
+### T1.4 TCC-Automation-Permission fehlt
+
+**Ziel:** die Policy „RUMlogNG wird nie selbst gestartet" sichtbar machen.
+
+**Schritte:** (nur falls steuerbar) Automation-Permission entziehen bzw.
+den Zustand prüfen, während RUMlogNG down ist und ein QSO pending geht.
+
+**Erwartet:** sichtbarer Hinweis/Badge an der Kanalseite (permission
+missing), QSOs bleiben pending; nach Erteilung der Permission läuft der
+Import. Kein Startversuch der Bridge.
+
+**Ergebnis:** ☐ offen
+
+---
+
+## Phase 2 — RUMlogNG-Broadcast → Fan-out → Clouds (SSOT-Pfad)
+
+**Vorbereitung:** N1MM-UDP-Toggle an (Port 12060); RUMlogNG UDP-Broadcast
+aktivieren (N1MM-Format → 12060); qrz.com-Toggle an (API-Key in der
+Keychain), Clublog-Toggle an (Token in der Keychain).
+
+### T2.1 Erster Cloud-Upload (qrz)
+
+**Ziel:** Broadcast-Beleg → Upload-Trigger.
+
+**Schritte:** 1 QSO direkt in RUMlogNG loggen (oder T1.1er QSO nutzen).
+
+**Erwartet:** N1MM-UDP-History: 1 received; Fan-out (Routing-Seite): qrz
+pending → uploaded ( paced ~1/s); qrz.com-Web-UI zeigt den QSO; TX-Seite
+qrz.com: grün, Zähler hoch.
+
+**Ergebnis:** ☐ offen
+
+### T2.2 Clublog-Upload
+
+**Ziel:** derselbe Pfad zum zweiten Target.
+
+**Schritte:** weiteren QSO in RUMlogNG loggen.
+
+**Erwartet:** Clublog-Web-UI zeigt den QSO; Fan-out-History: clublog
+uploaded; keine Vermischung mit dem qrz-Zähler.
+
+**Ergebnis:** ☐ offen
+
+### T2.3 Beide Targets gleichzeitig
+
+**Ziel:** per-Target-Status eines QSOs.
+
+**Schritte:** 1 QSO loggen, beide Targets enabled.
+
+**Erwartet:** derselbe QSO erscheint in beiden Cloud-Logbüchern; die
+Fan-out-Zeile zeigt qrz und clublog je uploaded; ein Target-Ausfall blockiert
+das andere nicht.
+
+**Ergebnis:** ☐ offen
+
+### T2.4 Target aus → pending → Enable-Backfill
+
+**Ziel:** die Warteschlange pro Target.
+
+**Schritte:** Clublog-Toggle aus; 1 QSO loggen (qrz lädt hoch, clublog
+pending); Clublog-Toggle wieder an.
+
+**Erwartet:** clublog-Zeile bleibt pending mit Gate-Hinweis (disabled in
+settings); nach dem Enable wird der QSO automatisch nachgeliefert
+(Enable-Backfill), ohne manuellen Retry.
+
+**Ergebnis:** ☐ offen
+
+### T2.5 Auth-Hold (falscher Key)
+
+**Ziel:** die Halt-Semantik.
+
+**Schritte:** qrz-API-Key in der Keychain durch einen ungültigen ersetzen;
+1 QSO loggen; danach den korrekten Key zurücklegen.
+
+**Erwartet:** TX-Seite qrz.com zeigt „auth hold" (rot/attention), Queue
+stoppt, QSOs bleiben pending; nach der Korrektur (Settings-Änderung) werden
+sie re-offered und hochgeladen. Clublog läuft unbeeinflusst weiter.
+
+**Ergebnis:** ☐ offen
+
+### T2.6 Delete-Mirroring
+
+**Ziel:** Löschungen im SSOT wandern in die Clouds.
+
+**Schritte:** 1 der hochgeladenen QSOs in RUMlogNG löschen.
+
+**Erwartet:** Bridge loggt FETCH → DELETE (qrz, per LOGID) bzw. DELETE
+qsoid (Clublog); beide Web-UIs zeigen den QSO nicht mehr; Fan-out-History:
+deleted; der Store-Eintrag bleibt als deleted markiert (Deleted-Guard für
+T4.4).
+
+**Ergebnis:** ☐ offen
+
+### T2.7 Edit → Replace
+
+**Ziel:** Änderungen ersetzen statt duplizieren.
+
+**Schritte:** 1 QSO in RUMlogNG editieren (z. B. RST ändern).
+
+**Erwartet:** qrz: INSERT mit RESULT=REPLACE (kein Zweitrecord); Clublog:
+erneuter POST → Status `updated` (Clublog matcht den Kontakt in place —
+kein Update-by-qsoid, die retained qsoid dient nur dem DELETE); kein
+orphaned Delete in der Queue (superseded delete wird gecancelt).
+
+**Ergebnis:** ☐ offen
+
+### T2.8 Echo-Regel (Loop-Schutz)
+
+**Ziel:** Bridge-importierte QSOs kommen per Broadcast zurück — kein
+Re-Ingest, aber Cloud-Routing.
+
+**Schritte:** den T1.1er QSO (via fldigi importiert) beobachten: RUMlogNG
+broadcastet ihn auf 12060.
+
+**Erwartet:** der Fan-out-Listener routet ihn in die Clouds (Upload-Trigger,
+gewollt); RUMlogNG behält genau einen Eintrag; keine Duplikat-Warnung im
+bridge.log außer der erwarteten Echo-Zeile.
+
+**Ergebnis:** ☐ offen
+
+---
+
+## Phase 3 — UDP In (2333): 3 Formate × 3 Modes
+
+**Vorbereitung:** UDP-In-Toggle an (Port 2333); Sender: RUMlogNG (BEIDES:
+N1MM → 12060, ADIF → 2333) oder ein Test-Sender; Raw-Archive an
+(`archive/udp-in`).
+
+### T3.1–T3.3 Mode Observe (N1MM / ADIF / Envelope)
+
+**Ziel:** Beobachtung routet nichts.
+
+**Schritte:** Mode „Observe"; je einen Broadcast in N1MM-contactinfo-XML,
+rohem ADIF und QsoLoggedInfoAdif-Envelope auf 2333 senden.
+
+**Erwartet:** je Format: History zeigt received + gesnifftes Format; kein
+Ingest, kein Upload, keine RUMlogNG-Änderung; bridge.log dokumentiert das
+Datagramm.
+
+**Ergebnis (N1MM):** ☐ offen
+**Ergebnis (ADIF):** ☐ offen
+**Ergebnis (Envelope):** ☐ offen
+
+### T3.4–T3.6 Mode Ingest (N1MM / ADIF / Envelope)
+
+**Ziel:** Ingest → RUMlogNG, Loop schließt über den Broadcast.
+
+**Schritte:** Mode „Ingest"; je Format 1 QSO auf 2333 senden; danach die
+RUMlogNG-Broadcasts beobachten (12060 und — bei BEIDES — 2333).
+
+**Erwartet:** QSO landet in RUMlogNG (SaveAdif); UDP-In-Ingest-History:
+imported; der zurückkommende Broadcast wird vom Echo (QSO bereits im
+eigenen Store) ignoriert — kein Zweitimport; der Fan-out-Listener (12060)
+routet ihn in die Clouds.
+
+**Ergebnis (N1MM):** ☐ offen
+**Ergebnis (ADIF):** ☐ offen
+**Ergebnis (Envelope):** ☐ offen
+
+### T3.7–T3.9 Mode Routing (N1MM / ADIF / Envelope)
+
+**Ziel:** direkter Weg in die Clouds, Hub umgangen.
+
+**Schritte:** Mode „Routing"; je Format 1 QSO auf 2333 senden.
+
+**Erwartet:** QSO geht direkt an die aktivierten Cloud-Targets (Fan-out-
+History, Format-Spalte zeigt N1MM/ADIF/Envelope); RUMlogNG erhält nichts
+(kein Duplicate-Risiko); die Routing-Visualisierung zeigt die Routing-Kanten
+am UDP-In-Knoten.
+
+**Ergebnis (N1MM):** ☐ offen
+**Ergebnis (ADIF):** ☐ offen
+**Ergebnis (Envelope):** ☐ offen
+
+### T3.10 Mode-Wechsel live
+
+**Ziel:** wirksam ohne Neustart.
+
+**Schritte:** während UDP In läuft den Mode wechseln (Observe → Ingest →
+Routing) und je Stufe 1 Datagramm senden.
+
+**Erwartet:** der nächste Datagramm folgt dem neuen Mode sofort; kein
+Neustart nötig; der Mode-Badge am UDP-In-Knoten (Routing-Visualisierung)
+folgt.
+
+**Ergebnis:** ☐ offen
+
+### T3.11 Raw-Archive
+
+**Ziel:** die Rohdaten sind debug-fähig.
+
+**Schritte:** nach T3.1–T3.9 einen Blick in `archive/udp-in` werfen.
+
+**Erwartet:** je Datagramm eine Rohdatei; Inhalte byte-genau wie empfangen
+(`&lt;`/`&gt;`-Entities bleiben, wie sie via UDP kamen); keine
+Nachbearbeitung.
+
+**Ergebnis:** ☐ offen
+
+---
+
+## Phase 4 — File In Compare (Dreier-Sequenz)
+
+**Vorbereitung:** RUMlogNG-ADIF-Export erzeugen (File → Export ADIF) —
+der Compare-Mode erwartet einen RUMlogNG-Export. Datei mit einer Mischung:
+QSOs, die sicher in den Clouds sind (aus Phase 2), und neuen QSOs.
+
+### T4.1 Leere Clouds → all missing → Delta-Import
+
+**Ziel:** der Komplett-Durchlauf der Dreier-Sequenz.
+
+**Schritte:** (nur sinnvoll, wenn die Clouds noch leer sind — sonst T4.2)
+Datei wählen → „N QSOs detected" → „Check logbooks for missing QSOs" →
+Report lesen → Bestätigungsdialog „Import N QSO(s)?" → Import.
+
+**Erwartet:** Check read-only (kein Upload, keine Dedupe-Writes — bridge.log
+zeigt nur FETCH/Query); Report: alle QSOs missing (rote Dots); nach dem
+Import: genau die fehlenden QSOs in qrz UND clublog; die Ergebnis-Dots
+morphen zu den Live-Sendezuständen (uploaded); `present`-QSOs werden nicht
+angerührt.
+
+**Ergebnis:** ☐ offen
+
+### T4.2 Teilbestand → korrektes Delta
+
+**Ziel:** present/missing wird zuverlässig getrennt.
+
+**Schritte:** Datei mit alten (bereits in den Clouds vorhandenen) und neuen
+QSOs wählen; Check laufen lassen; Report prüfen; Import bestätigen.
+
+**Erwartet:** Report: alte QSOs present (grün), neue missing (rot); der
+Import sendet ausschließlich die missing; die Cloud-Bestände enthalten
+danach keine Duplikate; `notVerifiable` (falls vorhanden) wird nicht
+gesendet.
+
+**Ergebnis:** ☐ offen
+
+### T4.3 Target aus vor dem Check → skipped blockt Backfill
+
+**Ziel:** nicht geprüfte Targets erhalten nichts — auch später nicht
+automatisch.
+
+**Schritte:** Clublog-Toggle aus; Datei wählen; Check (qrz prüft,
+Clublog-Spalte grau); Import bestätigen; danach Clublog-Toggle an.
+
+**Erwartet:** Report: clublog-Spalte grau (nicht geprüft); die clublog-
+Zustände der importierten QSOs sind `skipped` und blocken Upload UND
+Enable-Backfill — nach dem Enable wird NICHT automatisch nachgeliefert;
+der Weg: Datei bleibt geladen → erneuter Check mit Clublog → Delta-Import
+für die Clublog-Fehlenden.
+
+**Ergebnis:** ☐ offen
+
+### T4.4 Deleted-Guard
+
+**Ziel:** gelöschte QSOs werden nicht wiederbelebt.
+
+**Schritte:** den T2.6er gelöschten QSO in die Testdatei aufnehmen; Check +
+Report prüfen.
+
+**Erwartet:** der QSO fehlt in den Clouds (wurde ja gelöscht), wird aber
+nicht als missing/importierend behandelt — der Deleted-Zustand im
+Fan-out-Store verhindert die Resurrektion; der Report kennzeichnet ihn
+(erwartet: skipped/kein Import-Angebot — Befund hier dokumentieren, wie die
+UI es genau zeigt). **Beobachten:** der Report kann ihn als missing zählen
+und der Bestätigungsdialog dadurch eine höhere Zahl anbieten als
+tatsächlich gesendet wird (der Guard wirft ihn beim Import raus) —
+Dialog-Zahl vs. tatsächlich gesendete QSOs protokollieren; eine solche
+Diskrepanz ist ein Fix-Kandidat.
+
+**Ergebnis:** ☐ offen
+
+### T4.5 Target-Auswahl
+
+**Ziel:** `fileInCompareTargets` schmälert die prüfenden Ziele.
+
+**Schritte:** nur qrz auswählen (Clublog-Toggle aus in den File-In-Settings);
+Check; danach beide auswählen; Check.
+
+**Erwartet:** nur-qrz-Lauf: clublog-Spalte grau, clublog erhält nichts;
+beide-Lauf: beide Spalten geprüft; ein Durchlauf prüft alle ausgewählten
+gleichzeitig (kein sequenzieller Doppel-Check).
+
+**Ergebnis:** ☐ offen
+
+### T4.6 Re-Run nach Import
+
+**Ziel:** Idempotenz der Sequenz.
+
+**Schritte:** dieselbe Datei direkt erneut checken (Records bleiben
+geladen — Start-Button erneut drücken).
+
+**Erwartet:** Report: alle QSOs present; der Bestätigungsdialog bietet
+nichts an (Import 0 / kein Import nötig — Befund dokumentieren, wie die UI
+es zeigt); keine Uploads.
+
+**Ergebnis:** ☐ offen
+
+### T4.7 Clublog-Query live verifizieren (design-doc Offener Punkt 7)
+
+**Ziel:** der Decoder für `POST /logs/{call}/qsos/query` ist gegen die
+echte Response verifiziert.
+
+**Schritte:** T4.2 mit Clublog-Toggle laufen lassen; bridge.log beobachten:
+Query-Batches (à 100, dxcall+band+mode+±5min-Fenster), ggf. das Roh-Sample
+bei Decoder-Miss.
+
+**Erwartet:** die Clublog-Spalte zeigt belastbare present/missing; wenn der
+Decoder das Response-Shape missversteht: das Roh-Sample aus dem bridge.log
+sichern und den Decoder fixen (1–2 Zeilen). **Nach Verifikation:** die
+Clublog-Kante in der Routing-Visualisierung ergänzen (fehlt bewusst).
+
+**Ergebnis:** ☐ offen
+
+---
+
+## Phase 5 — File In RUMlogNG Ingest
+
+### T5.1 Fremdes Log → RUMlogNG
+
+**Ziel:** der Rückimport für Logs anderer Programme.
+
+**Schritte:** Mode „RUMlogNG Ingest"; fremde ADIF-Datei wählen; Start.
+
+**Erwartet:** QSOs landen in RUMlogNG; file-ingest-History: imported;
+RUMlogNG broadcastet sie zurück → Fan-out routet in die Clouds (der Loop
+schließt sich ohne extra Kanal); Duplikate gegen den eigenen Store werden
+skipped.
+
+**Ergebnis:** ☐ offen
+
+### T5.2 Duplikat-Datei
+
+**Ziel:** erneuter Import derselben Datei.
+
+**Schritte:** dieselbe Datei erneut starten.
+
+**Erwartet:** alle QSOs skipped (Echo/Dedupe); RUMlogNG bleibt duplikatfrei
+(„No Dupes" als zweite Linie).
+
+**Ergebnis:** ☐ offen
+
+---
+
+## Phase 6 — Cross-Channel & Robustheit
+
+### T6.1 Drei RX gleichzeitig
+
+**Ziel:** keine Vermischung, Dedupe übergreifend.
+
+**Schritte:** fldigi, UDP In (Ingest), File In aktiv; nacheinander
+denselben QSO über jeden Kanal einspeisen.
+
+**Erwartet:** genau ein RUMlogNG-Eintrag; jede Kanal-History zeigt nur ihre
+eigenen QSOs; der Fan-out-Store führt den QSO einmal (per dedupeKey).
+
+**Ergebnis:** ☐ offen
+
+### T6.2 Bridge-Restart mit Pendings
+
+**Ziel:** Pendings überleben den Neustart.
+
+**Schritte:** Cloud-Toggle aus; 2 QSOs einspeisen (pending); Bridge neu
+starten; Toggle an.
+
+**Erwartet:** Pendings sind nach dem Restart noch da (Stores auf der
+Platte); nach dem Enable werden sie hochgeladen; keine doppelten Uploads.
+
+**Ergebnis:** ☐ offen
+
+### T6.3 RUMlogNG-Autostart
+
+**Ziel:** der opt-in Launch-on-down.
+
+**Schritte:** General → Startup → „Start RUMlogNG automatically" an;
+RUMlogNG beenden; ~5 s warten.
+
+**Erwartet:** der Probe-Hook startet RUMlogNG per NSWorkspace; max. ein
+Launch pro Down-Periode (kein Loop); Toggle aus → kein Startversuch.
+
+**Ergebnis:** ☐ offen
+
+### T6.4 Settings-Persistence
+
+**Ziel:** alles Überlebenswichtige sitzt in der settings.json.
+
+**Schritte:** Modes/Toggles/Ports/Pfade divers setzen; Bridge neu starten.
+
+**Erwartet:** alle Werte wie gesetzt; keine Defaults-Rückfälle; unbekannte
+Zukunfts-Werte würden lenient auf Default fallen (Decode-Vertrag).
+
+**Ergebnis:** ☐ offen
+
+### T6.5 Keychain-Ruhe
+
+**Ziel:** nach der Developer-ID-Umstellung kein Prompt mehr.
+
+**Schritte:** über alle Phasen hinweg beobachten, wann die Bridge die
+Keychain liest (Uploads, Checks).
+
+**Erwartet:** genau EIN Prompt beim allerersten Zugriff (alte ACL) — nach
+„Always Allow" kein weiterer Prompt, auch nicht nach Rebuilds.
+
+**Ergebnis:** ☐ offen
+
+### T6.6 Routing-Visualisierung
+
+**Ziel:** die Karte lügt nicht — Knoten, Badges und Kanten folgen dem
+Live-Zustand und den Rollen.
+
+**Schritte:** mit geladener Datei und laufendem UDP In die Routing-Seite
+offen halten; nacheinander: File-In-Mode wechseln (Compare ↔ RUMlogNG
+Ingest), UDP-In-Mode wechseln (Observe/Ingest/Routing), Targets an/aus,
+RUMlogNG beenden/starten.
+
+**Erwartet:** File-In-Knoten grau „no file" ohne Datei, grün mit QSO-Zahl;
+Mode-Badges an beiden Knoten folgen dem Picker live; Compare-Kante läuft
+als Bogen am Hub vorbei nur zu qrz (Clublog-Kante fehlt bewusst bis
+T4.7 verifiziert ist); Ingest-Kanten beider Knoten nach RUMlogNG; Routing-
+Kanten des UDP-In-Knotens direkt zu den Clouds; Kanten grau bei
+Target-aus, rot bei RUMlogNG-down; Klick auf jeden Knoten öffnet die
+Kanalseite.
+
+---
+
+## Pflege
+
+- Neue Testfälle ergänzen, sobald ein Feature dazukommt — die Phasen sind
+  die Landkarte, nicht die Grenze.
+- Nach jedem Fix: neuer Testlauf-Block oben, betroffene Testfälle erneut
+  fahren (nur die — kein Full Wipe nötig, außer nach Store-Format-Änderungen).
+- ✘-Befunde wandern ins Backlog (Fix-Item), die Ergebnis-Zeile verweist
+  darauf.
