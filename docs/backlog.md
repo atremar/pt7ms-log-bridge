@@ -1,7 +1,7 @@
 ---
 title: Backlog — PT7MS Bridge
-version: '0.73'
-timestamp: '2026-12-26T22:17:28-0300'
+version: '0.74'
+timestamp: '2026-12-27T00:21:19-0300'
 type: backlog
 created: '2026-12-12'
 author: meno
@@ -23,7 +23,6 @@ status: active
 
 ## Distribution
 
-☐ **App-Icon + Assets.xcassets** — eigenes Icon statt Systemsymbol
 ☐ **Globaler Hotkey ⌃⌥B — Bridge öffnen** — systemweiter Hotkey
   (Control-Option-B) öffnet das Bridge-Fenster aus jedem Programm;
   konfigurierbar in den Settings. Umsetzung: Carbon

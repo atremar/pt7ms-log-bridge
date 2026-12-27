@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1B2A44"/>
+      <stop offset="0.6" stop-color="#122036"/>
+      <stop offset="1" stop-color="#0B1524"/>
+    </linearGradient>
+    <linearGradient id="amber" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFD166"/>
+      <stop offset="1" stop-color="#F59E0B"/>
+    </linearGradient>
+  </defs>
+
+  <!-- full-bleed background: Icon Composer masks the platform shape -->
+  <rect width="1024" height="1024" fill="url(#sky)"/>
+
+  <!-- radio waves behind the bridge -->
+  <g stroke="url(#amber)" fill="none" stroke-linecap="round">
+    <path d="M 312 620 A 200 200 0 0 1 712 620" stroke-width="14" opacity="0.95"/>
+    <path d="M 222 620 A 290 290 0 0 1 802 620" stroke-width="11" opacity="0.55"/>
+    <path d="M 132 620 A 380 380 0 0 1 892 620" stroke-width="8" opacity="0.3"/>
+  </g>
+  <circle cx="512" cy="620" r="26" fill="url(#amber)"/>
+
+  <!-- suspension bridge silhouette -->
+  <g fill="#E8EDF2">
+    <path d="M 320 400 Q 512 640 704 400" stroke="#E8EDF2" stroke-width="16" fill="none" stroke-linecap="round"/>
+    <path d="M 320 400 Q 230 560 150 700" stroke="#E8EDF2" stroke-width="16" fill="none" stroke-linecap="round"/>
+    <path d="M 704 400 Q 794 560 874 700" stroke="#E8EDF2" stroke-width="16" fill="none" stroke-linecap="round"/>
+    <rect x="304" y="380" width="32" height="330" rx="10"/>
+    <rect x="688" y="380" width="32" height="330" rx="10"/>
+    <g stroke="#E8EDF2" stroke-width="8" opacity="0.75">
+      <line x1="368" y1="452" x2="368" y2="700"/>
+      <line x1="416" y1="490" x2="416" y2="700"/>
+      <line x1="464" y1="512" x2="464" y2="700"/>
+      <line x1="512" y1="520" x2="512" y2="700"/>
+      <line x1="560" y1="512" x2="560" y2="700"/>
+      <line x1="608" y1="490" x2="608" y2="700"/>
+      <line x1="656" y1="452" x2="656" y2="700"/>
+    </g>
+    <rect x="120" y="700" width="784" height="30" rx="12"/>
+  </g>
+</svg>

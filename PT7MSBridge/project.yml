@@ -23,12 +23,14 @@ targets:
   PT7MSBridge:
     type: application
     platform: macOS
-    sources: [Sources]
+    sources: [Sources, PT7MS-Bridge.icon]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.atremar.pt7ms.bridge
         INFOPLIST_FILE: SupportingFiles/Info.plist
-        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        # Icon Composer icon (docs/design/PT7MS-Bridge.icon is the design
+        # source): actool compiles the .icon directly into Assets.car + icns.
+        ASSETCATALOG_COMPILER_APPICON_NAME: PT7MS-Bridge
     info:
       path: SupportingFiles/Info.plist
       properties:

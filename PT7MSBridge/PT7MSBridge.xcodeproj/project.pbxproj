@@ -61,6 +61,7 @@
 		F17766AFE03F27107BC23711 /* FldigiChannelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E08A7B884D72E98A6D94119D /* FldigiChannelTests.swift */; };
 		F5F279673C8B0457FE1CC1FF /* LoginItemService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 138B0D0E49E4CA044A13B343 /* LoginItemService.swift */; };
 		FB18C736FC2A27C272DCFA65 /* QsoUploadUtilityMonitorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D22F9BC720B59D59939DECBF /* QsoUploadUtilityMonitorTests.swift */; };
+		FB6E8B8EB1C4CABDD60BCB57 /* PT7MS-Bridge.icon in Resources */ = {isa = PBXBuildFile; fileRef = DA0354EB407F7AF4CA90743B /* PT7MS-Bridge.icon */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -122,6 +123,7 @@
 		CBF611C191ACEE91E3BEE5E6 /* QrzResponseParserTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QrzResponseParserTests.swift; sourceTree = "<group>"; };
 		D22F9BC720B59D59939DECBF /* QsoUploadUtilityMonitorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QsoUploadUtilityMonitorTests.swift; sourceTree = "<group>"; };
 		D36FDE5EAA9A84C46B7B154D /* N1MMContactInfoParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = N1MMContactInfoParser.swift; sourceTree = "<group>"; };
+		DA0354EB407F7AF4CA90743B /* PT7MS-Bridge.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = "PT7MS-Bridge.icon"; sourceTree = "<group>"; };
 		DAA51631BB626D0098CA4753 /* RoutingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoutingView.swift; sourceTree = "<group>"; };
 		E08A7B884D72E98A6D94119D /* FldigiChannelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FldigiChannelTests.swift; sourceTree = "<group>"; };
 		E9293A8B6CB3B303F50B8046 /* UdpIngestEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UdpIngestEngine.swift; sourceTree = "<group>"; };
@@ -145,6 +147,7 @@
 		0E07FC3864B578C30354FFC1 = {
 			isa = PBXGroup;
 			children = (
+				DA0354EB407F7AF4CA90743B /* PT7MS-Bridge.icon */,
 				003DB6E6915F161B7A5D1AB6 /* Sources */,
 				ED720FDDB417595FF917E388 /* Tests */,
 				E1EADC1053E2F15902FF1480 /* Products */,
@@ -259,6 +262,7 @@
 			buildConfigurationList = 2AE8A72533ED6C39E28D8975 /* Build configuration list for PBXNativeTarget "PT7MSBridge" */;
 			buildPhases = (
 				99DF9197202DD55CF7E1AEB3 /* Sources */,
+				9A20B98F511AEF5CC20808D6 /* Resources */,
 			);
 			buildRules = (
 			);
@@ -327,6 +331,17 @@
 			);
 		};
 /* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		9A20B98F511AEF5CC20808D6 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				FB6E8B8EB1C4CABDD60BCB57 /* PT7MS-Bridge.icon in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		99DF9197202DD55CF7E1AEB3 /* Sources */ = {
@@ -411,7 +426,7 @@
 		6CAE1A1EB75F8FF9257058C0 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_APPICON_NAME = "PT7MS-Bridge";
 				COMBINE_HIDPI_IMAGES = YES;
 				INFOPLIST_FILE = SupportingFiles/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -506,7 +521,7 @@
 		B8B9969B4BCF6C248A2F0FB2 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_APPICON_NAME = "PT7MS-Bridge";
 				COMBINE_HIDPI_IMAGES = YES;
 				INFOPLIST_FILE = SupportingFiles/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
