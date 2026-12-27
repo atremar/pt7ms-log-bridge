@@ -1,7 +1,7 @@
 ---
 title: Test Cases — PT7MS Bridge
-version: '2.1'
-timestamp: '2026-12-26T21:45:17-0300'
+version: '2.2'
+timestamp: '2026-12-27T02:06:19-0300'
 type: test-plan
 created: '2026-12-26'
 author: meno
@@ -600,6 +600,22 @@ Kanalseite.
 **Ergebnis:** ✔ bestanden (26.12.2026)
 
 ---
+
+## Nachtrag 27.12.2026 — die neuen Features (Smoke-getestet)
+
+- **History-Seite** (die Sidebar): die Fan-out-Tabelle — Date / UTC, Call,
+  Band·Mode, Format, RX Channel, qrz.com, Clublog + Retry failed /
+  Reset all… ✔
+- **RX-Channel-Spalte** — der Empfangsweg je QSO (N1MM UDP / UDP In /
+  File In); das Format allein war mehrdeutig ✔
+- **UDP-In-Seite aufgelöst** — Status, der Mode-Inhalt (live über den
+  Mode-Picker), Settings; keine Tab-Leiste ✔
+- **Settings umbenannt** (war General) + die Captions auf
+  Operatoren-Ton ✔
+- **Backfill-Bestätigung** — „Backfill N earlier QSOs?“ beim
+  Target-Enable mit Rückstand ✔
+- **Retry failed / Forget** — die Fan-out-History: failed requeuet,
+  Forget per Kontextmenü ✔
 
 ## Pflege
 

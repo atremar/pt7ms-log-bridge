@@ -1,7 +1,7 @@
 ---
 title: DesignDoc — PT7MS Bridge
-version: '1.78'
-timestamp: '2026-12-26T21:52:54-0300'
+version: '1.80'
+timestamp: '2026-12-27T01:35:00-0300'
 type: design-doc
 created: '2026-12-12'
 author: meno
@@ -192,7 +192,10 @@ Stand v1.2 nach Live-Feedback:
   Popover mit der Zeilenzahl mitwachsen.
 - **Hauptfenster:** `NavigationSplitView`. Sidebar als explizite Button-Zeilen
   (kein `List(selection:)` — Selection-API reagierte im Live-Test nicht zuverlässig):
-  - *General* → drei Punkte (24.12.2026): *Routing* (Default-Selection
+  - *General*-Gruppe (Header entfallen 27.12.2026 — Routing ist nicht
+    General; *General* heißt jetzt *Settings*; die Kanal-Tabs sind
+    aufgelöst — die UDP-In-Seite zeigt Status, den Mode-Inhalt und
+    Settings in einem Scroll) → vier Punkte: *Routing* (Default-Selection
     beim Fensteröffnen — Beschreibung unten), *Settings* (Startup:
     SMAppService-Autostart-Toggle, implementiert 24.12.2026 — launchd
     ist die einzige Wahrheit, kein settings.json-Feld; Approval-Hinweis
@@ -202,7 +205,16 @@ Stand v1.2 nach Live-Feedback:
     Pfad-Caption — der eine Log-Ort, 23.12.2026 aus den
     TX-Status-Tabs konsolidiert; das Log ist ein Monitor, keine
     Setting, deshalb eigener Punkt unter Settings).
-  - *Routing* → erster Punkt unter General (24.12.2026; zuvor eigene
+  - *History* → die Hub-History (27.12.2026, aus den Kanalseiten
+    konsolidiert): der Fan-out-Store als eine Tabelle — die
+    N1MM-Broadcasts, das UDP-In-Routing, die File-In-Importe; die
+    Spalten Date/Time, Call, Band·Mode, Format, Channel, qrz, Clublog +
+    Retry failed / Reset all… (die Buttons wanderten mit; die
+    Channel-Spalte zeigt den Empfangsweg — N1MM UDP / UDP In / File In —
+    das Format allein ist mehrdeutig). Die
+    N1MM-UDP-Seite zeigt Status + Settings direkt (die Tabs sind
+    aufgelöst); das UDP-In-Routing verweist auf die Sidebar.
+  - *Routing* → erster Punkt in der Sidebar (24.12.2026; zuvor eigene
     Sidebar-Section, 23.12.2026 implementiert):
     die volle Strecke als Z-Fluss-Diagramm — die UDP-Listener links
     (fldigi, UDP In, N1MM UDP — alle Eingänge zur Bridge), RUMlogNG
@@ -400,7 +412,7 @@ Stand v1.2 nach Live-Feedback:
    (Dry-Run: alles missing; Delete: idempotenter Erfolg); jeder
    andere FAIL bleibt Fehler mit Roh-Sample im Log.
 - **UX-Entscheidungen (26.12.2026, aus dem Qualifikationslauf):**
-  1. **TCC-Permission-Status in General → RUMlogNG** — eine geteilte
+  1. **TCC-Permission-Status in Settings → RUMlogNG** — eine geteilte
      Probe auf dem StatusModel (Launch + 5-s-Raster solange missing,
      self-healing; nur bei laufender RUMlogNG — die `name`-Probe ist
      nur gegen ein laufendes Ziel TCC-gegate). Die drei
@@ -432,7 +444,7 @@ Stand v1.2 nach Live-Feedback:
    laufende RUMlogNG, sonst bleiben die QSOs pending (Retry-Timer 15 s —
    26.12.2026, vorher 60 s; gilt für beide UdpIngestEngine-Instanzen
    inkl. File-In-Ingest; manueller Retrigger „Send pending now“). Die
-   Bridge startet RUMlogNG auf Opt-in selbst (General → Startup, Default
+   Bridge startet RUMlogNG auf Opt-in selbst (Settings → Startup, Default
    aus; 25.12.2026) — die alte „Never-Launch-Policy“ ist damit abgelöst. Echo-Regel: QSO bereits im eigenen Store →
    loggen + ignorieren. Auto-Drain: während eines Imports gequeueute
    Ankünfte werden sofort nach dessen Abschluss gesendet (der Store ist
@@ -1063,7 +1075,7 @@ RX-Channels ──► Normalize ──► Dedupe ──(Ingest: SaveAdif)──�
 - **Externer Rollout (Upgrader):** Die App erkennt beim Start die alten
   Agents (`com.AutoImport.plist`, `com.AutoImport1.plist`,
   `com.AutoImport2.plist` in `~/Library/LaunchAgents/`) und zeigt solange
-  einen Banner im Hauptfenster sowie einen Eintrag in General → Startup
+  einen Banner im Hauptfenster sowie einen Eintrag in Settings → Startup
   (Entscheidung 24.12.2026). Ein-Klick-Removal: `launchctl bootout
   gui/<uid>/<label>` („nicht geladen“ ist der Normalfall, ignorierbar) +
   Plist in den Papierkorb — reversibel, nichts wird zerstört. Frische
@@ -1093,7 +1105,7 @@ RX-Channels ──► Normalize ──► Dedupe ──(Ingest: SaveAdif)──�
    (v0.5.0) ausstehend.
 5. ~~RUMlogNG automatisch mitstarten~~ → **entschieden und implementiert
    (25.12.2026):** Setting-Toggle „Start RUMlogNG automatically“ in
-   General → Startup (Default **aus**) — der 5-s-Probe-Hook startet
+   Settings → Startup (Default **aus**) — der 5-s-Probe-Hook startet
    RUMlogNG per NSWorkspace, wenn sie down ist (max. ein Launch pro
    Down-Periode, der Loop-Schutz; nie Apple Events).
 6. ~~Fan-out Phase 2b (Edit/Delete)~~ → implementiert und live bestätigt
