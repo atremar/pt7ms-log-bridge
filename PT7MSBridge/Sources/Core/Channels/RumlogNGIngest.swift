@@ -52,19 +52,22 @@ enum RumlogImporter {
         _ = try await run(source)
     }
 
-    /// Quick check that the app can send AppleEvents to RUMlogNG.
-    /// Returns true if a harmless AppleScript command executes without error.
+    /// Quick check that the app can send AppleEvents to RUMlogNG: a real,
+    /// TCC-gated Apple Event — ReadAdif with a far-future anchor returns an
+    /// empty result and never mutates. The old `name` query was resolved
+    /// locally by AppleScript (no event, no TCC gate) and always reported
+    /// granted — live-verified 26.12.2026. Callers keep their
+    /// isRumlogRunning() guard (the event would launch a down target).
     static func checkAutomationPermission() async -> Bool {
-        let source = """
-        tell application id "\(bundleID)"
-            name
-        end tell
-        """
         do {
-            _ = try await run(source)
+            _ = try await readAdifSince(Date().addingTimeInterval(365 * 24 * 3600))
             return true
+        } catch let error as RumlogScriptError {
+            // -1743 is the TCC rejection; any other script error happened
+            // after delivery — the event was gated and allowed.
+            return error.code != -1743
         } catch {
-            return false
+            return true
         }
     }
 

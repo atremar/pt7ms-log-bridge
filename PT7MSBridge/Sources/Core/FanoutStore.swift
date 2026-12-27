@@ -197,6 +197,18 @@ final class FanoutStore: @unchecked Sendable {
         return removed
     }
 
+    /// Option B follow-up: how many entries WOULD `ensureTargets` backfill
+    /// for this target right now — entries without a state for it that
+    /// would come back as pending (the Deleted-Guard backfills deleted
+    /// entries as deleted; they never upload). The enable confirmation
+    /// dialog counts these before the setting is written.
+    func pendingBackfillCount(for tx: String) -> Int {
+        entries.filter { entry in
+            guard !entry.uploads.contains(where: { $0.tx == tx }) else { return false }
+            return !entry.uploads.contains { $0.status == .deleted }
+        }.count
+    }
+
     /// File-In delta import (design doc "Upload-Invariante"): aligns the
     /// per-target upload states of the given records with the dry-run
     /// verdicts. A checked target gets the verdict state — present →
@@ -255,6 +267,24 @@ final class FanoutStore: @unchecked Sendable {
     /// retry pass pulls its work from here.
     func pendingRecords(for tx: String) -> [AdifRecord] {
         entries.filter { $0.uploadState(for: tx)?.status == .pending }.map(\.record)
+    }
+
+    /// Records whose last upload for a target failed — the "Retry failed"
+    /// action requeues them.
+    func failedRecords(for tx: String) -> [AdifRecord] {
+        entries.filter { $0.uploadState(for: tx)?.status == .failed }.map(\.record)
+    }
+
+    /// The "Forget" context action: removes one entry and its dedupe key.
+    /// A corrected re-import re-adds the QSO fresh; a re-broadcast
+    /// re-uploads it (QRZ REPLACE makes that idempotent).
+    func forget(dedupeKey: String) {
+        guard let index = entryIndexByKey[dedupeKey] else { return }
+        entries.remove(at: index)
+        knownKeys.remove(dedupeKey)
+        entryIndexByKey.removeValue(forKey: dedupeKey)
+        rebuildDerivedState()
+        persist()
     }
 
     /// Current upload status of one record for a target (nil if unknown).

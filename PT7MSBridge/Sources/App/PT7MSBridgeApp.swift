@@ -6,6 +6,15 @@ import Combine
 /// management window (MainWindowView: General / Channels / About / Quit).
 /// MenuBarExtra was replaced by a direct NSStatusItem: its label only
 /// re-renders on interaction, so the icon color would not change on the fly.
+extension Notification.Name {
+    /// The fan-out history's "Retry failed" button: failed records of the
+    /// enabled targets go back to pending and are re-offered.
+    static let fanoutRetryFailed = Notification.Name("fanoutRetryFailed")
+    /// The fan-out history's per-entry "Forget": removes the entry and its
+    /// dedupe key (object: the dedupe key string).
+    static let fanoutForgetEntry = Notification.Name("fanoutForgetEntry")
+}
+
 @main
 struct PT7MSBridgeApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
@@ -63,6 +72,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         guard !Self.isRunningTests else { return }
+        statusModel.probeAutomationPermission()
         importEngine.onStatusChange = { [weak self] state in
             Task { @MainActor in self?.statusModel.apply(state) }
         }
@@ -90,6 +100,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         fanoutEngine.onTargetAuthHalt = { [weak self] targetID, halted in
             Task { @MainActor in self?.fanoutModel.setAuthHalted(targetID, halted) }
+        }
+        fanoutModel.backfillCountProvider = { [weak self] tx in
+            self?.fanoutEngine.pendingBackfillCount(for: tx) ?? 0
+        }
+        NotificationCenter.default.addObserver(
+            forName: .fanoutRetryFailed, object: nil, queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in self?.fanoutEngine.retryFailedUploads() }
+        }
+        NotificationCenter.default.addObserver(
+            forName: .fanoutForgetEntry, object: nil, queue: .main
+        ) { [weak self] notification in
+            guard let key = notification.object as? String else { return }
+            Task { @MainActor in self?.fanoutEngine.forgetEntry(dedupeKey: key) }
         }
         fanoutEngine.start()
 

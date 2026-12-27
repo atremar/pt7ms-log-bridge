@@ -157,6 +157,7 @@ private struct SidebarRow: View {
 private struct GeneralSettingsView: View {
     @EnvironmentObject private var settings: SettingsStore
     @EnvironmentObject private var legacy: LegacyAgentStatus
+    @EnvironmentObject private var status: StatusModel
     @State private var logPathText = ""
     @State private var loginItemState: LoginItemService.State = .off
 
@@ -208,6 +209,43 @@ private struct GeneralSettingsView: View {
                             legacy.removeAll()
                         }
                         .controlSize(.small)
+                    }
+                }
+                settingsSection("RUMlogNG") {
+                    if status.rumlogRunning {
+                        switch status.rumlogAutomationGranted {
+                        case .some(true):
+                            HStack(spacing: 6) {
+                                Circle()
+                                    .fill(.green)
+                                    .frame(width: 8, height: 8)
+                                Text("Automation permission granted")
+                            }
+                        case .some(false):
+                            HStack(spacing: 6) {
+                                Circle()
+                                    .fill(.red)
+                                    .frame(width: 8, height: 8)
+                                Text("Automation permission missing")
+                            }
+                            Text("System Settings → Privacy & Security → Automation → PT7MS Bridge → RUMlogNG.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            Button("Open System Settings") {
+                                if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation") {
+                                    NSWorkspace.shared.open(url)
+                                }
+                            }
+                            .controlSize(.small)
+                        case .none:
+                            Text("Checking the automation permission…")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    } else {
+                        Text("RUMlogNG is not running — the permission matters once imports start.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     }
                 }
                 settingsSection("Diagnostics") {
@@ -456,18 +494,6 @@ private struct StatusTab: View {
                 Text(err)
                     .font(.callout)
                     .foregroundStyle(.red)
-            }
-            if status.state == .awaitingPermission {
-                // Prominent badge: a missing TCC permission silently blocks all imports.
-                Button {
-                    if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation") {
-                        NSWorkspace.shared.open(url)
-                    }
-                } label: {
-                    Label("Automation permission missing — open System Settings",
-                          systemImage: "hand.raised.fill")
-                }
-                .controlSize(.small)
             }
             HStack(spacing: 6) {
                 Text("\(status.pendingCount, format: .number.grouping(.never)) pending · \(status.importedCount, format: .number.grouping(.never)) imported")
@@ -787,6 +813,11 @@ private struct UdpHistoryList: View {
                 Text("Received broadcasts")
                     .font(.headline)
                 Spacer()
+                Button("Retry failed") {
+                    NotificationCenter.default.post(name: .fanoutRetryFailed, object: nil)
+                }
+                    .disabled(fanout.failedCount == 0 && fanout.clublogFailedCount == 0)
+                    .controlSize(.small)
                 Button("Reset all…") { confirmClear = true }
                     .disabled(fanout.receivedCount == 0)
                     .controlSize(.small)
@@ -801,6 +832,13 @@ private struct UdpHistoryList: View {
                 TableColumn("Call") { row in
                     Text(row.entry.record.call)
                         .font(.callout.monospaced().weight(.medium))
+                        .contextMenu {
+                            Button("Forget this QSO") {
+                                NotificationCenter.default.post(
+                                    name: .fanoutForgetEntry,
+                                    object: row.entry.record.dedupeKey)
+                            }
+                        }
                 }
                 .width(min: 70, ideal: 100)
                 TableColumn("Date / Time") { row in
@@ -1060,17 +1098,6 @@ private struct AdifUdpStatusSection: View {
     /// and manual retrigger — fed by the UdpIngestEngine via the status model.
     @ViewBuilder
     private var ingestBlock: some View {
-        if fanout.adifUdpIngestState == .awaitingPermission {
-            Button {
-                if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation") {
-                    NSWorkspace.shared.open(url)
-                }
-            } label: {
-                Label("Automation permission missing — open System Settings",
-                      systemImage: "hand.raised.fill")
-            }
-            .controlSize(.small)
-        }
         if case .error(let message) = fanout.adifUdpIngestState {
             Text(message)
                 .font(.callout)
@@ -1431,17 +1458,6 @@ private struct FileInStatusSection: View {
     /// The ingest pipeline block (role RUMlogNG Ingest): TCC badge, error,
     /// not-running hint and manual retrigger — mirrors the UDP In page.
     @ViewBuilder private var ingestBlock: some View {
-        if fanout.fileInIngestState == .awaitingPermission {
-            Button {
-                if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation") {
-                    NSWorkspace.shared.open(url)
-                }
-            } label: {
-                Label("Automation permission missing — open System Settings",
-                      systemImage: "hand.raised.fill")
-            }
-            .controlSize(.small)
-        }
         if case .error(let message) = fanout.fileInIngestState {
             Text(message)
                 .font(.callout)
@@ -1906,9 +1922,11 @@ private struct QrzStatusSection: View {
 private struct QrzSettingsView: View {
     @EnvironmentObject private var settings: SettingsStore
     @EnvironmentObject private var conflict: QsoUploadUtilityMonitor
+    @EnvironmentObject private var fanout: FanoutStatusModel
     @State private var callText = ""
     @State private var keyText = ""
     @State private var keyCallsigns: [String] = []
+    @State private var backfillConfirm: Int?
 
     private var qrzEnabledBinding: Binding<Bool> {
         Binding(
@@ -1922,6 +1940,13 @@ private struct QrzSettingsView: View {
                     BridgeLog.shared.info("qrz.com enable refused: QSO Upload Utility is running.")
                     return
                 }
+                // Backfill confirmation (26.12.2026): enabling with a
+                // backlog asks first — the setting is written on confirm.
+                let backfill = fanout.pendingBackfillCount(for: "qrz")
+                if enabled, backfill > 0 {
+                    backfillConfirm = backfill
+                    return
+                }
                 settings.update(settings.settings.with(qrzEnabled: enabled))
             }
         )
@@ -1933,6 +1958,20 @@ private struct QrzSettingsView: View {
         VStack(alignment: .leading, spacing: 20) {
             settingsSection("Upload") {
                 Toggle("Upload new QSOs to qrz.com", isOn: qrzEnabledBinding)
+                    .confirmationDialog(
+                        "Backfill \(backfillConfirm ?? 0, format: .number.grouping(.never)) earlier QSO(s)?",
+                        isPresented: Binding(
+                            get: { backfillConfirm != nil },
+                            set: { if !$0 { backfillConfirm = nil } }),
+                        titleVisibility: .visible) {
+                    Button("Backfill and enable") {
+                        settings.update(settings.settings.with(qrzEnabled: true))
+                        backfillConfirm = nil
+                    }
+                    Button("Cancel", role: .cancel) { backfillConfirm = nil }
+                } message: {
+                    Text("Enabling qrz.com queues \(backfillConfirm ?? 0, format: .number.grouping(.never)) earlier QSO(s) the bridge has already seen — the backfill catches the logbook up.")
+                }
                 Text("Opt-in. Requires a QRZ subscription with the \"XML Logbook Data\" feature. Every QSO is uploaded as its own INSERT call, paced at about one per second.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -2194,8 +2233,10 @@ private struct ClublogStatusSection: View {
 private struct ClublogSettingsView: View {
     @EnvironmentObject private var settings: SettingsStore
     @EnvironmentObject private var conflict: QsoUploadUtilityMonitor
+    @EnvironmentObject private var fanout: FanoutStatusModel
     @State private var tokenText = ""
     @State private var hasToken = false
+    @State private var backfillConfirm: Int?
 
     private var clublogEnabledBinding: Binding<Bool> {
         Binding(
@@ -2209,6 +2250,13 @@ private struct ClublogSettingsView: View {
                     BridgeLog.shared.info("Clublog enable refused: QSO Upload Utility is running.")
                     return
                 }
+                // Backfill confirmation (26.12.2026): enabling with a
+                // backlog asks first — the setting is written on confirm.
+                let backfill = fanout.pendingBackfillCount(for: "clublog")
+                if enabled, backfill > 0 {
+                    backfillConfirm = backfill
+                    return
+                }
                 settings.update(settings.settings.with(clublogEnabled: enabled))
             }
         )
@@ -2220,6 +2268,20 @@ private struct ClublogSettingsView: View {
         VStack(alignment: .leading, spacing: 20) {
             settingsSection("Upload") {
                 Toggle("Upload new QSOs to Clublog", isOn: clublogEnabledBinding)
+                    .confirmationDialog(
+                        "Backfill \(backfillConfirm ?? 0, format: .number.grouping(.never)) earlier QSO(s)?",
+                        isPresented: Binding(
+                            get: { backfillConfirm != nil },
+                            set: { if !$0 { backfillConfirm = nil } }),
+                        titleVisibility: .visible) {
+                    Button("Backfill and enable") {
+                        settings.update(settings.settings.with(clublogEnabled: true))
+                        backfillConfirm = nil
+                    }
+                    Button("Cancel", role: .cancel) { backfillConfirm = nil }
+                } message: {
+                    Text("Enabling Clublog queues \(backfillConfirm ?? 0, format: .number.grouping(.never)) earlier QSO(s) the bridge has already seen — the backfill catches the logbook up.")
+                }
                 Text("Opt-in. One QSO per REST call (INSERT only), paced above one per second. Enabling queues the QSOs the bridge has already seen for upload.")
                     .font(.caption)
                     .foregroundStyle(.secondary)

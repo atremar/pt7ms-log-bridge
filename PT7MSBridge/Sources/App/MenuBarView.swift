@@ -29,6 +29,13 @@ final class StatusModel: ObservableObject {
     @Published var lastError: String?
     /// Direct probe: is RUMlogNG currently running? (Independent from engine state.)
     @Published var rumlogRunning: Bool = false
+    /// The shared TCC automation-permission state (Bridge → RUMlogNG):
+    /// nil = not probed yet. Probed at launch and on the 5-s cadence while
+    /// RUMlogNG runs and the state is not granted (self-healing once the
+    /// user allows; the probe's `name` query never launches RUMlogNG).
+    /// Shown in General → RUMlogNG — the engines no longer display it.
+    @Published var rumlogAutomationGranted: Bool?
+    private var isProbingPermission = false
     /// Set when the autostart launched RUMlogNG during a down-period;
     /// resets when RUMlogNG comes up (loop protection).
     private var autostartLaunched = false
@@ -57,6 +64,21 @@ final class StatusModel: ObservableObject {
             $0.bundleIdentifier == "de.dl2rum.RUMlogNG"
         }
         autostartCheck()
+        probeAutomationPermission()
+    }
+
+    /// The one shared TCC probe (General → RUMlogNG shows the result): it
+    /// runs only while RUMlogNG is up — the `name` query is TCC-gated only
+    /// against a running target — and a missing permission re-probes on
+    /// the 5-s cadence so granting heals without a restart.
+    func probeAutomationPermission() {
+        guard rumlogRunning, rumlogAutomationGranted != true, !isProbingPermission else { return }
+        isProbingPermission = true
+        Task { @MainActor in
+            let granted = await RumlogImporter.checkAutomationPermission()
+            isProbingPermission = false
+            rumlogAutomationGranted = granted
+        }
     }
 
     /// RUMlogNG autostart (opt-in, design doc Offene Punkt 5): when the

@@ -85,6 +85,16 @@ final class FanoutStatusModel: ObservableObject {
         adifUdpObserveEntries = []
     }
 
+    // MARK: - Fan-out actions (wired by the app entry to the engine)
+
+    /// The enable-confirmation's count provider (the Settings dialogs ask
+    /// before the backfill runs) — synchronous, hence a closure.
+    var backfillCountProvider: ((String) -> Int)?
+
+    func pendingBackfillCount(for tx: String) -> Int {
+        backfillCountProvider?(tx) ?? 0
+    }
+
     // MARK: - File In channel (role dispatch)
 
     @Published var fileInState: FileInChannel.State = .idle

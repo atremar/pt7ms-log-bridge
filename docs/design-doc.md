@@ -1,7 +1,7 @@
 ---
 title: DesignDoc — PT7MS Bridge
-version: '1.77'
-timestamp: '2026-12-26T21:08:03-0300'
+version: '1.78'
+timestamp: '2026-12-26T21:52:54-0300'
 type: design-doc
 created: '2026-12-12'
 author: meno
@@ -398,7 +398,26 @@ Stand v1.2 nach Live-Feedback:
    (live 26.12.2026): ein Filter ohne Treffer antwortet
    `RESULT=FAIL&COUNT=0` ohne Reason — leere Sicht, kein Fehler
    (Dry-Run: alles missing; Delete: idempotenter Erfolg); jeder
-   andere FAIL bleibt Fehler mit Roh-Sample im Log. Status `deleted` im
+   andere FAIL bleibt Fehler mit Roh-Sample im Log.
+- **UX-Entscheidungen (26.12.2026, aus dem Qualifikationslauf):**
+  1. **TCC-Permission-Status in General → RUMlogNG** — eine geteilte
+     Probe auf dem StatusModel (Launch + 5-s-Raster solange missing,
+     self-healing; nur bei laufender RUMlogNG — die `name`-Probe ist
+     nur gegen ein laufendes Ziel TCC-gegate). Die drei
+     Kanal-Badges/-Buttons (fldigi, UDP-In-Ingest, File-In-Ingest)
+     sind entfallen; die Engine-States (`awaitingPermission`) bleiben
+     als Failure-Klassifikation.
+  2. **Backfill-Bestätigung beim Target-Enable** —
+     `pendingBackfillCount(for:)` zählt die Upload-fähigen Rückstände
+     (Deleted-Guard-Kandidaten zählen nicht); der Toggle fragt vor dem
+     Schreiben („Backfill N earlier QSOs?“), N == 0 → direkt.
+  3. **Retry failed + Forget an der Fan-out-History** — „Retry
+     failed“ requeuet die failed Records der aktivierten, nicht
+     gehaltenen Targets (der Retry wiederholt den Upload AS STORED);
+     „Forget this QSO“ (Kontextmenü) entfernt Entry + Dedupe-Key —
+     der korrigierte Re-Import (falscher Log-Stempel im Export)
+     kommt frisch rein, QRZ REPLACE macht den Wiederholungsfall
+     idempotent. Status `deleted` im
    Store; ein Re-Edit belebt Deleted-Entries wieder (Match ignoriert den
    Status). Die offizielle API-Doku
    (docs.qrz.com/development/logbook-api/, gelesen 23.12.2026) bestätigt

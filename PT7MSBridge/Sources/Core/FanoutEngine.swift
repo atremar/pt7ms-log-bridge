@@ -317,6 +317,41 @@ final class FanoutEngine {
                                   tx: $0.tx as? PresenceCheckingTX) }
     }
 
+    /// The enable-confirmation's count (the Settings dialogs ask before
+    /// the backfill runs).
+    func pendingBackfillCount(for tx: String) -> Int {
+        store.pendingBackfillCount(for: tx)
+    }
+
+    /// The "Retry failed" action (the fan-out history): failed records of
+    /// every enabled, non-halted target go back to pending and are
+    /// re-offered. A retry repeats the upload AS STORED — a wrong
+    /// STATION_CALLSIGN fails again (the correction path is Forget +
+    /// re-import).
+    func retryFailedUploads() {
+        let settings = SettingsStore.shared.settings
+        for target in targets {
+            guard target.isEnabled(settings), !target.authHalted else { continue }
+            let failed = store.failedRecords(for: target.id)
+            guard !failed.isEmpty else { continue }
+            for record in failed {
+                store.markPending(record, tx: target.id)
+            }
+            BridgeLog.shared.info("\(target.displayName): \(failed.count) failed QSO(s) requeued for upload.")
+            offerPending(to: target)
+        }
+    }
+
+    /// The "Forget" context action (the fan-out history): removes the
+    /// entry and its dedupe key — a corrected re-import re-adds the QSO
+    /// fresh; a re-broadcast re-uploads it (QRZ REPLACE makes that
+    /// idempotent).
+    func forgetEntry(dedupeKey: String) {
+        store.forget(dedupeKey: dedupeKey)
+        emitCounts()
+        BridgeLog.shared.info("Fan-out: entry forgotten (\(dedupeKey.prefix(24))…) — a corrected re-import starts fresh.")
+    }
+
     private func offerPendingToAllTargets() {
         for target in targets {
             offerPending(to: target)

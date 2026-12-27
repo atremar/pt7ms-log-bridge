@@ -204,6 +204,46 @@ final class FanoutStoreTests: XCTestCase {
         XCTAssertEqual(store.entries[3].uploadState(for: "clublog")?.status, .skipped)
     }
 
+    /// The enable-confirmation's count mirrors what ensureTargets would
+    /// backfill as pending — deleted entries never count (they backfill
+    /// as deleted and never upload).
+    func testPendingBackfillCountMirrorsEnsureTargets() {
+        let store = FanoutStore(fileURL: tempFile)
+        let present = record("HB9ABC")
+        let deleted = record("HB9DEF")
+        _ = store.add([present, deleted], txTargets: ["qrz"])
+        store.markUploaded(present, tx: "qrz")
+        store.markDeleted(deleted, tx: "qrz")
+
+        XCTAssertEqual(store.pendingBackfillCount(for: "clublog"), 1)
+        // ensureTargets backfills BOTH missing states — the deleted entry
+        // comes back as deleted (the Deleted-Guard), only one uploads.
+        XCTAssertEqual(store.ensureTargets(["clublog"]), 2)
+        XCTAssertEqual(store.entries[0].uploadState(for: "clublog")?.status, .pending)
+        XCTAssertEqual(store.entries[1].uploadState(for: "clublog")?.status, .deleted)
+        XCTAssertEqual(store.pendingBackfillCount(for: "clublog"), 0)
+    }
+
+    /// The "Forget" context action: the entry and its dedupe key are gone
+    /// — a corrected re-import re-adds the QSO fresh.
+    func testForgetRemovesEntryAndDedupeKey() {
+        let store = FanoutStore(fileURL: tempFile)
+        let kept = record("HB9ABC")
+        let forgotten = record("HB9DEF")
+        _ = store.add([kept, forgotten], txTargets: ["qrz"])
+        store.markFailed(forgotten, tx: "qrz", error: "HTTP 500")
+        XCTAssertEqual(store.entries.count, 2)
+
+        store.forget(dedupeKey: forgotten.dedupeKey)
+
+        XCTAssertEqual(store.entries.count, 1)
+        XCTAssertEqual(store.entries.first?.record.call, "HB9ABC")
+        XCTAssertFalse(store.knownKeys.contains(forgotten.dedupeKey))
+        XCTAssertEqual(store.failedCount(for: "qrz"), 0)
+        let fresh = store.add([forgotten], txTargets: ["qrz"])
+        XCTAssertEqual(fresh.count, 1)
+    }
+
     // MARK: - remoteID retention (phase 2)
 
     func testMarkUploadedRetainsRemoteID() {
