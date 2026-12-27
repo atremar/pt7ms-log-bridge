@@ -1,7 +1,7 @@
 ---
 title: DesignDoc — PT7MS Bridge
-version: '1.76'
-timestamp: '2026-12-26T20:56:54-0300'
+version: '1.77'
+timestamp: '2026-12-26T21:08:03-0300'
 type: design-doc
 created: '2026-12-12'
 author: meno
@@ -394,7 +394,11 @@ Stand v1.2 nach Live-Feedback:
    behält `uploaded` — keine Erfolgsmeldung ohne Nachweis. QRZ-Besonderheiten
    (Live-Befunde): das FETCH-ADIF ist HTML-escaped (`&lt;call:6&gt;…`) und frisst als Wert
    den Rest des Response-Bodys; QRZ speichert `F/HB9HID` als `HB9HID`.
-   „None found“ beim DELETE = idempotenter Erfolg. Status `deleted` im
+   „None found“ beim DELETE = idempotenter Erfolg. FETCH-Quirk
+   (live 26.12.2026): ein Filter ohne Treffer antwortet
+   `RESULT=FAIL&COUNT=0` ohne Reason — leere Sicht, kein Fehler
+   (Dry-Run: alles missing; Delete: idempotenter Erfolg); jeder
+   andere FAIL bleibt Fehler mit Roh-Sample im Log. Status `deleted` im
    Store; ein Re-Edit belebt Deleted-Entries wieder (Match ignoriert den
    Status). Die offizielle API-Doku
    (docs.qrz.com/development/logbook-api/, gelesen 23.12.2026) bestätigt

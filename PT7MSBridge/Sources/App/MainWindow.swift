@@ -1720,13 +1720,16 @@ private struct FileInHistorySection: View {
     }
 
     /// One dot per logbook, purely from the check's verdict — except for
-    /// a missing QSO during the confirmed import: its live send state
-    /// overlays the red (orange = being sent, green = sent, red =
-    /// failed). Store states from other routes (an earlier UDP upload)
-    /// never color the report: a logbook that was not part of the check
-    /// shows gray, not its history.
+    /// a missing QSO after the confirmed import started: its live send
+    /// state overlays the red (orange = being sent, green = sent, red =
+    /// failed). The overlay is gated on the import having run
+    /// (26.12.2026): a stale store state from an earlier route (an earlier
+    /// UDP upload, a cloud deletion done by hand) must not masquerade as
+    /// "present" — before the import the check's verdict rules. Store
+    /// states from other routes never color a logbook that was not part
+    /// of the check (gray, not history).
     private func dot(for record: AdifRecord, target: String, presence: Presence?) -> Color {
-        if presence == .missing,
+        if presence == .missing, fanout.fileInDeltaImportDone,
            let state = fanoutEntriesByKey[record.dedupeKey]?.uploadState(for: target) {
             switch state.status {
             case .uploaded: return .green

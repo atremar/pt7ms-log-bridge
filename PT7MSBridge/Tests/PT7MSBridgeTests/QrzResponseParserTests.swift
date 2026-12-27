@@ -34,6 +34,17 @@ final class QrzResponseParserTests: XCTestCase {
         XCTAssertEqual(response.count, 0)
     }
 
+    func testParseFetchEmptyViewQuirk() {
+        // Live capture 26.12.2026: a FETCH filter that matches nothing
+        // answers RESULT=FAIL&COUNT=0 without a reason — the empty-view
+        // shape the presence check and the delete path treat as "nothing
+        // there", not as an error.
+        let response = QrzResponseParser.parse("RESULT=FAIL&COUNT=0")
+        XCTAssertEqual(response.result, .fail)
+        XCTAssertEqual(response.count, 0)
+        XCTAssertNil(response.reason)
+    }
+
     func testParseAuthResponse() {
         let response = QrzResponseParser.parse("RESULT=AUTH&REASON=subscription%20required")
         XCTAssertEqual(response.result, .auth)

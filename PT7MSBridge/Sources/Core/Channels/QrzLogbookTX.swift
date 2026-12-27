@@ -234,7 +234,18 @@ final class QrzLogbookTX: CloudTXChannel, DeleteMirroringTX, PresenceCheckingTX 
                 case .auth:
                     throw QrzUploadError.auth(fetched.reason ?? "RESULT=AUTH")
                 case .fail, .replace, .unknown:
-                    throw QrzUploadError.rejected(fetched.reason ?? "FETCH failed")
+                    if fetched.result == .fail, fetched.count == 0, fetched.reason == nil {
+                        // The same qrz quirk as the dry-run FETCH: a filter
+                        // matching nothing answers FAIL&COUNT=0 — the record
+                        // is genuinely absent, the delete is idempotent
+                        // success (design doc "nothing to delete").
+                        BridgeLog.shared.info(
+                            "QRZ: FETCH matched nothing (RESULT=FAIL&COUNT=0) — empty view.")
+                    } else {
+                        BridgeLog.shared.error(
+                            "QRZ: FETCH rejected — raw: \(fetchRaw.prefix(300))")
+                        throw QrzUploadError.rejected(fetched.reason ?? "FETCH failed")
+                    }
                 }
                 let pageRaw = fetched.adif.map { AdifFormatParser.rawRecordFields(in: $0) } ?? []
                 // The FETCH ADIF omits fields a real log record needs (band,
@@ -495,7 +506,19 @@ final class QrzLogbookTX: CloudTXChannel, DeleteMirroringTX, PresenceCheckingTX 
             case .auth:
                 throw QrzUploadError.auth(fetched.reason ?? "RESULT=AUTH")
             case .fail, .replace, .unknown:
-                throw QrzUploadError.rejected(fetched.reason ?? "FETCH failed")
+                if fetched.result == .fail, fetched.count == 0, fetched.reason == nil {
+                    // qrz quirk (live-verified 26.12.2026): a filter that
+                    // matches nothing answers RESULT=FAIL&COUNT=0 without a
+                    // reason — an empty view, not an error (an empty day
+                    // after a mass delete must classify as missing, not
+                    // block the check). The empty page ends the loop below.
+                    BridgeLog.shared.info(
+                        "QRZ: FETCH matched nothing (RESULT=FAIL&COUNT=0) — empty view.")
+                } else {
+                    BridgeLog.shared.error(
+                        "QRZ: FETCH rejected — raw: \(fetchRaw.prefix(300))")
+                    throw QrzUploadError.rejected(fetched.reason ?? "FETCH failed")
+                }
             }
             let pageRaw = fetched.adif.map { AdifFormatParser.rawRecordFields(in: $0) } ?? []
             candidates += pageRaw.compactMap(Self.fetchCandidate)
