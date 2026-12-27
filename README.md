@@ -56,15 +56,17 @@ Startup, off by default).
 The Bridge only listens — it never polls. Point RUMlogNG's UDP broadcast
 at it (RUMlogNG → Settings → UDP):
 
-- **"contact info N1MM"** → `127.0.0.1`, port **12060** — every logged,
-  edited or deleted QSO is broadcast as N1MM contact info; the Bridge's
-  N1MM UDP listener mirrors it to your enabled cloud logbooks.
-- **"contact info ADIF"** → `127.0.0.1`, port **2333** — the same QSO as
-  an ADIF envelope; the Bridge's UDP In listener observes, ingests or
-  routes it, depending on the mode you picked.
+- **"contact info N1MM"** → `127.0.0.1`, port **12060** — the standard
+  RUMlogNG → Bridge path: every logged, edited or deleted QSO is
+  broadcast as N1MM contact info; the Bridge's N1MM UDP listener
+  mirrors it to your enabled cloud logbooks.
+- **"contact info ADIF"** → `127.0.0.1`, port **2333** — optional, for
+  other loggers (WSJT-X, VarAC, …): their QSOs arrive as an ADIF
+  envelope; the Bridge's UDP In listener observes, ingests or routes
+  them, depending on the mode you picked.
 
-Without these two lines the Bridge receives nothing — set both once and
-forget them.
+Without the N1MM line the Bridge receives nothing from RUMlogNG — set
+it once and forget it.
 
 ## Cloud logbooks (opt-in per target)
 

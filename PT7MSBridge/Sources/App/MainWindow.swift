@@ -1973,6 +1973,9 @@ private struct QrzSettingsView: View {
                     Text("Enabling qrz.com queues \(backfillConfirm ?? 0, format: .number.grouping(.never)) earlier QSO(s) the bridge has already seen — the backfill catches the logbook up.")
                 }
                 Text("Opt-in. Requires a QRZ subscription with the \"XML Logbook Data\" feature. Every QSO is uploaded as its own INSERT call, paced at about one per second.")
+                Text("The API key is picked per QSO by its station callsign — the call set in RUMlogNG (Settings → General → My callsign). Store a key for every callsign you operate.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 if conflict.isRunning {
