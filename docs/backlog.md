@@ -1,7 +1,7 @@
 ---
 title: Backlog — PT7MS Bridge
-version: '0.70'
-timestamp: '2026-12-26T13:35:00-0300'
+version: '0.71'
+timestamp: '2026-12-26T21:21:43-0300'
 type: backlog
 created: '2026-12-12'
 author: meno
@@ -42,6 +42,29 @@ status: active
   Backfill, Option B 26.12.2026), den Nutzer vorher fragen: „Backfill
   N earlier QSOs?“ — Kontrolle ohne das SSOT-Konvergenz-Feature zu
   opfern.
+☐ **Retry failed uploads (Fan-out)** — failed Records sind terminal:
+  kein Neu-Anbieten möglich, und ein korrigierter Re-Import läuft ins
+  Dedupe (der Key enthält keine STATION_CALLSIGN). **Repro
+  (26.12.2026):** 1. In RUMlogNG ein Log aktiv haben, das nicht dem
+  Log der QSOs entspricht (z. B. PT7MS/M aktiv, die QSOs gehören zu
+  PT7MS). 2. ADIF-Export ziehen — RUMlogNG stempelt die
+  STATION_CALLSIGN des aktiven Logs. 3. File In → Compare → Check →
+  Import-Button. 4. Der Upload resolvpt den Key des gestempelten Logs
+  → qrz lehnt ab („QRZ Internal Error: Unable to add QSO to
+  database“) → terminal `failed`. 5. Korrigierten Export (richtiges
+  Log aktiv) neu importieren → der Dedupe überspringt (gleicher Key)
+  → die failed States bleiben. **Fix-Richtung:** „Retry failed“ an
+  der Fan-out-History/Routing-Seite; offen: wie die Metadaten
+  (STATION_CALLSIGN) korrigiert werden können — Neuimport nach
+  Dedupe-Reset oder per-Entry-Korrektur.
+☐ **qrz „Internal Error“ — Retryability prüfen** — **Repro:** wie
+  oben (Retry-failed-Item); qrz antwortet auf den INSERT mit
+  RESULT=FAIL REASON=„QRZ Internal Error: Unable to add QSO to
+  database“ → klassifiziert als rejected → terminal `failed`. Ein
+  Server-seitiger Internfehler sollte vermutlich retryable sein
+  (pending + Backoff, wie Clublogs „500 nach Write: denselben Write
+  nicht sofort wiederholen“) — die Klassifikation dieses
+  REASON-Musters prüfen.
 ☐ **Weitere Cloud-TX-Ziele** — hamqth.com, hrdlog.net, eqsl.cc als
   Kandidaten; Muster steht (QRZ Phase 2a/2b live, Club Log REST v1
   Phase 1 live, 23.12.2026)
