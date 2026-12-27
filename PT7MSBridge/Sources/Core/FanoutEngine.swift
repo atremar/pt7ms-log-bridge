@@ -116,7 +116,8 @@ final class FanoutEngine {
                          credentialsLabel: "API token", retryDelay: FanoutEngine.retryMin),
         ]
         self.channel.onRecords = { [weak self] records, kind in
-            self?.handleRecords(records, sourceFormat: UdpIngestEngine.formatLabel(for: kind))
+            self?.handleRecords(records, sourceFormat: UdpIngestEngine.formatLabel(for: kind),
+                                channel: "N1MM UDP")
         }
         self.channel.onReplacements = { [weak self] records in self?.handleReplacements(records) }
         self.channel.onDeletions = { [weak self] deletions in self?.handleDeletions(deletions) }
@@ -188,13 +189,15 @@ final class FanoutEngine {
     /// listener flow into the same hub — the shared fanout.json dedupe
     /// collapses doubles from the parallel paths. `sourceFormat` carries the
     /// sniffed wire format (the History column).
-    func handleRecords(_ records: [AdifRecord], sourceFormat: String? = nil) {
+    func handleRecords(_ records: [AdifRecord], sourceFormat: String? = nil,
+                       channel: String? = nil) {
         // Option B (26.12.2026): only enabled targets get upload states —
         // a disabled target's queue stays empty; enabling it backfills via
         // ensureTargets. The entry itself is always kept (the dedupe
         // memory and the backfill anchor).
         let enabled = enabledTargetIDs
-        let fresh = store.add(records, txTargets: enabled, sourceFormat: sourceFormat)
+        let fresh = store.add(records, txTargets: enabled, sourceFormat: sourceFormat,
+                              sourceChannel: channel)
         if !fresh.isEmpty {
             if enabled.isEmpty {
                 BridgeLog.shared.info("Fan-out: \(fresh.count) new QSO(s) received; no enabled cloud target — nothing queued (backfill on enable).")
@@ -215,7 +218,8 @@ final class FanoutEngine {
     func importFileInDelta(records: [AdifRecord], report: FileInDryRunEngine.Report,
                            sourceFormat: String?) {
         guard !records.isEmpty else { return }
-        store.add(records, txTargets: [], sourceFormat: sourceFormat)
+        store.add(records, txTargets: [], sourceFormat: sourceFormat,
+                  sourceChannel: "File In")
         var verdicts: [String: [String: Presence]] = [:]
         for entry in report.entries {
             verdicts[entry.targetID, default: [:]][entry.record.dedupeKey] = entry.presence

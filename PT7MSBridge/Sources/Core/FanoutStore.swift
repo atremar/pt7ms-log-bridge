@@ -56,6 +56,10 @@ struct FanoutEntry: Codable, Equatable {
     /// The sniffed wire format of the datagram this record arrived in
     /// (N1MM / Envelope / ADIF); nil for entries from before the field.
     var sourceFormat: String? = nil
+    /// The receiving channel ("N1MM UDP" / "UDP In" / "File In"); nil for
+    /// entries from before the field. The format alone is ambiguous (the
+    /// File-In ADIF vs the UDP-In raw ADIF).
+    var sourceChannel: String? = nil
 
     func uploadState(for tx: String) -> UploadState? {
         uploads.first { $0.tx == tx }
@@ -124,7 +128,8 @@ final class FanoutStore: @unchecked Sendable {
     /// pending. Returns the actually-new records. `sourceFormat` carries the
     /// sniffed wire format (the History column).
     func add(_ records: [AdifRecord], txTargets: [String],
-             sourceFormat: String? = nil) -> [AdifRecord] {
+             sourceFormat: String? = nil,
+             sourceChannel: String? = nil) -> [AdifRecord] {
         var fresh: [AdifRecord] = []
         for r in records where !knownKeys.contains(r.dedupeKey) {
             knownKeys.insert(r.dedupeKey)
@@ -135,7 +140,8 @@ final class FanoutStore: @unchecked Sendable {
                 uploads: txTargets.map {
                     UploadState(tx: $0, status: .pending, attempts: 0, lastError: nil, updatedAt: nil)
                 },
-                sourceFormat: sourceFormat
+                sourceFormat: sourceFormat,
+                sourceChannel: sourceChannel
             ))
             for tx in txTargets {
                 txCounts[tx, default: TxCounts()].pending += 1

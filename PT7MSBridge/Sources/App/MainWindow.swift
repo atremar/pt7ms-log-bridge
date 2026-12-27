@@ -2,16 +2,19 @@ import SwiftUI
 import AppKit
 
 /// Main management window (design-doc v1.1, UI-Architektur).
-/// Sidebar: General holds Routing (the default view), Settings and Log;
-/// RX channels (fldigi, N1MM UDP) and TX channels (RUMlogNG, qrz.com,
-/// clublog) follow, plus About/Quit. A channel
-/// shows tabs (Status / History / Settings); the fixed TX target RUMlogNG
-/// has an informational page.
+/// Sidebar: the app-level pages first (Routing as the default view,
+/// Settings, Log, History), then the RX channels (fldigi, N1MM UDP,
+/// UDP In, File In) and the TX channels (RUMlogNG, qrz.com, clublog),
+/// plus About/Quit. The N1MM UDP page shows Status and Settings
+/// directly (the hub history lives on the History page); the other
+/// channels show tabs (Status / History / Settings); the fixed TX
+/// target RUMlogNG has an informational page.
 /// Sidebar destinations (file scope: the Routing page's clickable nodes
 /// navigate via the same selection).
 enum SidebarItem: String, Hashable {
     case general
     case log
+    case history
     case routing
     case fldigi
     case udpN1MM
@@ -30,13 +33,16 @@ struct MainWindowView: View {
     var body: some View {
         NavigationSplitView {
             List {
-                Section("General") {
+                Section {
                     SidebarRow(item: .routing, title: "Routing", icon: "flowchart",
                                selection: $selection)
                     SidebarRow(item: .general, title: "Settings", icon: "gearshape",
                                selection: $selection)
                     SidebarRow(item: .log, title: "Log",
                                icon: "doc.text.magnifyingglass",
+                               selection: $selection)
+                    SidebarRow(item: .history, title: "History",
+                               icon: "clock.arrow.circlepath",
                                selection: $selection)
                 }
                 Section("RX") {
@@ -84,6 +90,7 @@ struct MainWindowView: View {
                 switch selection {
                 case .general, nil: GeneralSettingsView()
                 case .log: BridgeLogView()
+                case .history: HistoryView()
                 case .routing: RoutingView(selection: $selection)
                 case .fldigi: ChannelDetailView()
                 case .udpN1MM: UdpChannelDetailView()
@@ -172,7 +179,7 @@ private struct GeneralSettingsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 settingsSection("Startup") {
-                    Toggle("Start at login", isOn: Binding(
+                    Toggle("Launch PT7MS Bridge at login", isOn: Binding(
                         get: { loginItemState == .enabled },
                         set: { enabled in
                             LoginItemService.setEnabled(enabled)
@@ -194,24 +201,24 @@ private struct GeneralSettingsView: View {
                                 .foregroundStyle(.secondary)
                         }
                     }
-                    Toggle("Start RUMlogNG automatically", isOn: autostartBinding)
-                    Text("When RUMlogNG is not running, the Bridge launches it for you. Off by default.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
                     if !legacy.agents.isEmpty {
                         Divider()
-                        Text("Legacy AutoImport agents: "
+                        Text("Old auto-import agents: "
                              + legacy.agents.map(\.lastPathComponent).joined(separator: ", ")
-                             + " — they duplicate imports into RUMlogNG.")
+                             + " — they would import every QSO into RUMlogNG a second time.")
                             .font(.caption)
                             .foregroundStyle(.red)
-                        Button("Remove Legacy Agents") {
+                        Button("Remove old agents") {
                             legacy.removeAll()
                         }
                         .controlSize(.small)
                     }
                 }
                 settingsSection("RUMlogNG") {
+                    Toggle("Start RUMlogNG automatically", isOn: autostartBinding)
+                    Text("Launches RUMlogNG when it is down. Default off.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                     if status.rumlogRunning {
                         switch status.rumlogAutomationGranted {
                         case .some(true):
@@ -219,14 +226,14 @@ private struct GeneralSettingsView: View {
                                 Circle()
                                     .fill(.green)
                                     .frame(width: 8, height: 8)
-                                Text("Automation permission granted")
+                                Text("RUMlogNG control permission: granted")
                             }
                         case .some(false):
                             HStack(spacing: 6) {
                                 Circle()
                                     .fill(.red)
                                     .frame(width: 8, height: 8)
-                                Text("Automation permission missing")
+                                Text("RUMlogNG control permission: missing")
                             }
                             Text("System Settings → Privacy & Security → Automation → PT7MS Bridge → RUMlogNG.")
                                 .font(.caption)
@@ -238,12 +245,12 @@ private struct GeneralSettingsView: View {
                             }
                             .controlSize(.small)
                         case .none:
-                            Text("Checking the automation permission…")
+                            Text("Checking the RUMlogNG control permission…")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
                     } else {
-                        Text("RUMlogNG is not running — the permission matters once imports start.")
+                        Text("RUMlogNG is down — QSOs wait until it runs.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -254,13 +261,13 @@ private struct GeneralSettingsView: View {
                               text: $logPathText,
                               defaultValue: AppSettings.default.bridgeLogPath,
                               onSubmit: applyLogPath)
-                    Text("Applied on Return. Rotated logs (bridge.log1…5) stay next to the log file.")
+                    Text("Path applies on Return. Rotated logs (bridge.log1…5) remain in the same folder.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     Toggle("UTC timestamps in bridge.log", isOn: Binding(
                         get: { settings.settings.logTimestampUTC },
                         set: { settings.update(settings.settings.with(logTimestampUTC: $0)) }))
-                    Text("When on, log lines are stamped in UTC (…T22:42:59Z). When off, they use the system's local time zone with its numeric offset. Default UTC.")
+                    Text("UTC stamps (…T22:42:59Z) or local time with offset. Default UTC.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -271,7 +278,7 @@ private struct GeneralSettingsView: View {
             logPathText = settings.settings.bridgeLogPath
             loginItemState = LoginItemService.state
         }
-        .navigationTitle("General Settings")
+        .navigationTitle("Settings")
     }
 
     private func applyLogPath() {
@@ -293,7 +300,7 @@ private struct BridgeLogView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .textSelection(.enabled)
-                .help("Configured in General → Settings → Diagnostics")
+                .help("Configured in Settings → Diagnostics")
             BridgeLogTailView()
         }
         .padding(16)
@@ -525,9 +532,9 @@ private struct StatusTab: View {
                 LabeledContent("Import:", value: "AppleScript SaveAdif")
             }
             settingsSection("Policy") {
-                LabeledContent("RUMlogNG launch:", value: "Never")
-                LabeledContent("On import failure:", value: "Records stay pending, retried every 60 s")
-                LabeledContent("Missing automation permission:", value: "Reported in status; records keep waiting")
+                LabeledContent("RUMlogNG launch:", value: "Opt-in — the Bridge starts it when down (Settings → Startup)")
+                LabeledContent("On import failure:", value: "Records stay pending, retried every 15 s")
+                LabeledContent("Missing automation permission:", value: "Shown in General → RUMlogNG; records keep waiting")
                 Text("The bridge only talks to an already running RUMlogNG.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -711,24 +718,11 @@ private struct UdpChannelDetailView: View {
         case history, settings
     }
 
-    @State private var tab: ChannelTab = .history
-
     var body: some View {
         VStack(spacing: 0) {
             UdpStatusTab()
             Divider()
-            Picker("Channel pane", selection: $tab) {
-                Label("History", systemImage: "clock.arrow.circlepath").tag(ChannelTab.history)
-                Label("Settings", systemImage: "gearshape").tag(ChannelTab.settings)
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .padding(8)
-            Divider()
-            switch tab {
-            case .history: UdpHistoryList()
-            case .settings: UdpSettingsView()
-            }
+            UdpSettingsView()
         }
         .frame(maxHeight: .infinity, alignment: .top)
         .navigationTitle("Channel: N1MM UDP")
@@ -747,16 +741,11 @@ private struct UdpStatusTab: View {
                 Circle()
                     .fill(fanout.statusDotColor)
                     .frame(width: 10, height: 10)
-                Text(fanout.state.rawValue)
+                Text(udpStateText)
                     .font(.headline)
                 Text("port \(settings.settings.udpPort, format: .number.grouping(.never))")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                if let at = fanout.lastReceivedAt {
-                    Text("Last broadcast received: \(at.formatted(date: .abbreviated, time: .standard))")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
             }
             if let err = fanout.lastError {
                 Text(err)
@@ -777,6 +766,11 @@ private struct UdpStatusTab: View {
                         .foregroundStyle(.secondary)
                 }
             }
+            if let at = fanout.lastReceivedAt {
+                Text("Last broadcast received: \(at.formatted(date: .abbreviated, time: .standard))")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
             Text("A broadcast proves the QSO is logged in your log program; pending entries wait for upload to the enabled cloud targets.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -791,11 +785,34 @@ private struct UdpStatusTab: View {
         .padding(EdgeInsets(top: 12, leading: 16, bottom: 8, trailing: 16))
         .frame(maxWidth: .infinity, alignment: .leading)
     }
+
+    /// The state text in the UDP-In page's vocabulary — the same
+    /// receiving/off/error wording on both UDP pages.
+    private var udpStateText: String {
+        switch fanout.state {
+        case .disabled: return "Off"
+        case .listening: return "Receiving"
+        case .failed: return "Error"
+        }
+    }
 }
 
 /// History of received broadcasts. The Upload column shows the qrz.com
 /// state; "Reset all…" removes ALL entries (pending, uploaded, failed)
 /// and the dedupe memory — a re-broadcast re-adds the QSO.
+/// The hub history (the sidebar page): every QSO that went through the
+/// fan-out hub — the N1MM broadcasts, the UDP-In Routing, the File-In
+/// imports — with the upload state per target. One table, all paths.
+private struct HistoryView: View {
+    var body: some View {
+        VStack(spacing: 0) {
+            UdpHistoryList()
+        }
+        .frame(maxHeight: .infinity, alignment: .top)
+        .navigationTitle("History")
+    }
+}
+
 private struct UdpHistoryList: View {
     @EnvironmentObject private var fanout: FanoutStatusModel
     @State private var confirmClear = false
@@ -841,7 +858,7 @@ private struct UdpHistoryList: View {
                         }
                 }
                 .width(min: 70, ideal: 100)
-                TableColumn("Date / Time") { row in
+                TableColumn("Date / UTC") { row in
                     Text(qsoTimestamp(row.entry.record))
                         .font(.callout.monospaced())
                         .foregroundStyle(.secondary)
@@ -858,11 +875,17 @@ private struct UdpHistoryList: View {
                         .foregroundStyle(.secondary)
                 }
                 .width(min: 70, ideal: 90)
+                TableColumn("RX Channel") { row in
+                    Text(row.entry.sourceChannel ?? "\u{2013}")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .width(min: 70, ideal: 90)
                 // Upload state per target (store model: state per QSO+TX).
                 // Option B (26.12.2026): a disabled target tracks nothing —
                 // its column shows "—" until it is enabled (the backfill
                 // then queues the earlier QSOs).
-                TableColumn("qrz") { row in
+                TableColumn("qrz.com") { row in
                     uploadBadge(row.entry, tx: "qrz")
                 }
                 .width(min: 60, ideal: 70)
@@ -985,50 +1008,37 @@ private struct UdpSettingsView: View {
 
 // MARK: - RX channel (ADIF UDP, observation)
 
-/// ADIF UDP observation channel page: status on top, settings below — one
-/// page, no tabs (observation phase: nothing is routed yet, so there is no
-/// history to show; the per-datagram evidence lives in the bridge log and
-/// the opt-in raw archive).
+/// ADIF UDP channel page: status on top, the mode's history in the
+/// middle, settings below — one page, no tabs. The Mode picker (in the
+/// settings) drives the middle live: Observe shows the datagram list,
+/// Ingest the import history, Routing points at the sidebar's hub
+/// history (the per-datagram evidence lives in the bridge log and the
+/// opt-in raw archive).
 private struct AdifUdpChannelDetailView: View {
-    enum ChannelTab: String, Hashable {
-        case history, settings
-    }
-
     @EnvironmentObject private var settings: SettingsStore
-    @State private var tab: ChannelTab = .history
 
     var body: some View {
         VStack(spacing: 0) {
             AdifUdpStatusSection()
             Divider()
-            Picker("Channel pane", selection: $tab) {
-                Label("History", systemImage: "clock.arrow.circlepath").tag(ChannelTab.history)
-                Label("Settings", systemImage: "gearshape").tag(ChannelTab.settings)
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .padding(8)
-            Divider()
-            switch tab {
-            case .history:
-                switch settings.settings.adifUdpRole {
-                case .ingest: AdifUdpIngestHistoryList()
-                case .routing:
-                    VStack(spacing: 0) {
-                        Text("Shared with the N1MM UDP page — a reset clears all received QSOs.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(EdgeInsets(top: 8, leading: 12, bottom: 0, trailing: 12))
-                        UdpHistoryList()
-                    }
-                case .observation:
-                    ObserveHistoryList()
+            switch settings.settings.adifUdpRole {
+            case .observation:
+                ObserveHistoryList()
                     .padding(EdgeInsets(top: 12, leading: 16, bottom: 16, trailing: 16))
                     .frame(maxWidth: .infinity, alignment: .leading)
+            case .ingest:
+                AdifUdpIngestHistoryList()
+            case .routing:
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Routing mode — the hub history lives in the sidebar (History): every routed QSO with its upload state.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
-            case .settings: AdifUdpSettingsView()
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(EdgeInsets(top: 12, leading: 16, bottom: 8, trailing: 16))
             }
+            Divider()
+            AdifUdpSettingsView()
         }
         .frame(maxHeight: .infinity, alignment: .top)
         .navigationTitle("Channel: UDP In")
@@ -1127,7 +1137,7 @@ private struct AdifUdpStatusSection: View {
     private var statusText: String {
         switch fanout.adifUdpState {
         case .disabled: return "Off"
-        case .listening: return fanout.adifUdpReceivedCount > 0 ? "Receiving" : "Waiting for broadcasts"
+        case .listening: return "Receiving"
         case .failed: return "Error"
         }
     }
@@ -2366,9 +2376,6 @@ private struct RumlogTargetView: View {
                         Text(status.rumlogRunning ? "RUMlogNG is running" : "RUMlogNG is not running")
                             .font(.headline)
                     }
-                    Text(status.state.rawValue)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
                     HStack(spacing: 6) {
                         Text("\(status.pendingCount, format: .number.grouping(.never)) pending \u{00b7} \(status.importedCount, format: .number.grouping(.never)) imported")
                             .font(.callout)
@@ -2384,9 +2391,9 @@ private struct RumlogTargetView: View {
                     LabeledContent("Import:", value: "AppleScript SaveAdif")
                 }
                 settingsSection("Policy") {
-                    LabeledContent("RUMlogNG launch:", value: "Never")
-                    LabeledContent("On import failure:", value: "Records stay pending, retried every 60 s")
-                    LabeledContent("Missing automation permission:", value: "Reported in status; records keep waiting")
+                    LabeledContent("RUMlogNG launch:", value: "Opt-in — the Bridge starts it when down (Settings → Startup)")
+                    LabeledContent("On import failure:", value: "Records stay pending, retried every 15 s")
+                    LabeledContent("Missing automation permission:", value: "Shown in General → RUMlogNG; records keep waiting")
                     Text("The bridge only talks to an already running RUMlogNG.")
                         .font(.caption)
                         .foregroundStyle(.secondary)

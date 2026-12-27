@@ -139,7 +139,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.udpIngestEngine.handleRecords(records, kind: kind)
             case .routing:
                 self.fanoutEngine.handleRecords(records,
-                                                 sourceFormat: UdpIngestEngine.formatLabel(for: kind))
+                                                 sourceFormat: UdpIngestEngine.formatLabel(for: kind),
+                                                 channel: "UDP In")
             case .observation:
                 break
             }

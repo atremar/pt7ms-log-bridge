@@ -69,6 +69,17 @@ final class FanoutStoreTests: XCTestCase {
         XCTAssertEqual(store.pendingCount(for: "clublog"), 1)
     }
 
+    /// The receiving channel rides on the entry (the History's Channel
+    /// column) — the format alone is ambiguous (the File-In ADIF vs the
+    /// UDP-In raw ADIF).
+    func testSourceChannelRidesOnEntry() {
+        let store = FanoutStore(fileURL: tempFile)
+        _ = store.add([record("HB9ABC")], txTargets: ["qrz"],
+                      sourceFormat: "N1MM", sourceChannel: "N1MM UDP")
+        XCTAssertEqual(store.entries.first?.sourceFormat, "N1MM")
+        XCTAssertEqual(store.entries.first?.sourceChannel, "N1MM UDP")
+    }
+
     func testClearAllRemovesEverythingAndForgetsKeys() {
         let store = FanoutStore(fileURL: tempFile)
         let uploaded = record("HB9ABC")

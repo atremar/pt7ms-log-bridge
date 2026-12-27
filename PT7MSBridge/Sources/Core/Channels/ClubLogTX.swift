@@ -87,6 +87,10 @@ final class ClubLogTX: CloudTXChannel, DeleteMirroringTX, PresenceCheckingTX {
 
     private let session: URLSession
     private let queue = SequencedTXQueue(pacing: ClubLogTX.pacing)
+    /// Guards the batch path: a second offer while a batch is in flight
+    /// enqueues per-record (the queue serializes behind the batch; the
+    /// store gate skips what the batch already uploaded).
+    private var batchInFlight = false
 
     init(session: URLSession? = nil) {
         if let session {
@@ -101,6 +105,14 @@ final class ClubLogTX: CloudTXChannel, DeleteMirroringTX, PresenceCheckingTX {
     // MARK: - TXChannel
 
     func send(_ records: [AdifRecord]) throws {
+        // The API rule (Club Log LLM page, 26.12.2026): a backlog of
+        // contacts is a batch, not one POST /qso per contact. More than
+        // one record in one offer goes as POST /qso/batch (100 per
+        // request); the live single QSO stays on the per-record path.
+        if records.count > 1, !batchInFlight {
+            sendAsBatch(records)
+            return
+        }
         queue.enqueue(records: records, gate: shouldUpload) { [weak self] record in
             await self?.upload(record) ?? .skipped
         }
@@ -110,6 +122,115 @@ final class ClubLogTX: CloudTXChannel, DeleteMirroringTX, PresenceCheckingTX {
     /// untouched — pending records stay pending and can be re-offered later.
     func reset() {
         queue.reset()
+    }
+
+    // MARK: - Batch upload (the backfill path)
+
+    /// The API rule: a backlog is a batch, not one POST /qso per contact.
+    /// The batch runs as one queue operation (serialized with the live
+    /// uploads); the per-item results map to upload events.
+    private func sendAsBatch(_ records: [AdifRecord]) {
+        batchInFlight = true
+        queue.enqueueBatch { [weak self] in
+            guard let self else { return .completed }
+            defer { batchInFlight = false }
+            await uploadInBatches(records)
+            return .completed
+        }
+    }
+
+    /// POST /qso/batch in chunks of 100: one request per chunk, the
+    /// per-item results mapped to upload events. 429 waits the whole
+    /// Retry-After and retries the chunk once (the API discipline).
+    private func uploadInBatches(_ records: [AdifRecord]) async {
+        guard let token = tokenProvider(), !token.isEmpty else {
+            queue.onEvent?(.authHalt(message: "No Clublog API token — set it in TX → Clublog → Settings"))
+            return
+        }
+        let chunks = stride(from: 0, to: records.count, by: Self.batchLimit).map {
+            Array(records[$0..<min($0 + Self.batchLimit, records.count)])
+        }
+        for chunk in chunks {
+            // The gate: the store states may have changed while the batch
+            // waited behind other queue work.
+            let sendable = chunk.filter { shouldUpload?($0) ?? true }
+            guard !sendable.isEmpty else { continue }
+            do {
+                try await Task.sleep(nanoseconds: UInt64(ClubLogTX.pacing * 1_000_000_000))
+            } catch {
+                BridgeLog.shared.error("Clublog batch pacing interrupted: \(error.localizedDescription)")
+            }
+            guard let body = Self.batchBody(records: sendable) else {
+                for record in sendable {
+                    queue.onEvent?(.recordFailed(record: record, message: "Failed to encode the Clublog batch body"))
+                }
+                continue
+            }
+            // The user agent carries the log's callsign (the API rule); a
+            // mixed-callsign chunk names the first record's log.
+            let callsign = sendable.first.flatMap { $0.rawFields["STATION_CALLSIGN"] } ?? ""
+            do {
+                var (statusCode, data, retryAfter) = try await post(body, callsign: callsign, token: token)
+                if statusCode == 429 {
+                    // The API discipline: wait the whole Retry-After, then
+                    // try the chunk once.
+                    let wait = retryAfter
+                        ?? Self.parse(data)?.error?.details?.retryAfter.map { TimeInterval($0) }
+                        ?? 60
+                    BridgeLog.shared.info("Clublog: batch rate limited — waiting \(Int(wait)) s.")
+                    try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+                    (statusCode, data, retryAfter) = try await post(body, callsign: callsign, token: token)
+                }
+                if let failure = Self.queryFailure(statusCode: statusCode, body: data, retryAfter: retryAfter) {
+                    // 401/403 halt like the single path; 444 bans; the rest
+                    // stays retryable (the records stay pending).
+                    if statusCode == 401 || statusCode == 403 {
+                        queue.onEvent?(.authHalt(message: failure))
+                    } else if statusCode == 444 {
+                        queue.onEvent?(.banned(message: failure))
+                    } else {
+                        for record in sendable {
+                            queue.onEvent?(.retryableFailure(record: record, message: failure, retryAfter: nil))
+                        }
+                    }
+                    continue
+                }
+                guard let results = Self.parseBatchResponse(data) else {
+                    // Live verification (the query-endpoint pattern): the
+                    // raw sample shows the actual response shape.
+                    let sample = String(decoding: data.prefix(300), as: UTF8.self)
+                    BridgeLog.shared.error("Clublog: unrecognized batch response — \(sample)")
+                    for record in sendable {
+                        queue.onEvent?(.retryableFailure(record: record, message: "Unrecognized Clublog batch response", retryAfter: nil))
+                    }
+                    continue
+                }
+                emitBatchResults(results, records: sendable)
+            } catch {
+                for record in sendable {
+                    queue.onEvent?(.retryableFailure(record: record, message: error.localizedDescription, retryAfter: nil))
+                }
+            }
+        }
+    }
+
+    /// Maps the batch reply's per-item results to upload events (the
+    /// results are in request order): created/duplicate/updated upload
+    /// (the qsoid retained); dropped/rejected mark the record failed.
+    private func emitBatchResults(_ results: [BatchItemResult], records: [AdifRecord]) {
+        if results.count != records.count {
+            BridgeLog.shared.error("Clublog: batch results \(results.count) != records \(records.count) — the unpaired records stay pending.")
+        }
+        for (record, item) in zip(records, results) {
+            switch item.status {
+            case "created", "duplicate", "updated":
+                queue.onEvent?(.uploaded(record: record, detail: item.status,
+                                         remoteID: item.qsoid.map(String.init)))
+            default:
+                queue.onEvent?(.recordFailed(record: record,
+                                             message: item.message ?? item.status))
+            }
+        }
     }
 
     // MARK: - Delete mirroring (phase 2)
@@ -254,6 +375,54 @@ final class ClubLogTX: CloudTXChannel, DeleteMirroringTX, PresenceCheckingTX {
     /// string (the API accepts a single record in `adif`). Encoding a plain
     /// two-string object cannot fail in practice; a nil return is handled
     /// by the caller as a retryable failure.
+    /// The batch chunk size (the API rule: at most 100 items per request).
+    static let batchLimit = 100
+
+    /// Batch request body (the API rule: a backlog is a batch, not one
+    /// POST /qso per contact): one item per record, the same object shape
+    /// as POST /qso — the log's callsign plus the record's ADIF. A record
+    /// without a STATION_CALLSIGN goes with an empty call and is rejected
+    /// per item (one rejected item does not undo the others). Static for
+    /// unit tests.
+    static func batchBody(records: [AdifRecord]) -> Data? {
+        struct Body: Encodable {
+            var qsos: [Item]
+        }
+        struct Item: Encodable {
+            var call: String
+            var adif: String
+        }
+        guard !records.isEmpty else { return nil }
+        let items = records.map { Item(call: $0.rawFields["STATION_CALLSIGN"] ?? "", adif: $0.adifText) }
+        return try? JSONEncoder().encode(Body(qsos: items))
+    }
+
+    /// One item's answer from the batch reply (the results are in request
+    /// order). Static for unit tests.
+    struct BatchItemResult: Equatable {
+        var status: String
+        var qsoid: Int?
+        var message: String?
+    }
+
+    /// Decodes the batch reply: `{"results":[{"status":...,"qsoid":...}]}`.
+    /// Returns nil when the shape is not understood. Static for unit tests.
+    static func parseBatchResponse(_ body: Data) -> [BatchItemResult]? {
+        struct Reply: Decodable {
+            var results: [Item]?
+        }
+        struct Item: Decodable {
+            var status: String?
+            var qsoid: Int?
+            var message: String?
+        }
+        guard let reply = try? JSONDecoder().decode(Reply.self, from: body),
+              let results = reply.results, !results.isEmpty else { return nil }
+        return results.map { BatchItemResult(status: $0.status ?? "",
+                                             qsoid: $0.qsoid,
+                                             message: $0.message) }
+    }
+
     static func insertBody(callsign: String, adif: String) -> Data? {
         struct Body: Encodable {
             var call: String

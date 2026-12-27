@@ -38,6 +38,46 @@ final class ClubLogPresenceTests: XCTestCase {
         XCTAssertEqual(built.reason, "no parsable QSO time in the batch (calls: VK0IR)")
     }
 
+    // MARK: - Batch upload (26.12.2026)
+
+    @MainActor
+    func testBatchBodyBuildsOneItemPerRecord() throws {
+        let a = record("HB9ABC")
+        let b = record("HB9DEF")
+        let body = try XCTUnwrap(ClubLogTX.batchBody(records: [a, b]))
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])
+        let qsos = try XCTUnwrap(json["qsos"] as? [[String: Any]])
+        XCTAssertEqual(qsos.count, 2)
+        XCTAssertEqual(qsos[0]["call"] as? String, a.rawFields["STATION_CALLSIGN"] ?? "")
+        XCTAssertEqual(qsos[0]["adif"] as? String, a.adifText)
+        XCTAssertEqual(qsos[1]["adif"] as? String, b.adifText)
+    }
+
+    @MainActor
+    func testBatchBodyEmptyRecordsYieldsNil() {
+        XCTAssertNil(ClubLogTX.batchBody(records: []))
+    }
+
+    @MainActor
+    func testParseBatchResponseReadsPerItemResults() {
+        let body = Data("""
+        {"results":[{"status":"created","qsoid":3354560003},{"status":"duplicate"},{"status":"rejected","message":"bad band"}]}
+        """.utf8)
+        let results = ClubLogTX.parseBatchResponse(body)
+        XCTAssertEqual(results?.count, 3)
+        XCTAssertEqual(results?[0].status, "created")
+        XCTAssertEqual(results?[0].qsoid, 3354560003)
+        XCTAssertEqual(results?[1].status, "duplicate")
+        XCTAssertNil(results?[1].qsoid)
+        XCTAssertEqual(results?[2].message, "bad band")
+    }
+
+    @MainActor
+    func testParseBatchResponseNilOnWrongShape() {
+        XCTAssertNil(ClubLogTX.parseBatchResponse(Data("{".utf8)))
+        XCTAssertNil(ClubLogTX.parseBatchResponse(Data("{\"results\":[]}".utf8)))
+    }
+
     // MARK: - Live-verified response shape (26.12.2026)
 
     /// The query answer carries the contact time under `qsodate` and the
