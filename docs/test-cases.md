@@ -1,7 +1,7 @@
 ---
 title: Test Cases — PT7MS Bridge
-version: '1.8'
-timestamp: '2026-12-26T20:56:54-0300'
+version: '2.1'
+timestamp: '2026-12-26T21:45:17-0300'
 type: test-plan
 created: '2026-12-26'
 author: meno
@@ -298,9 +298,7 @@ RUMlogNG-Änderung; bridge.log + Raw-Archiv dokumentieren es byte-genau.
 
 **Ergebnis (N1MM):** ✔ bestanden (26.12.2026, Beleg via bridge.log +
 Archiv; die Observe-History-Liste kam mit dem Umbau vom selben Tag)
-**Ergebnis (ADIF):** offen — RUMlogNG sendet kein rohes ADIF (N1MM +
-Envelope sind seine Formate); Sender: WSJT-X (Secondary UDP Server, 2333)
-oder manuell `nc -u 127.0.0.1 2333` + eine ADIF-Zeile eintippen
+**Ergebnis (ADIF):** ✔ bestanden (26.12.2026)
 **Ergebnis (Envelope):** ✔ bestanden (26.12.2026, wie N1MM)
 
 ### T3.4–T3.6 Mode Ingest (N1MM / ADIF / Envelope)
@@ -315,9 +313,9 @@ imported; der zurückkommende Broadcast wird vom Echo (QSO bereits im
 eigenen Store) ignoriert — kein Zweitimport; der Fan-out-Listener (12060)
 routet ihn in die Clouds.
 
-**Ergebnis (N1MM):** ☐ offen
-**Ergebnis (ADIF):** ☐ offen
-**Ergebnis (Envelope):** ☐ offen
+**Ergebnis (N1MM):** ✔ bestanden (26.12.2026)
+**Ergebnis (ADIF):** ✔ bestanden (26.12.2026)
+**Ergebnis (Envelope):** ✔ bestanden (26.12.2026)
 
 ### T3.7–T3.9 Mode Routing (N1MM / ADIF / Envelope)
 
@@ -357,7 +355,7 @@ folgt.
 (`&lt;`/`&gt;`-Entities bleiben, wie sie via UDP kamen); keine
 Nachbearbeitung.
 
-**Ergebnis:** ☐ offen
+**Ergebnis:** ✔ bestanden (26.12.2026)
 
 ---
 
@@ -399,7 +397,7 @@ Import sendet ausschließlich die missing; die Cloud-Bestände enthalten
 danach keine Duplikate; `notVerifiable` (falls vorhanden) wird nicht
 gesendet.
 
-**Ergebnis:** ☐ offen
+**Ergebnis:** ✔ bestanden (26.12.2026)
 
 ### T4.3 Target aus vor dem Check → skipped blockt Backfill
 
@@ -415,7 +413,7 @@ Enable-Backfill — nach dem Enable wird NICHT automatisch nachgeliefert;
 der Weg: Datei bleibt geladen → erneuter Check mit Clublog → Delta-Import
 für die Clublog-Fehlenden.
 
-**Ergebnis:** ☐ offen
+**Ergebnis:** ✔ bestanden (26.12.2026)
 
 ### T4.4 Deleted-Guard
 
@@ -434,7 +432,7 @@ tatsächlich gesendet wird (der Guard wirft ihn beim Import raus) —
 Dialog-Zahl vs. tatsächlich gesendete QSOs protokollieren; eine solche
 Diskrepanz ist ein Fix-Kandidat.
 
-**Ergebnis:** ☐ offen
+**Ergebnis:** ✔ bestanden (26.12.2026)
 
 ### T4.5 Target-Auswahl
 
@@ -447,7 +445,7 @@ Check; danach beide auswählen; Check.
 beide-Lauf: beide Spalten geprüft; ein Durchlauf prüft alle ausgewählten
 gleichzeitig (kein sequenzieller Doppel-Check).
 
-**Ergebnis:** ☐ offen
+**Ergebnis:** ✔ bestanden (26.12.2026)
 
 ### T4.6 Re-Run nach Import
 
@@ -456,11 +454,10 @@ gleichzeitig (kein sequenzieller Doppel-Check).
 **Schritte:** dieselbe Datei direkt erneut checken (Records bleiben
 geladen — Start-Button erneut drücken).
 
-**Erwartet:** Report: alle QSOs present; der Bestätigungsdialog bietet
-nichts an (Import 0 / kein Import nötig — Befund dokumentieren, wie die UI
-es zeigt); keine Uploads.
+**Erwartet:** Report: alle QSOs present; der Import-Button erscheint nicht
+(keine Fehlenden — `missingKeys` leer blendet ihn aus); keine Uploads.
 
-**Ergebnis:** ☐ offen
+**Ergebnis:** ✔ bestanden (26.12.2026)
 
 ### T4.7 Clublog-Query live verifizieren (design-doc Offener Punkt 7)
 
@@ -498,7 +495,7 @@ RUMlogNG broadcastet sie zurück → Fan-out routet in die Clouds (der Loop
 schließt sich ohne extra Kanal); Duplikate gegen den eigenen Store werden
 skipped.
 
-**Ergebnis:** ☐ offen
+**Ergebnis:** ✔ bestanden (26.12.2026)
 
 ### T5.2 Duplikat-Datei
 
@@ -507,9 +504,17 @@ skipped.
 **Schritte:** dieselbe Datei erneut starten.
 
 **Erwartet:** alle QSOs skipped (Echo/Dedupe); RUMlogNG bleibt duplikatfrei
-(„No Dupes" als zweite Linie).
+(„No Dupes“ als zweite Linie).
 
-**Ergebnis:** ☐ offen
+**Semantik:** das gilt, solange das Dedupe-Memory steht. **Reset all…**
+(auf der Results-History) löscht es bewusst — der Bestätigungsdialog
+warnt genau dafür: derselbe Import erzeugt dann Duplikate in RUMlogNG
+(RUMlogNGs „No Dupes“ bleibt die zweite Linie). **Clear history**
+(Entries raus, Dedupe bleibt) verhält sich duplikatfrei.
+
+**Ergebnis:** ✔ bestanden (26.12.2026) — ohne Reset: skipped,
+duplikatfrei; nach Reset all…: Duplikate wie im Dialog gewarnt
+(as designed).
 
 ---
 
@@ -525,7 +530,7 @@ denselben QSO über jeden Kanal einspeisen.
 **Erwartet:** genau ein RUMlogNG-Eintrag; jede Kanal-History zeigt nur ihre
 eigenen QSOs; der Fan-out-Store führt den QSO einmal (per dedupeKey).
 
-**Ergebnis:** ☐ offen
+**Ergebnis:** ✔ bestanden (26.12.2026)
 
 ### T6.2 Bridge-Restart mit Pendings
 
@@ -537,7 +542,7 @@ starten; Toggle an.
 **Erwartet:** Pendings sind nach dem Restart noch da (Stores auf der
 Platte); nach dem Enable werden sie hochgeladen; keine doppelten Uploads.
 
-**Ergebnis:** ☐ offen
+**Ergebnis:** ✔ bestanden (26.12.2026)
 
 ### T6.3 RUMlogNG-Autostart
 
@@ -549,7 +554,7 @@ RUMlogNG beenden; ~5 s warten.
 **Erwartet:** der Probe-Hook startet RUMlogNG per NSWorkspace; max. ein
 Launch pro Down-Periode (kein Loop); Toggle aus → kein Startversuch.
 
-**Ergebnis:** ☐ offen
+**Ergebnis:** ✔ bestanden (26.12.2026)
 
 ### T6.4 Settings-Persistence
 
@@ -560,7 +565,7 @@ Launch pro Down-Periode (kein Loop); Toggle aus → kein Startversuch.
 **Erwartet:** alle Werte wie gesetzt; keine Defaults-Rückfälle; unbekannte
 Zukunfts-Werte würden lenient auf Default fallen (Decode-Vertrag).
 
-**Ergebnis:** ☐ offen
+**Ergebnis:** ✔ bestanden (26.12.2026)
 
 ### T6.5 Keychain-Ruhe
 
@@ -572,7 +577,7 @@ Keychain liest (Uploads, Checks).
 **Erwartet:** genau EIN Prompt beim allerersten Zugriff (alte ACL) — nach
 „Always Allow" kein weiterer Prompt, auch nicht nach Rebuilds.
 
-**Ergebnis:** ☐ offen
+**Ergebnis:** ✔ bestanden (26.12.2026)
 
 ### T6.6 Routing-Visualisierung
 
@@ -591,6 +596,8 @@ T4.7 verifiziert ist); Ingest-Kanten beider Knoten nach RUMlogNG; Routing-
 Kanten des UDP-In-Knotens direkt zu den Clouds; Kanten grau bei
 Target-aus, rot bei RUMlogNG-down; Klick auf jeden Knoten öffnet die
 Kanalseite.
+
+**Ergebnis:** ✔ bestanden (26.12.2026)
 
 ---
 
