@@ -51,6 +51,21 @@ Startup, off by default).
     logbooks off before the import — your QSOs wait as pending and
     nothing goes up twice: the duplicate memory catches every echo.
 
+## RUMlogNG setup
+
+The Bridge only listens — it never polls. Point RUMlogNG's UDP broadcast
+at it (RUMlogNG → Settings → UDP):
+
+- **"contact info N1MM"** → `127.0.0.1`, port **12060** — every logged,
+  edited or deleted QSO is broadcast as N1MM contact info; the Bridge's
+  N1MM UDP listener mirrors it to your enabled cloud logbooks.
+- **"contact info ADIF"** → `127.0.0.1`, port **2333** — the same QSO as
+  an ADIF envelope; the Bridge's UDP In listener observes, ingests or
+  routes it, depending on the mode you picked.
+
+Without these two lines the Bridge receives nothing — set both once and
+forget them.
+
 ## Cloud logbooks (opt-in per target)
 
 - [qrz.com](https://www.qrz.com) Logbook API — insert, edit and delete

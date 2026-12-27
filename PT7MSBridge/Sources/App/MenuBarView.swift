@@ -272,7 +272,11 @@ private struct ChannelListPane: View {
                 }
             }
             if let at = status.lastImportAt {
-                Text(at.formatted(date: .abbreviated, time: .standard))
+                // Compact stamp for the narrow popover row: time-only when
+                // the import happened today, the short date otherwise.
+                Text(Calendar.current.isDateInToday(at)
+                     ? at.formatted(date: .omitted, time: .shortened)
+                     : at.formatted(date: .abbreviated, time: .omitted))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }

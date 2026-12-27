@@ -1,7 +1,7 @@
 ---
 title: Backlog — PT7MS Bridge
-version: '0.72'
-timestamp: '2026-12-26T21:52:54-0300'
+version: '0.73'
+timestamp: '2026-12-26T22:17:28-0300'
 type: backlog
 created: '2026-12-12'
 author: meno
@@ -24,6 +24,12 @@ status: active
 ## Distribution
 
 ☐ **App-Icon + Assets.xcassets** — eigenes Icon statt Systemsymbol
+☐ **Globaler Hotkey ⌃⌥B — Bridge öffnen** — systemweiter Hotkey
+  (Control-Option-B) öffnet das Bridge-Fenster aus jedem Programm;
+  konfigurierbar in den Settings. Umsetzung: Carbon
+  RegisterEventHotKey (~50 Zeilen, keine Dependency — das HotKey-SPM-
+  Paket wäre die erste fremde Dependency, Carbon kann es nativ).
+  Dokumentiert in README + Popover.
 ☐ **Homebrew Tap** — optional, eigener Tap (Cask auf die Release-DMG), erst
   bei Nachfrage (Entscheidung 24.12.2026, design-doc)
 
