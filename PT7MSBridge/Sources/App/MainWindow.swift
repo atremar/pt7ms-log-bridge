@@ -640,7 +640,7 @@ private struct AboutView: View {
                 .foregroundStyle(.tint)
             Text("PT7MS Bridge")
                 .font(.title2.bold())
-            Text("Routing QSOs for RUMlogNG, fldigi, qrz.com and clublog.org")
+            Text("Routing QSOs for RUMlogNG, fldigi, qrz.com and Clublog")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -713,6 +713,7 @@ private struct HistoryList: View {
                     Circle()
                         .fill(statusColor(row.entry.status))
                         .frame(width: 8, height: 8)
+                        .help(statusHelpText(row.entry.status))
                 }
                 .width(24)
                 TableColumn("Call") { row in
@@ -769,6 +770,15 @@ private func statusColor(_ status: ImportEntry.Status) -> Color {
     case .imported: return .green
     case .pending: return .orange
     case .error: return .red
+    }
+}
+
+/// Tooltip for the status dot (the table shows only the color).
+private func statusHelpText(_ status: ImportEntry.Status) -> String {
+    switch status {
+    case .imported: return "imported"
+    case .pending: return "pending"
+    case .error: return "error"
     }
 }
 
@@ -1484,6 +1494,7 @@ private struct FileInStatusSection: View {
                         NotificationCenter.default.post(name: .fileInProcess, object: url)
                     }
                 }
+                .buttonStyle(.bordered)
             }
             if let fileName = fanout.fileInFileName {
                 Text(fileName)
@@ -1524,6 +1535,7 @@ private struct FileInStatusSection: View {
                 Button(startLabel) {
                     NotificationCenter.default.post(name: .fileInStart, object: nil)
                 }
+                .buttonStyle(.borderedProminent)
             }
             switch settings.settings.fileInRole {
             case .compare:

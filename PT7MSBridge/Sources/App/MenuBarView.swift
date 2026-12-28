@@ -229,6 +229,7 @@ struct MenuBarView: View {
                     NSApp.activate(ignoringOtherApps: true)
                     openWindow(id: "main")
                 }
+                .buttonStyle(.borderedProminent)
                 Spacer()
                 Button("Quit") { NSApplication.shared.terminate(nil) }
                     .keyboardShortcut("q")
@@ -273,10 +274,12 @@ private struct ChannelListPane: View {
             }
             if let at = status.lastImportAt {
                 // Compact stamp for the narrow popover row: time-only when
-                // the import happened today, the short date otherwise.
-                Text(Calendar.current.isDateInToday(at)
-                     ? at.formatted(date: .omitted, time: .shortened)
-                     : at.formatted(date: .abbreviated, time: .omitted))
+                // the import happened today, the short date otherwise. The
+                // prefix names the event — a bare time would be ambiguous.
+                Text("last import "
+                     + (Calendar.current.isDateInToday(at)
+                        ? at.formatted(date: .omitted, time: .shortened)
+                        : at.formatted(date: .abbreviated, time: .omitted)))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }

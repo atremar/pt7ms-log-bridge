@@ -168,6 +168,7 @@ private struct RoutingNode: View {
     let health: ChannelHealth
     var badge: String? = nil
     var action: (() -> Void)? = nil
+    @State private var isHovering = false
 
     var body: some View {
         VStack(spacing: 4) {
@@ -189,15 +190,21 @@ private struct RoutingNode: View {
         .padding(.vertical, 10)
         .background(
             RoundedRectangle(cornerRadius: 8)
-                .fill(Color(nsColor: .controlBackgroundColor))
+                .fill(isHovering ? Color.accentColor.opacity(0.08)
+                                 : Color(nsColor: .controlBackgroundColor))
         )
         .overlay(
             RoundedRectangle(cornerRadius: 8)
-                .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 1)
+                .strokeBorder(isHovering ? Color.accentColor.opacity(0.6)
+                                         : Color(nsColor: .separatorColor),
+                              lineWidth: 1)
         )
         .contentShape(RoundedRectangle(cornerRadius: 8))
         .onTapGesture { action?() }
         .onHover { hovering in
+            // The cards are the navigation — hover brightens fill and border
+            // so the click affordance is visible, not just the cursor.
+            isHovering = hovering
             if hovering {
                 NSCursor.pointingHand.push()
             } else {
