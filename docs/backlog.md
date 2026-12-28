@@ -1,7 +1,7 @@
 ---
 title: Backlog — PT7MS Bridge
-version: '0.74'
-timestamp: '2026-12-27T00:21:19-0300'
+version: '0.75'
+timestamp: '2026-12-28T15:11:08-0300'
 type: backlog
 created: '2026-12-12'
 author: meno
@@ -13,13 +13,6 @@ status: active
 
 > Arbeitsliste, priorisiert. Erledigtes wandert in die Git-Historie (Hygiene-Regel: Abgelöstes wird gelöscht).
 > Status: ☐ offen / ◐ in Arbeit / ✔ erledigt (dann löschen im nächsten Commit)
-
-## Review-Tooling
-
-☐ **Swift Three-Pass Review Prompts.md** — Review-Prompt-Vorlage für
-  Swift (Three-Pass, Muster: `docs/reviews/2026-12-15-review-consolidation-GLM.md`)
-  als Datei anlegen, wenn der nächste Review ansteht (angekündigt
-  23.12.2026).
 
 ## Distribution
 
