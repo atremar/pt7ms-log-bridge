@@ -1,7 +1,7 @@
 ---
 title: DesignDoc — PT7MS Bridge
-version: '1.80'
-timestamp: '2026-12-27T01:35:00-0300'
+version: '1.81'
+timestamp: '2026-12-28T18:48:51-0300'
 type: design-doc
 created: '2026-12-12'
 author: meno
@@ -1044,6 +1044,13 @@ RX-Channels ──► Normalize ──► Dedupe ──(Ingest: SaveAdif)──�
   ändern das — siehe Zielbild (Hub-and-Spoke). Bridge-Log und Archiv liegen per
   Default in `~/Documents/PT7MSbridge/` (nutzer-konfigurierbar), interne
   State-Dateien in `~/Library/Application Support/PT7MS Bridge/`.
+  Klassifizierung (28.12.2026): QSO-Details sind public — der OP funkt
+  über Kurzwelle, hält seine Daten auf qrz.com und legt QSOs dort ab;
+  alles ist öffentlich einsehbar. Das Bridge-Log führt QSO-Daten deshalb
+  unredigiert (Rohinhalte bei Parser-Skips bis ~300 Zeichen, pro
+  UDP-Datagram bis 300 Zeichen im Observe, komplette Datagramme in der
+  opt-in Raw-Archivierung); Redaktion ist kein Ziel, die
+  Diagnosefähigkeit des Live-Loggings hat Vorrang.
 - **UDP-Fan-out ohne Absender-Authentifizierung (Protokoll-Gegebenheit,
   akzeptiertes Restrisiko):** Der N1MM-Listener nimmt Broadcasts aus dem
   lokalen Netz an ( Quelle austauschbar, Entscheidung 14.12.2026;
