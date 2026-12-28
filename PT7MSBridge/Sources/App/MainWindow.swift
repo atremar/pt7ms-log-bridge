@@ -26,6 +26,81 @@ enum SidebarItem: String, Hashable {
     case about
 }
 
+// MARK: - Sidebar badge
+
+/// Gradient icon badge: white SF Symbol on a rounded gradient square — the
+/// macOS System Settings look (design doc "Design-Sprache", 28.12.2026).
+private struct SidebarBadge: View {
+    let icon: String
+    let gradient: (UInt32, UInt32)
+    /// White badges (About) flip to a dark symbol.
+    var symbolHex: UInt32 = 0xFFFFFF
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: 7, style: .continuous)
+            .fill(LinearGradient(
+                colors: [Self.color(gradient.0), Self.color(gradient.1)],
+                startPoint: .top, endPoint: .bottom))
+            .frame(width: 24, height: 24)
+            .overlay(
+                Image(systemName: icon)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Self.color(symbolHex))
+            )
+    }
+
+    private static func color(_ hex: UInt32) -> Color {
+        Color(red: Double((hex >> 16) & 0xFF) / 255,
+              green: Double((hex >> 8) & 0xFF) / 255,
+              blue: Double(hex & 0xFF) / 255)
+    }
+}
+
+extension SidebarItem {
+    /// Icon and gradient live here so the sidebar call sites carry no
+    /// parallel icon list.
+    var badgeIcon: String {
+        switch self {
+        case .routing: return "flowchart"
+        case .general: return "gearshape"
+        case .log: return "doc.text.magnifyingglass"
+        case .history: return "clock.arrow.circlepath"
+        case .fldigi: return "dot.radiowaves.left.and.right"
+        case .udpN1MM: return "antenna.radiowaves.left.and.right"
+        case .adifUdp: return "arrow.down.doc"
+        case .fileRX: return "doc.badge.plus"
+        case .rumlogNG: return "books.vertical"
+        case .qrz: return "icloud.and.arrow.up"
+        case .clublog: return "icloud.circle"
+        case .about: return "info.circle"
+        }
+    }
+
+    /// Gradient start/end per entry (sRGB hex), mirroring the System
+    /// Settings badge palette.
+    var badgeGradient: (UInt32, UInt32) {
+        switch self {
+        case .routing: return (0x40BCFF, 0x0060FF)   // blue
+        case .general: return (0x898A8F, 0x67686E)   // gray
+        case .log: return (0x94A3B8, 0x475569)       // slate
+        case .history: return (0xFFA846, 0xFF6F00)   // orange
+        case .fldigi: return (0x4ED98F, 0x12A85B)    // green
+        case .udpN1MM: return (0x4ADEDE, 0x00A0A8)   // teal
+        case .adifUdp: return (0xB272FF, 0x6228FF)   // violet
+        case .fileRX: return (0x7C86FF, 0x3D4DB7)    // indigo
+        case .rumlogNG: return (0xC2845C, 0x8A5426)  // brown
+        case .qrz: return (0x5AC8FA, 0x0A84C4)       // sky blue
+        case .clublog: return (0xFFC24B, 0xE08700)   // amber
+        case .about: return (0xFFFFFF, 0xECECF0)     // white
+        }
+    }
+
+    /// About's white badge needs a dark symbol; every other badge is white.
+    var badgeSymbolHex: UInt32 {
+        self == .about ? 0x1C1C1E : 0xFFFFFF
+    }
+}
+
 struct MainWindowView: View {
     @State private var selection: SidebarItem? = .routing
     @EnvironmentObject private var legacy: LegacyAgentStatus
@@ -34,49 +109,33 @@ struct MainWindowView: View {
         NavigationSplitView {
             List {
                 Section {
-                    SidebarRow(item: .routing, title: "Routing", icon: "flowchart",
-                               selection: $selection)
-                    SidebarRow(item: .general, title: "Settings", icon: "gearshape",
-                               selection: $selection)
-                    SidebarRow(item: .log, title: "Log",
-                               icon: "doc.text.magnifyingglass",
-                               selection: $selection)
-                    SidebarRow(item: .history, title: "History",
-                               icon: "clock.arrow.circlepath",
-                               selection: $selection)
+                    SidebarRow(item: .routing, title: "Routing", selection: $selection)
+                    SidebarRow(item: .general, title: "Settings", selection: $selection)
+                    SidebarRow(item: .log, title: "Log", selection: $selection)
+                    SidebarRow(item: .history, title: "History", selection: $selection)
                 }
                 Section("RX") {
-                    SidebarRow(item: .fldigi, title: "fldigi",
-                               icon: "dot.radiowaves.left.and.right",
-                               selection: $selection)
-                    SidebarRow(item: .udpN1MM, title: "N1MM UDP",
-                               icon: "antenna.radiowaves.left.and.right",
-                               selection: $selection)
-                    SidebarRow(item: .adifUdp, title: "UDP In",
-                               icon: "arrow.down.doc",
-                               selection: $selection)
-                    SidebarRow(item: .fileRX, title: "File In",
-                               icon: "doc.badge.plus",
-                               selection: $selection)
+                    SidebarRow(item: .fldigi, title: "fldigi", selection: $selection)
+                    SidebarRow(item: .udpN1MM, title: "N1MM UDP", selection: $selection)
+                    SidebarRow(item: .adifUdp, title: "UDP In", selection: $selection)
+                    SidebarRow(item: .fileRX, title: "File In", selection: $selection)
                 }
                 Section("TX") {
-                    SidebarRow(item: .rumlogNG, title: "RUMlogNG",
-                               icon: "books.vertical",
-                               selection: $selection)
-                    SidebarRow(item: .qrz, title: "qrz.com",
-                               icon: "icloud.and.arrow.up",
-                               selection: $selection)
-                    SidebarRow(item: .clublog, title: "Clublog",
-                               icon: "icloud.circle",
-                               selection: $selection)
+                    SidebarRow(item: .rumlogNG, title: "RUMlogNG", selection: $selection)
+                    SidebarRow(item: .qrz, title: "qrz.com", selection: $selection)
+                    SidebarRow(item: .clublog, title: "Clublog", selection: $selection)
                 }
                 Section {
-                    SidebarRow(item: .about, title: "About", icon: "info.circle",
-                               selection: $selection)
+                    SidebarRow(item: .about, title: "About", selection: $selection)
                     Button {
                         NSApp.terminate(nil)
                     } label: {
-                        Label("Quit", systemImage: "power")
+                        HStack(spacing: 10) {
+                            SidebarBadge(icon: "power", gradient: (0xFF5E62, 0xFF0016))
+                            Text("Quit")
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                 }
@@ -136,26 +195,45 @@ private struct LegacyAgentBanner: View {
 
 /// Explicit button row instead of `List(selection:)` + `.tag()`: the selection
 /// API proved unreliable here (only plain Buttons responded to clicks), so the
-/// row sets the selection itself and draws its own highlight.
+/// row sets the selection itself and draws its own highlight — rounded, with
+/// hover feedback and the gradient icon badge (design doc 28.12.2026).
 private struct SidebarRow: View {
     let item: SidebarItem
     let title: String
-    let icon: String
     @Binding var selection: SidebarItem?
+    @State private var isHovering = false
 
     private var isSelected: Bool { selection == item }
+
+    /// Selection wins over hover; both are subtle tints on the same
+    /// rounded shape.
+    private var rowBackground: Color {
+        if isSelected { return Color.accentColor.opacity(0.18) }
+        if isHovering { return Color.primary.opacity(0.06) }
+        return .clear
+    }
 
     var body: some View {
         Button {
             selection = item
         } label: {
-            Label(title, systemImage: icon)
-                .foregroundStyle(isSelected ? Color.accentColor : Color.primary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
+            HStack(spacing: 10) {
+                SidebarBadge(icon: item.badgeIcon,
+                             gradient: item.badgeGradient,
+                             symbolHex: item.badgeSymbolHex)
+                Text(title)
+                    .foregroundStyle(isSelected ? Color.accentColor : Color.primary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .listRowBackground(isSelected ? Color.accentColor.opacity(0.15) : Color.clear)
+        .onHover { isHovering = $0 }
+        .listRowBackground(
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .fill(rowBackground)
+                .padding(.horizontal, 8)
+        )
     }
 }
 
@@ -178,22 +256,27 @@ private struct GeneralSettingsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                settingsSection("Startup") {
-                    Toggle("Launch PT7MS Bridge at login", isOn: Binding(
-                        get: { loginItemState == .enabled },
-                        set: { enabled in
-                            LoginItemService.setEnabled(enabled)
-                            loginItemState = LoginItemService.state
-                        }))
+                SettingsCard(title: "Startup") {
+                    SettingsRow(title: "Launch PT7MS Bridge at login") {
+                        Toggle("", isOn: Binding(
+                            get: { loginItemState == .enabled },
+                            set: { enabled in
+                                LoginItemService.setEnabled(enabled)
+                                loginItemState = LoginItemService.state
+                            }))
+                            .labelsHidden()
+                    }
                     switch loginItemState {
                     case .needsApproval:
-                        Text("macOS is waiting for approval — enable PT7MS Bridge under Login Items.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        Button("Open System Settings") {
-                            LoginItemService.openLoginItemsSettings()
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("macOS is waiting for approval — enable PT7MS Bridge under Login Items.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            Button("Open System Settings") {
+                                LoginItemService.openLoginItemsSettings()
+                            }
+                            .controlSize(.small)
                         }
-                        .controlSize(.small)
                     case .enabled, .off:
                         if !LoginItemService.isAtInstallLocation {
                             Text("Registers the app at its current location — install it in /Applications first.")
@@ -202,23 +285,24 @@ private struct GeneralSettingsView: View {
                         }
                     }
                     if !legacy.agents.isEmpty {
-                        Divider()
-                        Text("Old auto-import agents: "
-                             + legacy.agents.map(\.lastPathComponent).joined(separator: ", ")
-                             + " — they would import every QSO into RUMlogNG a second time.")
-                            .font(.caption)
-                            .foregroundStyle(.red)
-                        Button("Remove old agents") {
-                            legacy.removeAll()
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Old auto-import agents: "
+                                 + legacy.agents.map(\.lastPathComponent).joined(separator: ", ")
+                                 + " — they would import every QSO into RUMlogNG a second time.")
+                                .font(.caption)
+                                .foregroundStyle(.red)
+                            Button("Remove old agents") {
+                                legacy.removeAll()
+                            }
+                            .controlSize(.small)
                         }
-                        .controlSize(.small)
                     }
                 }
-                settingsSection("RUMlogNG") {
-                    Toggle("Start RUMlogNG automatically", isOn: autostartBinding)
-                    Text("Launches RUMlogNG when it is down. Default off.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                SettingsCard(title: "RUMlogNG") {
+                    SettingsRow(title: "Start RUMlogNG automatically",
+                                subtitle: "Launches RUMlogNG when it is down. Default off.") {
+                        Toggle("", isOn: autostartBinding).labelsHidden()
+                    }
                     if status.rumlogRunning {
                         switch status.rumlogAutomationGranted {
                         case .some(true):
@@ -229,21 +313,23 @@ private struct GeneralSettingsView: View {
                                 Text("RUMlogNG control permission: granted")
                             }
                         case .some(false):
-                            HStack(spacing: 6) {
-                                Circle()
-                                    .fill(.red)
-                                    .frame(width: 8, height: 8)
-                                Text("RUMlogNG control permission: missing")
-                            }
-                            Text("System Settings → Privacy & Security → Automation → PT7MS Bridge → RUMlogNG.")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                            Button("Open System Settings") {
-                                if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation") {
-                                    NSWorkspace.shared.open(url)
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack(spacing: 6) {
+                                    Circle()
+                                        .fill(.red)
+                                        .frame(width: 8, height: 8)
+                                    Text("RUMlogNG control permission: missing")
                                 }
+                                Text("System Settings → Privacy & Security → Automation → PT7MS Bridge → RUMlogNG.")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                Button("Open System Settings") {
+                                    if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation") {
+                                        NSWorkspace.shared.open(url)
+                                    }
+                                }
+                                .controlSize(.small)
                             }
-                            .controlSize(.small)
                         case .none:
                             Text("Checking the RUMlogNG control permission…")
                                 .font(.caption)
@@ -255,21 +341,24 @@ private struct GeneralSettingsView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-                settingsSection("Diagnostics") {
-                    PathField(label: "Log",
-                              placeholder: AppSettings.default.bridgeLogPath,
-                              text: $logPathText,
-                              defaultValue: AppSettings.default.bridgeLogPath,
-                              onSubmit: applyLogPath)
-                    Text("Path applies on Return. Rotated logs (bridge.log1…5) remain in the same folder.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Toggle("UTC timestamps in bridge.log", isOn: Binding(
-                        get: { settings.settings.logTimestampUTC },
-                        set: { settings.update(settings.settings.with(logTimestampUTC: $0)) }))
-                    Text("UTC stamps (…T22:42:59Z) or local time with offset. Default UTC.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                SettingsCard(title: "Diagnostics") {
+                    VStack(alignment: .leading, spacing: 4) {
+                        PathField(label: "Log",
+                                  placeholder: AppSettings.default.bridgeLogPath,
+                                  text: $logPathText,
+                                  defaultValue: AppSettings.default.bridgeLogPath,
+                                  onSubmit: applyLogPath)
+                        Text("Path applies on Return. Rotated logs (bridge.log1…5) remain in the same folder.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    SettingsRow(title: "UTC timestamps in bridge.log",
+                                subtitle: "UTC stamps (…T22:42:59Z) or local time with offset. Default UTC.") {
+                        Toggle("", isOn: Binding(
+                            get: { settings.settings.logTimestampUTC },
+                            set: { settings.update(settings.settings.with(logTimestampUTC: $0)) }))
+                            .labelsHidden()
+                    }
                 }
             }
             .padding(20)
@@ -307,19 +396,6 @@ private struct BridgeLogView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .navigationTitle("Log")
     }
-}
-
-/// Plain section container replacing Form: macOS Forms lay out rows
-/// label-left / content-right, which misaligns full-width path editors.
-private func settingsSection<Content: View>(_ title: String,
-                                            @ViewBuilder _ content: () -> Content) -> some View {
-    VStack(alignment: .leading, spacing: 8) {
-        Text(title)
-            .font(.subheadline.weight(.semibold))
-            .foregroundStyle(.secondary)
-        content()
-    }
-    .frame(maxWidth: .infinity, alignment: .leading)
 }
 
 /// Labeled path editor: label above a full-width, left-aligned field plus a
@@ -422,37 +498,37 @@ private struct ChannelSettingsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                settingsSection("Source") {
-                    Toggle("Import QSOs from fldigi", isOn: fldigiEnabledBinding)
-                    Text("Off is off: the bridge stops watching the fldigi log — no new imports, no retries. Pending records keep waiting in the history; re-enabling resumes watching and retries them within 60 s.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                SettingsCard(title: "Source") {
+                    SettingsRow(title: "Import QSOs from fldigi",
+                                subtitle: "Off is off: the bridge stops watching the fldigi log — no new imports, no retries. Pending records keep waiting in the history; re-enabling resumes watching and retries them within 60 s.") {
+                        Toggle("", isOn: fldigiEnabledBinding).labelsHidden()
+                    }
                     PathField(label: "fldigi ADIF log",
                               placeholder: AppSettings.default.fldigiLogPath,
                               text: $fldigiPathText,
                               defaultValue: AppSettings.default.fldigiLogPath,
                               onSubmit: { apply(\.fldigiLogPath, fldigiPathText) })
                 }
-                settingsSection("Archive") {
-                    Toggle("Archive raw ADIF (RX debug only)", isOn: archiveIngestBinding)
+                SettingsCard(title: "Archive") {
+                    SettingsRow(title: "Archive raw ADIF (RX debug only)",
+                                subtitle: "RX debug only, off by default. Stores the raw ADIF exactly as fldigi wrote it, one subfolder per day; not needed for importing. QSO history lives in the History tab and is unaffected.") {
+                        Toggle("", isOn: archiveIngestBinding).labelsHidden()
+                    }
                     PathField(label: "Directory",
                               placeholder: AppSettings.default.archivePath,
                               text: $archivePathText,
                               defaultValue: AppSettings.default.archivePath,
                               onSubmit: { apply(\.archivePath, archivePathText) })
-                    Text("RX debug only, off by default. Stores the raw ADIF exactly as fldigi wrote it, one subfolder per day; not needed for importing. QSO history lives in the History tab and is unaffected.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
                 }
-                settingsSection("Import") {
-                    Toggle("Clear source log after import", isOn: clearSourceBinding)
-                    Text("The watched file is fldigi's transitory temp log, not its logbook. After a fully successful import the bridge empties it; fldigi recreates it with the next logged QSO, so no data is lost. Disable this only if another program also monitors the same file.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Toggle("Verify imports against RUMlogNG", isOn: verifyImportsBinding)
-                    Text("After each import, the bridge re-reads RUMlogNG's log and checks that every QSO arrived. The result goes to the bridge log — nothing is retried. Off by default: one extra AppleScript call per batch.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                SettingsCard(title: "Import") {
+                    SettingsRow(title: "Clear source log after import",
+                                subtitle: "The watched file is fldigi's transitory temp log, not its logbook. After a fully successful import the bridge empties it; fldigi recreates it with the next logged QSO, so no data is lost. Disable this only if another program also monitors the same file.") {
+                        Toggle("", isOn: clearSourceBinding).labelsHidden()
+                    }
+                    SettingsRow(title: "Verify imports against RUMlogNG",
+                                subtitle: "After each import, the bridge re-reads RUMlogNG's log and checks that every QSO arrived. The result goes to the bridge log — nothing is retried. Off by default: one extra AppleScript call per batch.") {
+                        Toggle("", isOn: verifyImportsBinding).labelsHidden()
+                    }
                 }
             }
             .padding(20)
@@ -527,14 +603,14 @@ private struct StatusTab: View {
                     .foregroundStyle(.secondary)
             }
             Divider()
-            settingsSection("Target") {
+            SettingsCard(title: "Target") {
                 LabeledContent("Application:", value: "RUMlogNG (de.dl2rum.RUMlogNG)")
                 LabeledContent("Import:", value: "AppleScript SaveAdif")
             }
-            settingsSection("Policy") {
+            SettingsCard(title: "Policy") {
                 LabeledContent("RUMlogNG launch:", value: "Opt-in — the Bridge starts it when down (Settings → Startup)")
                 LabeledContent("On import failure:", value: "Records stay pending, retried every 15 s")
-                LabeledContent("Missing automation permission:", value: "Shown in General → RUMlogNG; records keep waiting")
+                LabeledContent("Missing automation permission:", value: "Shown in Settings → RUMlogNG; records keep waiting")
                 Text("The bridge only talks to an already running RUMlogNG.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -952,37 +1028,39 @@ private struct UdpSettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
-            settingsSection("Listener") {
-                Toggle("N1MM contact info broadcasts", isOn: udpEnabledBinding)
-                Text("Receives N1MM-compatible contact broadcasts from your log program (RUMlogNG, MacLoggerDX, …). The broadcast proves the QSO is already logged there — it is the trigger for the cloud uploads, never a source to import.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            settingsSection("Port") {
-                HStack(spacing: 8) {
-                    TextField(AppSettings.default.udpPort.description, text: $portText)
-                        .textFieldStyle(.roundedBorder)
-                        .frame(maxWidth: 120)
-                        .onSubmit(applyPort)
-                    Button("Reset to default") {
-                        portText = AppSettings.default.udpPort.description
-                        applyPort()
-                    }
+            SettingsCard(title: "Listener") {
+                SettingsRow(title: "N1MM contact info broadcasts",
+                            subtitle: "Receives N1MM-compatible contact broadcasts from your log program (RUMlogNG, MacLoggerDX, …). The broadcast proves the QSO is already logged there — it is the trigger for the cloud uploads, never a source to import.") {
+                    Toggle("", isOn: udpEnabledBinding).labelsHidden()
                 }
-                Text("Applied on Return. Default \(AppSettings.default.udpPort, format: .number.grouping(.never)) (N1MM convention) — RUMlogNG and MacLoggerDX share it.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
             }
-            settingsSection("Archive") {
-                Toggle("Archive raw broadcasts (RX debug only)", isOn: udpArchiveBinding)
+            SettingsCard(title: "Port") {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 8) {
+                        TextField(AppSettings.default.udpPort.description, text: $portText)
+                            .textFieldStyle(.roundedBorder)
+                            .frame(maxWidth: 120)
+                            .onSubmit(applyPort)
+                        Button("Reset to default") {
+                            portText = AppSettings.default.udpPort.description
+                            applyPort()
+                        }
+                    }
+                    Text("Applied on Return. Default \(AppSettings.default.udpPort, format: .number.grouping(.never)) (N1MM convention) — RUMlogNG and MacLoggerDX share it.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            SettingsCard(title: "Archive") {
+                SettingsRow(title: "Archive raw broadcasts (RX debug only)",
+                            subtitle: "RX debug only, off by default. Stores every contact datagram exactly as it arrived, one subfolder per day; not needed for uploading.") {
+                    Toggle("", isOn: udpArchiveBinding).labelsHidden()
+                }
                 PathField(label: "Directory",
                           placeholder: AppSettings.default.udpArchivePath,
                           text: $udpArchivePathText,
                           defaultValue: AppSettings.default.udpArchivePath,
                           onSubmit: { applyArchivePath() })
-                Text("RX debug only, off by default. Stores every contact datagram exactly as it arrived, one subfolder per day; not needed for uploading.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
             }
         }
         .padding(EdgeInsets(top: 12, leading: 16, bottom: 16, trailing: 16))
@@ -1295,48 +1373,53 @@ private struct AdifUdpSettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
-            settingsSection("Mode") {
-                Picker("Mode", selection: adifUdpRoleBinding) {
-                    Text("Observe (log only)").tag(UdpInRole.observation)
-                    Text("RUMlogNG Ingest").tag(UdpInRole.ingest)
-                    Text("Routing (direct to logbooks)").tag(UdpInRole.routing)
-                }
-                .pickerStyle(.segmented)
-                Text("Observe: everything your logger sends goes to the bridge log — nothing is forwarded. RUMlogNG Ingest: new QSOs are imported into RUMlogNG; duplicates are skipped. Routing: new QSOs go straight to the enabled cloud logbooks (qrz.com, Clublog) — RUMlogNG is not involved. Applies immediately, no restart.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            settingsSection("Listener") {
-                Toggle("Receive UDP broadcasts", isOn: adifUdpEnabledBinding)
-                Text("Receives whatever your logger broadcasts — N1MM-style XML or ADIF, both work — and writes every transmission to the bridge log.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            settingsSection("Port") {
-                HStack(spacing: 8) {
-                    TextField(AppSettings.default.adifUdpPort.description, text: $portText)
-                        .textFieldStyle(.roundedBorder)
-                        .frame(maxWidth: 120)
-                        .onSubmit(applyPort)
-                    Button("Reset to default") {
-                        portText = AppSettings.default.adifUdpPort.description
-                        applyPort()
+            SettingsCard(title: "Mode") {
+                VStack(alignment: .leading, spacing: 6) {
+                    Picker("Mode", selection: adifUdpRoleBinding) {
+                        Text("Observe (log only)").tag(UdpInRole.observation)
+                        Text("RUMlogNG Ingest").tag(UdpInRole.ingest)
+                        Text("Routing (direct to logbooks)").tag(UdpInRole.routing)
                     }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    Text("Observe: everything your logger sends goes to the bridge log — nothing is forwarded. RUMlogNG Ingest: new QSOs are imported into RUMlogNG; duplicates are skipped. Routing: new QSOs go straight to the enabled cloud logbooks (qrz.com, Clublog) — RUMlogNG is not involved. Applies immediately, no restart.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
-                Text("Applied on Return. Default \(AppSettings.default.adifUdpPort, format: .number.grouping(.never)) (WSJT-X Secondary UDP Server convention) — set your logger's UDP output to this port.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
             }
-            settingsSection("Archive") {
-                Toggle("Archive incoming broadcasts (troubleshooting)", isOn: adifUdpArchiveBinding)
+            SettingsCard(title: "Listener") {
+                SettingsRow(title: "Receive UDP broadcasts",
+                            subtitle: "Receives whatever your logger broadcasts — N1MM-style XML or ADIF, both work — and writes every transmission to the bridge log.") {
+                    Toggle("", isOn: adifUdpEnabledBinding).labelsHidden()
+                }
+            }
+            SettingsCard(title: "Port") {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 8) {
+                        TextField(AppSettings.default.adifUdpPort.description, text: $portText)
+                            .textFieldStyle(.roundedBorder)
+                            .frame(maxWidth: 120)
+                            .onSubmit(applyPort)
+                        Button("Reset to default") {
+                            portText = AppSettings.default.adifUdpPort.description
+                            applyPort()
+                        }
+                    }
+                    Text("Applied on Return. Default \(AppSettings.default.adifUdpPort, format: .number.grouping(.never)) (WSJT-X Secondary UDP Server convention) — set your logger's UDP output to this port.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            SettingsCard(title: "Archive") {
+                SettingsRow(title: "Archive incoming broadcasts (troubleshooting)",
+                            subtitle: "Off by default. Saves everything exactly as it arrived, one folder per day — handy when something doesn't work.") {
+                    Toggle("", isOn: adifUdpArchiveBinding).labelsHidden()
+                }
                 PathField(label: "Directory",
                           placeholder: AppSettings.default.adifUdpArchivePath,
                           text: $archivePathText,
                           defaultValue: AppSettings.default.adifUdpArchivePath,
                           onSubmit: { applyArchivePath() })
-                Text("Off by default. Saves everything exactly as it arrived, one folder per day — handy when something doesn't work.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
             }
         }
         .padding(20)
@@ -1798,18 +1881,21 @@ private struct FileInSettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
-            settingsSection("Mode") {
-                Picker("Mode", selection: fileInRoleBinding) {
-                    Text("Compare").tag(FileInRole.compare)
-                    Text("RUMlogNG Ingest").tag(FileInRole.ingest)
+            SettingsCard(title: "Mode") {
+                VStack(alignment: .leading, spacing: 6) {
+                    Picker("Mode", selection: fileInRoleBinding) {
+                        Text("Compare").tag(FileInRole.compare)
+                        Text("RUMlogNG Ingest").tag(FileInRole.ingest)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    Text(modeCaption)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
-                .pickerStyle(.segmented)
-                Text(modeCaption)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
             }
             if settings.settings.fileInRole == .compare {
-                settingsSection("Logbooks") {
+                SettingsCard(title: "Logbooks") {
                     FileInLogbookToggle(id: "qrz", name: "qrz.com", note: nil)
                     FileInLogbookToggle(id: "clublog", name: "Clublog", note: nil)
                     Text("The file is checked against the selected logbooks; the others receive nothing from this file.")
@@ -1840,15 +1926,8 @@ private struct FileInLogbookToggle: View {
     }
 
     var body: some View {
-        Toggle(isOn: isOn) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(name)
-                if let note {
-                    Text(note)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
+        SettingsRow(title: name, subtitle: note) {
+            Toggle("", isOn: isOn).labelsHidden()
         }
     }
 }
@@ -1881,7 +1960,7 @@ private struct QrzStatusSection: View {
     @State private var keyCallsigns: [String] = []
 
     var body: some View {
-        settingsSection("Status") {
+        SettingsCard(title: "Status") {
             HStack(spacing: 8) {
                 Circle()
                     .fill(statusColor)
@@ -1966,39 +2045,41 @@ private struct QrzSettingsView: View {
         // No own ScrollView — embedded below the status section on the
         // channel page, which owns the scrolling.
         VStack(alignment: .leading, spacing: 20) {
-            settingsSection("Upload") {
-                Toggle("Upload new QSOs to qrz.com", isOn: qrzEnabledBinding)
-                    .confirmationDialog(
-                        "Backfill \(backfillConfirm ?? 0, format: .number.grouping(.never)) earlier QSO(s)?",
-                        isPresented: Binding(
-                            get: { backfillConfirm != nil },
-                            set: { if !$0 { backfillConfirm = nil } }),
-                        titleVisibility: .visible) {
-                    Button("Backfill and enable") {
-                        settings.update(settings.settings.with(qrzEnabled: true))
-                        backfillConfirm = nil
+            SettingsCard(title: "Upload") {
+                SettingsRow(title: "Upload new QSOs to qrz.com",
+                            subtitle: "Opt-in. Requires a QRZ subscription with the \"XML Logbook Data\" feature. Every QSO is uploaded as its own INSERT call, paced at about one per second.") {
+                    Toggle("", isOn: qrzEnabledBinding).labelsHidden()
+                        .confirmationDialog(
+                            "Backfill \(backfillConfirm ?? 0, format: .number.grouping(.never)) earlier QSO(s)?",
+                            isPresented: Binding(
+                                get: { backfillConfirm != nil },
+                                set: { if !$0 { backfillConfirm = nil } }),
+                            titleVisibility: .visible) {
+                        Button("Backfill and enable") {
+                            settings.update(settings.settings.with(qrzEnabled: true))
+                            backfillConfirm = nil
+                        }
+                        Button("Cancel", role: .cancel) { backfillConfirm = nil }
+                    } message: {
+                        Text("Enabling qrz.com queues \(backfillConfirm ?? 0, format: .number.grouping(.never)) earlier QSO(s) the bridge has already seen — the backfill catches the logbook up.")
                     }
-                    Button("Cancel", role: .cancel) { backfillConfirm = nil }
-                } message: {
-                    Text("Enabling qrz.com queues \(backfillConfirm ?? 0, format: .number.grouping(.never)) earlier QSO(s) the bridge has already seen — the backfill catches the logbook up.")
                 }
-                Text("Opt-in. Requires a QRZ subscription with the \"XML Logbook Data\" feature. Every QSO is uploaded as its own INSERT call, paced at about one per second.")
                 Text("The API key is picked per QSO by its station callsign — the call set in RUMlogNG (Settings → General → My callsign). Store a key for every callsign you operate.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
                 if conflict.isRunning {
-                    Text("QSO Upload Utility is running — quit it before enabling uploads. Parallel runs would upload every QSO twice.")
-                        .font(.caption)
-                        .foregroundStyle(.red)
-                    Button("Quit QSO Upload Utility") {
-                        conflict.requestQuit()
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("QSO Upload Utility is running — quit it before enabling uploads. Parallel runs would upload every QSO twice.")
+                            .font(.caption)
+                            .foregroundStyle(.red)
+                        Button("Quit QSO Upload Utility") {
+                            conflict.requestQuit()
+                        }
+                        .controlSize(.small)
                     }
-                    .controlSize(.small)
                 }
             }
-            settingsSection("API keys") {
+            SettingsCard(title: "API keys") {
                 // One key per callsign: the QSO's STATION_CALLSIGN picks
                 // its logbook key at upload time.
                 HStack(spacing: 8) {
@@ -2200,7 +2281,7 @@ private struct ClublogStatusSection: View {
     @State private var hasToken = false
 
     var body: some View {
-        settingsSection("Status") {
+        SettingsCard(title: "Status") {
             HStack(spacing: 8) {
                 Circle()
                     .fill(statusColor)
@@ -2279,52 +2360,56 @@ private struct ClublogSettingsView: View {
         // No own ScrollView — embedded below the status section on the
         // channel page, which owns the scrolling.
         VStack(alignment: .leading, spacing: 20) {
-            settingsSection("Upload") {
-                Toggle("Upload new QSOs to Clublog", isOn: clublogEnabledBinding)
-                    .confirmationDialog(
-                        "Backfill \(backfillConfirm ?? 0, format: .number.grouping(.never)) earlier QSO(s)?",
-                        isPresented: Binding(
-                            get: { backfillConfirm != nil },
-                            set: { if !$0 { backfillConfirm = nil } }),
-                        titleVisibility: .visible) {
-                    Button("Backfill and enable") {
-                        settings.update(settings.settings.with(clublogEnabled: true))
-                        backfillConfirm = nil
+            SettingsCard(title: "Upload") {
+                SettingsRow(title: "Upload new QSOs to Clublog",
+                            subtitle: "Opt-in. One QSO per REST call (INSERT only), paced above one per second. Enabling queues the QSOs the bridge has already seen for upload.") {
+                    Toggle("", isOn: clublogEnabledBinding).labelsHidden()
+                        .confirmationDialog(
+                            "Backfill \(backfillConfirm ?? 0, format: .number.grouping(.never)) earlier QSO(s)?",
+                            isPresented: Binding(
+                                get: { backfillConfirm != nil },
+                                set: { if !$0 { backfillConfirm = nil } }),
+                            titleVisibility: .visible) {
+                        Button("Backfill and enable") {
+                            settings.update(settings.settings.with(clublogEnabled: true))
+                            backfillConfirm = nil
+                        }
+                        Button("Cancel", role: .cancel) { backfillConfirm = nil }
+                    } message: {
+                        Text("Enabling Clublog queues \(backfillConfirm ?? 0, format: .number.grouping(.never)) earlier QSO(s) the bridge has already seen — the backfill catches the logbook up.")
                     }
-                    Button("Cancel", role: .cancel) { backfillConfirm = nil }
-                } message: {
-                    Text("Enabling Clublog queues \(backfillConfirm ?? 0, format: .number.grouping(.never)) earlier QSO(s) the bridge has already seen — the backfill catches the logbook up.")
                 }
-                Text("Opt-in. One QSO per REST call (INSERT only), paced above one per second. Enabling queues the QSOs the bridge has already seen for upload.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
                 if conflict.isRunning {
-                    Text("QSO Upload Utility is running — quit it before enabling uploads. Parallel runs would upload every QSO twice.")
-                        .font(.caption)
-                        .foregroundStyle(.red)
-                    Button("Quit QSO Upload Utility") {
-                        conflict.requestQuit()
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("QSO Upload Utility is running — quit it before enabling uploads. Parallel runs would upload every QSO twice.")
+                            .font(.caption)
+                            .foregroundStyle(.red)
+                        Button("Quit QSO Upload Utility") {
+                            conflict.requestQuit()
+                        }
+                        .controlSize(.small)
                     }
-                    .controlSize(.small)
                 }
             }
-            settingsSection("API token") {
-                HStack(spacing: 8) {
-                    SecureField("API token (cl_\u{2026})", text: $tokenText)
-                        .textFieldStyle(.roundedBorder)
-                    Button("Save") { saveToken() }
-                        .disabled(tokenText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            SettingsCard(title: "API token") {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 8) {
+                        SecureField("API token (cl_\u{2026})", text: $tokenText)
+                            .textFieldStyle(.roundedBorder)
+                        Button("Save") { saveToken() }
+                            .disabled(tokenText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
+                    Text(hasToken ? "A token is stored in the Keychain." : "No API token stored.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                    Button("Delete token", role: .destructive) {
+                        deleteToken()
+                    }
+                    .disabled(!hasToken)
+                    Text("Create the token on clublog.org under Settings \u{2192} API (a test-mode token works for trying it out: it passes all checks but stores nothing). The token serves every callsign on the account; the QSO's STATION_CALLSIGN selects the log. Tokens live in the macOS Keychain and never in plaintext settings.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
-                Text(hasToken ? "A token is stored in the Keychain." : "No API token stored.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                Button("Delete token", role: .destructive) {
-                    deleteToken()
-                }
-                .disabled(!hasToken)
-                Text("Create the token on clublog.org under Settings \u{2192} API (a test-mode token works for trying it out: it passes all checks but stores nothing). The token serves every callsign on the account; the QSO's STATION_CALLSIGN selects the log. Tokens live in the macOS Keychain and never in plaintext settings.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
             }
         }
         .onAppear { refreshToken() }
@@ -2368,7 +2453,7 @@ private struct RumlogTargetView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                settingsSection("State") {
+                SettingsCard(title: "State") {
                     HStack(spacing: 8) {
                         Circle()
                             .fill(status.rumlogRunning ? Color.green : Color.red)
@@ -2386,14 +2471,14 @@ private struct RumlogTargetView: View {
                         }
                     }
                 }
-                settingsSection("Target") {
+                SettingsCard(title: "Target") {
                     LabeledContent("Application:", value: "RUMlogNG (de.dl2rum.RUMlogNG)")
                     LabeledContent("Import:", value: "AppleScript SaveAdif")
                 }
-                settingsSection("Policy") {
+                SettingsCard(title: "Policy") {
                     LabeledContent("RUMlogNG launch:", value: "Opt-in — the Bridge starts it when down (Settings → Startup)")
                     LabeledContent("On import failure:", value: "Records stay pending, retried every 15 s")
-                    LabeledContent("Missing automation permission:", value: "Shown in General → RUMlogNG; records keep waiting")
+                    LabeledContent("Missing automation permission:", value: "Shown in Settings → RUMlogNG; records keep waiting")
                     Text("The bridge only talks to an already running RUMlogNG.")
                         .font(.caption)
                         .foregroundStyle(.secondary)

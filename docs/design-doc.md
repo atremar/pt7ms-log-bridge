@@ -1,7 +1,7 @@
 ---
 title: DesignDoc — PT7MS Bridge
-version: '1.81'
-timestamp: '2026-12-28T18:48:51-0300'
+version: '1.82'
+timestamp: '2026-12-28T20:16:57-0300'
 type: design-doc
 created: '2026-12-12'
 author: meno
@@ -120,6 +120,25 @@ siehe „UDP-Listener-Rollen“) und der Ingest für UDP-Quellen läuft über
 Entscheidung vom 13.12.2026 (Vorbereitung auf Multi-Routing, WSJT-X/UDP);
 Stand v1.2 nach Live-Feedback:
 
+- **Design-Sprache „System Settings“ für Settings-Seiten und Sidebar (28.12.2026):**
+  die Settings-Seiten im Hauptfenster erhalten die macOS-System-Settings-Anatomie:
+  Gruppen als Section-Cards (14 pt-Ecken, subtile Füllung — dark 3,5 % weiß /
+  light 2,5 % schwarz —, 0,5 pt Hairline-Border, Hairline-Divider zwischen den
+  Zeilen) und Zeilen als „Titel + Subtitle links, Accessory (Toggle/Picker/
+  Button) rechts“ — die bisherigen Captions unter den Controls wandern in die
+  Subtitles. Bausteine in `SettingsUI.swift` (`SettingsCard`, `SettingsRow`);
+  migriert werden alle `settingsSection`-Aufrufstellen (Settings, fldigi,
+  N1MM UDP, UDP In, File In, qrz.com, Clublog, Status-Tab Target/Policy,
+  RUMlogNG-Target). Die Sidebar bekommt Gradient-Icon-Badges (weißes SF Symbol
+  auf abgerundetem Verlaufsquadrat, Farbmapping je Eintrag: Routing blau,
+  Settings grau, Log slate, History orange, fldigi grün, N1MM UDP türkis,
+  UDP In violett, File In indigo, RUMlogNG braun, qrz.com blau, Clublog amber,
+  About weiß mit dunklem Symbol) plus abgerundetes Selection-Highlight und
+  Hover-Feedback. Bewusst nicht übernommen: die Settings-Suche (12 Sidebar-
+  Einträge — Overkill). Gruppen-Header bleiben wie beschlossen (27.12.2026:
+  RX/TX ja, erster Block ohne). Provenienz: Design-Sprache inspiriert von
+  BetterCmdTab (GPL-3.0) — Nachbau in eigenem SwiftUI-Code, keine
+  Code-Übernahme.
 - **Menu-Bar-Icon:** nur Farbzustand — glanceable. Gesamtzustand über
   alle Channels (22.12.2026, ersetzt die fldigi-Strecken-Sprache):
   dreifarbig wie die Popover-Dots — rot = Fehler mit Handlungsbedarf,

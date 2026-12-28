@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		089B281869EF138310AA61F3 /* ClubLogTXTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 63E5589D4D4A3FFAB7257756 /* ClubLogTXTests.swift */; };
+		0ED20495E4FEC144457247FB /* SettingsUI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F7CFE63FD8C28BA6A048345 /* SettingsUI.swift */; };
 		0F8CD85FF15F8BB81C408CF7 /* QrzKeyResolutionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0107F13F356B42A94CD8810E /* QrzKeyResolutionTests.swift */; };
 		114457EC0B2A8E613F445BD1 /* QrzResponseParserTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CBF611C191ACEE91E3BEE5E6 /* QrzResponseParserTests.swift */; };
 		119763C0C886233D6E7E1C49 /* LegacyAgentStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18A8D415A4D9A8ABE761F038 /* LegacyAgentStatus.swift */; };
@@ -104,6 +105,7 @@
 		66950FFF80504ECA306266C9 /* UdpIngestEngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UdpIngestEngineTests.swift; sourceTree = "<group>"; };
 		6BB82460D2125CAB5D68DFEC /* ImportEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImportEngine.swift; sourceTree = "<group>"; };
 		6DE12746AF650645AD1F63C8 /* TXUploadEvent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TXUploadEvent.swift; sourceTree = "<group>"; };
+		6F7CFE63FD8C28BA6A048345 /* SettingsUI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsUI.swift; sourceTree = "<group>"; };
 		719370E8899BD5A547A31571 /* PT7MSBridgeApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PT7MSBridgeApp.swift; sourceTree = "<group>"; };
 		79AD25A675591A70640C5BAE /* AdifRecord.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdifRecord.swift; sourceTree = "<group>"; };
 		7D0C7AAB2B63254E2ECAB811 /* MenuBarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuBarView.swift; sourceTree = "<group>"; };
@@ -253,6 +255,7 @@
 				719370E8899BD5A547A31571 /* PT7MSBridgeApp.swift */,
 				2A9C6A477AFF6AC2D57FF89B /* QsoUploadUtilityMonitor.swift */,
 				DAA51631BB626D0098CA4753 /* RoutingView.swift */,
+				6F7CFE63FD8C28BA6A048345 /* SettingsUI.swift */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -380,6 +383,7 @@
 				AAAF8A1FEAA5FBF5DF76CD4D /* RumlogNGIngest.swift in Sources */,
 				B3F69E513E611691E22EE9C1 /* SequencedTXQueue.swift in Sources */,
 				91E672C1EF7ECB844EE1F342 /* SettingsStore.swift in Sources */,
+				0ED20495E4FEC144457247FB /* SettingsUI.swift in Sources */,
 				D128FCD57C6E1DD363270580 /* Store.swift in Sources */,
 				663AE43D14974C66DDE9B3E7 /* TXChannel.swift in Sources */,
 				376A2DFC52CB7F346290A527 /* TXUploadEvent.swift in Sources */,

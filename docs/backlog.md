@@ -1,7 +1,7 @@
 ---
 title: Backlog — PT7MS Bridge
-version: '0.76'
-timestamp: '2026-12-28T18:48:51-0300'
+version: '0.78'
+timestamp: '2026-12-28T20:33:10-0300'
 type: backlog
 created: '2026-12-12'
 author: meno
@@ -24,6 +24,29 @@ status: active
   Dokumentiert in README + Popover.
 ☐ **Homebrew Tap** — optional, eigener Tap (Cask auf die Release-DMG), erst
   bei Nachfrage (Entscheidung 24.12.2026, design-doc)
+
+## UI Polish
+
+Katalog aus der UI-Review 28.12.2026 (Vorschlag steht, Umsetzung Stück für
+Stück nach GO). Bewusst nicht angetastet: die design-doc-Entscheidungen
+(Dreisprache der Dots, Sidebar ohne Gruppen-Header, Popover ohne Settings).
+
+☐ **Popover: „Open Bridge…“ als primäre Aktion** — `MenuBarView.swift`:
+`.buttonStyle(.borderedProminent)` für Open Bridge…, Quit bleibt plain.
+☐ **Popover: Last-Import-Stamp ohne Kontext** — `MenuBarView.swift`: die
+schwebende Zeit unter der fldigi-Zeile ist ohne Label mehrdeutig; Präfix
+„last import“ oder Integration in die Statistikzeile.
+☐ **History: Status-Dot ohne Erklärung** — `MainWindow.swift` `HistoryList`:
+Dot in Spalte 1 ohne Tooltip; `.help()` mit imported/pending/error je Zeile.
+☐ **Routing: Node-Karten ohne Hover-Feedback** — `RoutingView.swift`
+`RoutingNode`: Cursor wird zur Hand, die Karte reagiert nicht; subtile
+Border-/Hintergrund-Aufhellung beim Hover (Karten sind die Navigation).
+☐ **„clublog.org“ vs. „Clublog“** — `MainWindow.swift` AboutView: überall
+sonst „Clublog“; About vereinheitlichen.
+☐ **File In: Start-Button nicht als primäre Aktion erkennbar** —
+`MainWindow.swift` `FileInStatusSection`: „Check logbooks for missing
+QSOs“ / „Import into RUMlogNG“ optisch gleichwertig mit „Import ADIF
+file…“; Start-Button `.borderedProminent`, File-Picker `.bordered`.
 
 ## Zielbild (siehe design-doc „Hub-and-Spoke“)
 
