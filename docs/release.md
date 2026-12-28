@@ -1,7 +1,7 @@
 ---
 title: Release-Runbook — PT7MS Bridge
-version: '1.1'
-timestamp: '2026-12-24T09:48:39-0300'
+version: '1.2'
+timestamp: '2026-12-28T19:11:59-0300'
 type: runbook
 created: '2026-12-24'
 author: meno
@@ -29,19 +29,27 @@ Distribution" — hier steht nur das Wie.
    Release-Version setzen; danach `xcodegen generate --spec
    PT7MSBridge/project.yml` und das regenerierte `project.pbxproj`
    mitcommitten.
-2. **Tag:** `git tag -a vX.Y.Z -m "PT7MS Bridge X.Y.Z"` auf dem Stand, der
+2. **Security-Review:** Pass 1 (Security Hardening) aus
+   `docs/reviews/Swift Three-Pass Review Prompts.md` über die geänderten
+   Ketten (Scope-Regel in der Vorlage); bei grösseren Features alle drei
+   Passes plus Konsolidierung. `scripts/analyze.sh` findings-frei halten
+   (Referenz: 0 Findings). Konsolidiertes Resultat nach
+   `docs/reviews/YYYY-MM-DD-three-pass-review-<modell>.md`, Findings →
+   Backlog. Gate: critical/high-Findings werden vor dem Tag gefixt oder
+   explizit mit Begründung zurückgestellt.
+3. **Tag:** `git tag -a vX.Y.Z -m "PT7MS Bridge X.Y.Z"` auf dem Stand, der
    veröffentlicht wird; pushen mit `git push origin main vX.Y.Z`.
-3. **Notes:** `docs/releases/vX.Y.Z.md` schreiben/pflegen. Ohne Frontmatter —
+4. **Notes:** `docs/releases/vX.Y.Z.md` schreiben/pflegen. Ohne Frontmatter —
    die Datei wird 1:1 als GitHub-Release-Body verwendet
    (`--notes-file`).
-4. **Bauen, signieren, notarisieren:** `scripts/release.sh` — liefert
+5. **Bauen, signieren, notarisieren:** `scripts/release.sh` — liefert
    `build/dist/PT7MSBridge-X.Y.Z.dmg` (Developer-ID-signiert, notarized,
    gestapelt). Offline-Varianten: `--skip-notarize` (echte Signatur, kein
    Notary-Lauf, nicht Gatekeeper-clean), `--adhoc` (nur Packaging-Mechanik
    testen, nicht distributabel).
-5. **Checksum:** `shasum -a 256 build/dist/PT7MSBridge-X.Y.Z.dmg >
+6. **Checksum:** `shasum -a 256 build/dist/PT7MSBridge-X.Y.Z.dmg >
    build/dist/PT7MSBridge-X.Y.Z.dmg.sha256`
-6. **GitHub Release:**
+7. **GitHub Release:**
 
    ```
    gh release create vX.Y.Z \
@@ -52,7 +60,7 @@ Distribution" — hier steht nur das Wie.
      --notes-file docs/releases/vX.Y.Z.md
    ```
 
-7. **Verifizieren:** Release-Seite prüfen (beide Assets vorhanden, Notes
+8. **Verifizieren:** Release-Seite prüfen (beide Assets vorhanden, Notes
    korrekt); optional: DMG frisch herunterladen, `xcrun stapler validate`
    und `shasum -a 256 -c` gegen die `.sha256`-Datei.
 
