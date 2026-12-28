@@ -1,7 +1,7 @@
 ---
 title: Backlog — PT7MS Bridge
-version: '0.75'
-timestamp: '2026-12-28T15:11:08-0300'
+version: '0.76'
+timestamp: '2026-12-28T18:48:51-0300'
 type: backlog
 created: '2026-12-12'
 author: meno
@@ -57,3 +57,10 @@ status: active
   und ADIF-Export (TX); gute Protokoll-Erprobung ohne Netz-/Keychain-
   Bedarf. ADIF-Import (Rückimport + Compare) ist mit File In live
   (25./26.12.2026).
+☐ **Entity-dekodierte Calls: End-to-End-Verhalten prüfen** — XMLParser
+  decodiert Entities in N1MM-Paketen (`<call>&lt;script&gt;</call>` →
+  Call mit `<`/`>`); der Wert läuft unangetastet durch ADIF-Rendering
+  (längenpräfixiert = valides ADIF) in RUMlogNG-SaveAdif und QRZ-INSERT.
+  Prüfen: Konsumenten-Verhalten (RUMlogNG-Parser, QRZ-Server,
+  Dedupe-Key-Semantik). Befund aus dem adversarialen Parser-Corpus
+  (28.12.2026).
