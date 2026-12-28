@@ -208,18 +208,23 @@ struct MenuBarView: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: 8) {
             HStack(spacing: 6) {
-                Text("●")
-                    .foregroundStyle(status.rumlogRunning ? Color.green : Color.red)
-                    .font(.system(size: 14))
+                Circle()
+                    .fill(status.rumlogRunning ? Color.green : Color.red)
+                    .frame(width: 10, height: 10)
                     .help("Import target status (RUMlogNG)")
                 Text("PT7MS Bridge")
                     .font(.headline)
                 Spacer()
                 Text(status.rumlogRunning ? "RUMlog up" : "RUMlog down")
-                    .font(.caption2)
+                    .font(.caption2.weight(.semibold))
                     .foregroundStyle(status.rumlogRunning ? Color.green : Color.red)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 2)
+                    .background(
+                        Capsule().fill((status.rumlogRunning ? Color.green : Color.red).opacity(0.15))
+                    )
             }
             Divider()
             ChannelListPane()
@@ -236,8 +241,8 @@ struct MenuBarView: View {
             }
             .controlSize(.small)
         }
-        .padding(8)
-        .frame(width: 280)
+        .padding(12)
+        .frame(width: 300)
         .onAppear { status.refreshTargetStatus() }
     }
 }
@@ -254,7 +259,7 @@ private struct ChannelListPane: View {
     @EnvironmentObject private var conflict: QsoUploadUtilityMonitor
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 6) {
             ChannelRow(data: status.channelHealth)
             if let err = status.lastError, status.state != .error {
                 Text(err)
@@ -262,7 +267,8 @@ private struct ChannelListPane: View {
                     .foregroundStyle(.secondary)
             }
             if status.state == .awaitingPermission {
-                // Prominent badge: a missing TCC permission silently blocks all imports.
+                // Prominent warning row: a missing TCC permission silently
+                // blocks all imports — the whole row opens System Settings.
                 Button {
                     if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation") {
                         NSWorkspace.shared.open(url)
@@ -270,7 +276,13 @@ private struct ChannelListPane: View {
                 } label: {
                     Label("Automation permission missing — open System Settings", systemImage: "hand.raised.fill")
                         .font(.caption)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 5)
+                        .background(RoundedRectangle(cornerRadius: 6).fill(Color.red.opacity(0.12)))
+                        .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
             }
             if let at = status.lastImportAt {
                 // Compact stamp for the narrow popover row: time-only when

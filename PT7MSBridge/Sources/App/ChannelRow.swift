@@ -14,7 +14,7 @@ struct ChannelRow: View {
                     .fill(data.severity.dotColor)
                     .frame(width: 8, height: 8)
                 Text(data.id.displayName)
-                    .font(.caption)
+                    .font(.caption.weight(.medium))
                 Text(data.stateText)
                     .font(.caption)
                     .foregroundStyle(.secondary)
