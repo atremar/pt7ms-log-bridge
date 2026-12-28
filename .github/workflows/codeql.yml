@@ -1,0 +1,41 @@
+# CodeQL semantic analysis (Swift) — the continuous security layer between
+# the release-gated Three-Pass reviews: runs on every push to main, on pull
+# requests and weekly. Free on public repositories; the macOS runner is
+# mandatory for Swift (Apple toolchain). Results appear in the repository's
+# Security tab → Code scanning alerts.
+#
+# First-run caveat: autobuild detects the committed Xcode project; if the
+# runner's Xcode version ever misbehaves, replace the autobuild step with an
+# explicit xcodebuild invocation (see Actions log).
+name: CodeQL
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: '0 6 * * 1' # weekly, Monday 06:00 UTC
+
+jobs:
+  analyze:
+    name: Analyze (Swift)
+    runs-on: macos-latest
+    permissions:
+      security-events: write
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v3
+        with:
+          languages: swift
+
+      - name: Autobuild
+        uses: github/codeql-action/autobuild@v3
+
+      - name: Perform CodeQL Analysis
+        uses: github/codeql-action/analyze@v3
+        with:
+          category: '/language:swift'
