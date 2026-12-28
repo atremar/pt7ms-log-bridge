@@ -26,6 +26,18 @@ struct FormatParseResult: Equatable {
     var replacements: [AdifRecord] = []
     /// Deletion broadcasts seen in the same pass.
     var deletions: [ContactDeletion] = []
+    /// Record-shaped blocks rejected by the minimum-field guards (or whose
+    /// XML/element parsing failed). The parsers log each skip's raw content;
+    /// this count lets the callers attribute the skips to their channel in
+    /// the bridge log.
+    var malformedSkipped: Int = 0
+}
+
+extension FormatParseResult {
+    /// Log-line fragment for the skip count ("" when nothing was skipped).
+    var skippedSuffix: String {
+        malformedSkipped > 0 ? ", \(malformedSkipped) malformed record(s) skipped" : ""
+    }
 }
 
 /// Parses one source format into the shared QSO normalisat.

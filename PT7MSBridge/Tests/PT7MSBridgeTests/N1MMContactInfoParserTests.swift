@@ -243,4 +243,23 @@ final class N1MMContactInfoParserTests: XCTestCase {
         XCTAssertEqual(result.replacements.count, 0)
         XCTAssertEqual(result.deletions.count, 1)
     }
+
+    // MARK: - Malformed-skip accounting (bridge log attribution)
+
+    func testMalformedSkippedCountsBrokenBlocksAndBadDeletes() {
+        let brokenXML = "<contactinfo><call>W1AW</bogus></contactinfo>"
+        let badDelete = "<contactdelete><call>W1AW</call><timestamp>not-a-time</timestamp></contactdelete>"
+        let result = N1MMContactInfoParser().parse(brokenXML + badDelete)
+        XCTAssertEqual(result.records.count, 0)
+        XCTAssertEqual(result.deletions.count, 0)
+        XCTAssertEqual(result.malformedSkipped, 2)
+    }
+
+    func testMalformedSkippedIsZeroForCleanTraffic() {
+        // The bare <contactreplace>YES</contactreplace> announcement is a
+        // legitimate packet shape, not a skip — it must not be counted.
+        let result = N1MMContactInfoParser().parse(docsPacket + "<contactreplace>YES</contactreplace>")
+        XCTAssertEqual(result.records.count, 1)
+        XCTAssertEqual(result.malformedSkipped, 0)
+    }
 }

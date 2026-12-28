@@ -28,18 +28,21 @@ struct AdifFormatParser: QSOFormatParser {
             remainder = remainder[eohEnd...]
         }
 
+        var malformedSkipped = 0
         while let eor = Self.tagRange(of: "<eor>", in: remainder) {
             let chunk = remainder[..<eor.lowerBound]
             remainder = remainder[eor.upperBound...]
             if let rec = parseRecord(chunk) {
                 records.append(rec)
             } else {
+                malformedSkipped += 1
                 BridgeLog.shared.error("Skipped malformed ADIF record (missing required fields): \(String(decoding: chunk.prefix(80), as: UTF8.self))…")
             }
         }
         let fragment = String(decoding: remainder, as: UTF8.self)
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        return FormatParseResult(records: records, trailingFragment: fragment.isEmpty ? "" : fragment)
+        return FormatParseResult(records: records, trailingFragment: fragment.isEmpty ? "" : fragment,
+                                 malformedSkipped: malformedSkipped)
     }
 
     /// Extracts `<FIELD:len>value` pairs from one record chunk and validates

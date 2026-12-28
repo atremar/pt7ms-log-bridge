@@ -69,11 +69,17 @@ final class FileInChannel {
         do {
             let text = try String(contentsOf: url, encoding: .utf8)
             let result = parser.parse(text)
-            BridgeLog.shared.info("File In: \(url.lastPathComponent): \(result.records.count) record(s) parsed.")
+            BridgeLog.shared.info("File In: \(url.lastPathComponent): \(result.records.count) record(s) parsed\(result.skippedSuffix).")
             if !result.records.isEmpty {
                 loaded = (result.records, url.lastPathComponent)
                 onState?(.detected(result.records.count), url.lastPathComponent,
                          result.records.count)
+            } else if result.malformedSkipped > 0 {
+                loaded = nil
+                // Every record was rejected — suspicious for a picked file;
+                // the UI stays .idle, the log carries the detail.
+                BridgeLog.shared.error("File In: no records parsed\(result.skippedSuffix).")
+                onState?(.idle, url.lastPathComponent, 0)
             } else {
                 loaded = nil
                 BridgeLog.shared.info("File In: no records parsed.")

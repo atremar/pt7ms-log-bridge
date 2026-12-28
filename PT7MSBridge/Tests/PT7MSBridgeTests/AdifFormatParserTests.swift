@@ -39,6 +39,21 @@ final class AdifFormatParserTests: XCTestCase {
         XCTAssertEqual(parser.parse(adif).records.count, 0)
     }
 
+    // MARK: - Malformed-skip accounting (bridge log attribution)
+
+    func testMalformedSkippedCountsRejectedRecords() {
+        let adif = "<CALL:6>HB9ABC<QSO_DATE:8>20261212<TIME_ON:6>143500<BAND:3>20m<MODE:3>FT8<EOR>"
+            + "<CALL:6>HB9DEF<QSO_DATE:8>20261212<TIME_ON:6>150000<EOR>"  // no BAND/MODE
+        let result = parser.parse(adif)
+        XCTAssertEqual(result.records.count, 1)
+        XCTAssertEqual(result.malformedSkipped, 1)
+    }
+
+    func testMalformedSkippedIsZeroForCleanInput() {
+        let adif = "<CALL:6>HB9ABC<QSO_DATE:8>20261212<TIME_ON:6>143500<BAND:3>20m<MODE:3>FT8<EOR>"
+        XCTAssertEqual(parser.parse(adif).malformedSkipped, 0)
+    }
+
     func testDedupeKeyIgnoresCase() {
         let a = AdifRecord(call: "hb9abc", qsoDate: "20261212", timeOn: "143500", band: "20M", mode: "ft8", rawFields: [:])
         let b = AdifRecord(call: "HB9ABC", qsoDate: "20261212", timeOn: "143500", band: "20m", mode: "FT8", rawFields: [:])

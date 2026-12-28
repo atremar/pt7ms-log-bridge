@@ -37,6 +37,7 @@ struct N1MMContactInfoParser: QSOFormatParser {
         var records: [AdifRecord] = []
         var replacements: [AdifRecord] = []
         var deletions: [ContactDeletion] = []
+        var malformedSkipped = 0
 
         // A <contactreplace> wraps a nested <contactinfo>; the nested block
         // matches the contactinfo regex too, so records inside replace blocks
@@ -46,8 +47,14 @@ struct N1MMContactInfoParser: QSOFormatParser {
         for range in Self.blockRanges(in: text, root: "contactinfo") {
             guard let range = Range(range, in: text) else { continue }
             let block = String(text[range])
-            guard let elements = Self.elements(of: block, root: "contactinfo") else { continue }
-            guard let record = Self.record(from: elements) else { continue }
+            guard let elements = Self.elements(of: block, root: "contactinfo") else {
+                malformedSkipped += 1  // broken XML inside the block — was silent before
+                continue
+            }
+            guard let record = Self.record(from: elements) else {
+                malformedSkipped += 1  // record(from:) already logged the reason
+                continue
+            }
             if replaceRanges.contains(where: { $0.overlaps(range) }) {
                 replacements.append(record)
             } else {
@@ -64,6 +71,7 @@ struct N1MMContactInfoParser: QSOFormatParser {
             ) {
                 deletions.append(deletion)
             } else {
+                malformedSkipped += 1
                 Self.logUnparsableDelete(block, root: "contactdelete")
             }
         }
@@ -79,6 +87,7 @@ struct N1MMContactInfoParser: QSOFormatParser {
                 ) {
                     deletions.append(deletion)
                 } else {
+                    malformedSkipped += 1
                     Self.logUnparsableDelete(block, root: "contactreplace")
                 }
                 continue
@@ -90,6 +99,8 @@ struct N1MMContactInfoParser: QSOFormatParser {
                let timestamp = elements["timestamp"], !timestamp.isEmpty {
                 if let record = Self.record(from: elements) {
                     replacements.append(record)
+                } else {
+                    malformedSkipped += 1  // record(from:) already logged the reason
                 }
                 continue
             }
@@ -99,7 +110,8 @@ struct N1MMContactInfoParser: QSOFormatParser {
         }
         // UDP datagrams are self-contained; there is no resumable fragment.
         return FormatParseResult(records: records, trailingFragment: "",
-                                 replacements: replacements, deletions: deletions)
+                                 replacements: replacements, deletions: deletions,
+                                 malformedSkipped: malformedSkipped)
     }
 
     // MARK: - Block extraction

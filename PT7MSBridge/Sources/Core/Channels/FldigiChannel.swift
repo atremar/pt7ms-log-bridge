@@ -31,6 +31,10 @@ final class FldigiChannel: RXChannel {
     /// empty (content identical to the imported text, no incomplete tail
     /// record — C-10 content identity instead of an mtime race).
     private var lastRead: SourceRead?
+    /// One hint per persistent fragment: fldigi streams records, so a tail
+    /// fragment during a write burst is normal. The line fires once and only
+    /// re-arms after the fragment resolved — no per-poll log spam.
+    private var fragmentWasLogged = false
 
     private struct SourceRead {
         let text: String
@@ -93,10 +97,29 @@ final class FldigiChannel: RXChannel {
                 let result = self.parser.parse(text)
                 self.lastRead = SourceRead(text: text, fragmentEmpty: result.trailingFragment.isEmpty)
                 if !result.records.isEmpty {
-                    BridgeLog.shared.info("Parsed \(result.records.count) record(s) from fldigi log.")
+                    BridgeLog.shared.info("fldigi log: \(result.records.count) record(s) parsed\(result.skippedSuffix).")
+                } else if result.malformedSkipped > 0 {
+                    // The parser's raw-content skip lines carry no channel
+                    // context — this line is the attribution for a fully
+                    // failed read.
+                    BridgeLog.shared.error("fldigi log: no record(s) parsed\(result.skippedSuffix).")
+                } else {
+                    BridgeLog.shared.info("fldigi log: no records parsed.")
                 }
+                self.logFragmentIfNeeded(result.trailingFragment)
                 self.onRecords?(result.records)
             }
+        }
+    }
+
+    /// Fragment observation (see fragmentWasLogged): fires once per
+    /// unresolved fragment, not per poll.
+    private func logFragmentIfNeeded(_ fragment: String) {
+        if fragment.isEmpty {
+            fragmentWasLogged = false
+        } else if !fragmentWasLogged {
+            BridgeLog.shared.info("fldigi log: trailing fragment without <EOR>: \(String(fragment.prefix(120)))")
+            fragmentWasLogged = true
         }
     }
 

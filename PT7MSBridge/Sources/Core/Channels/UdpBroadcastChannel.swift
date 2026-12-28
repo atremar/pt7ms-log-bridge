@@ -360,7 +360,7 @@ final class UdpBroadcastChannel {
         switch kind {
         case .n1mmContact:
             let result = n1mmParser.parse(text)
-            BridgeLog.shared.info("\(config.logPrefix): N1MM contactinfo — \(result.records.count) record(s), \(result.deletions.count) deletion(s), \(result.replacements.count) replacement(s).")
+            BridgeLog.shared.info("\(config.logPrefix): N1MM contactinfo — \(result.records.count) record(s), \(result.deletions.count) deletion(s), \(result.replacements.count) replacement(s)\(result.skippedSuffix).")
             detail = Self.contactObserveDetail(records: result.records,
                                                deletionCount: result.deletions.count,
                                                replacementCount: result.replacements.count)
@@ -398,7 +398,7 @@ final class UdpBroadcastChannel {
 
     private func emitAdif(_ result: FormatParseResult, kind: DatagramKind) {
         if result.records.isEmpty {
-            BridgeLog.shared.info("\(config.logPrefix): no records parsed.")
+            BridgeLog.shared.info("\(config.logPrefix): no records parsed\(result.skippedSuffix).")
         } else {
             for record in result.records {
                 BridgeLog.shared.info("\(config.logPrefix): parsed \(Self.summary(for: record))")
