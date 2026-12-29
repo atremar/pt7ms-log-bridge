@@ -52,4 +52,14 @@ Keychain verifiziert (erfolgreiche Fan-out-Uploads 27.12.2026).
 
 ## Befunde
 
-(noch keine — werden bei den Testläufen ergänzt)
+**TC5-Lauf 29.12.2026** (Build `f03ebeb`, Watchfolder, Compare gegen
+qrz.com): alle Dateien verarbeitet + nach `processed/` verschoben.
+Parse-Ergebnisse nach den Längen-Fixes (Bytes, nicht Zeichen!):
+entity-call 2 Records · portable-prefix 3 · malformed-mixed 2 parsed +
+1 skipped (TEST2 ohne BAND — korrekt) + Fragment (TEST5 ohne EOR —
+korrekt gemeldet) · encoding 2 (NAME „Müller“ intakt) · no-eor 0
+Records + Fragment-Meldung · empty 0 Records. Check (encoding, erste
+Datei): 2 QSOs missing — sauber. Details: `docs/test-cases.md` Phase 7,
+Ergebnis-Protokoll TC5. Offen: Check-Kollisionen bei schnellen Drops
+(Backlog „Watchfolder-Check-Queue“) — bis dahin Dateien einzeln
+einwerfen.

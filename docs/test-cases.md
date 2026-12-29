@@ -1,7 +1,7 @@
 ---
 title: Test Cases — PT7MS Bridge
-version: '2.7'
-timestamp: '2026-12-29T06:41:00-0300'
+version: '2.8'
+timestamp: '2026-12-29T06:58:00-0300'
 type: test-plan
 created: '2026-12-26'
 author: meno
@@ -639,7 +639,7 @@ Kanalseite.
 | TC2 | Portable-Prefix (`F/HB9HID`) | UDP 12060 | qrz an, Clublog aus | QRZ speichert Basis-Call (Live-Quirk)? | evtl. QRZ-Record löschen | GO Config+Start; GO Upload | — | — |
 | TC3 | Malformed N1MM-Pakete | UDP 12060 | Targets aus | Skip-Counter, kein Crash, Logzeilen je Skip | keiner | GO Config+Start | 29.12.2026 | ✔ — empty via Framework verworfen, Rest geloggt — s. Protokoll |
 | TC4 | Dedupe/Replacement via UDP | UDP 12060 | Targets aus | 2× identisch → 1 Entry; Edit-Variante → Replacement-Match (vgl. T1.2/T2.7) | Reset all… | GO Config+Start | 29.12.2026 | ✔ Dedupe + Replacement (Sender `--replace`) — s. Protokoll |
-| TC5 | File-In-Corpus (`data/file-in/`) | Watchfolder | fileInRole=compare; Watchfolder-Toggle an | je Datei: Parse-Ergebnis + Check-Report (Corpus-README) | keiner (Compare read-only) | GO App-Start | — | — |
+| TC5 | File-In-Corpus (`data/file-in/`) | Watchfolder | fileInRole=compare; Watchfolder-Toggle an | je Datei: Parse-Ergebnis + Check-Report (Corpus-README) | keiner (Compare read-only) | GO App-Start | 29.12.2026 | ✔ nach Corpus-Fixes — s. Protokoll + Corpus-README |
 
 ### TC1 — Entity-dekodierter Call (Backlog-Findung 28.12.2026)
 
@@ -760,10 +760,41 @@ Store-Einträge. Log-Sichtbarkeit je Variante:
 ### TC5 — File-In-Corpus
 
 - **Setup:** `fileInRole=compare` (steht so), Watchfolder-Toggle an;
-  Corpus `data/file-in/` (lokal untracked — siehe dessen README:
+  Corpus `data/file-in/` (committed — siehe dessen README:
   Modus-Regeln, Ablauf, Befunde-Tabelle je Datei).
 - **Ausführung:** Dateien in den Inbox-Ordner legen; Agent liest
   `bridge.log` und interpretiert; Befunde wandern ins Corpus-README.
+
+### Ergebnis-Protokoll TC5 (29.12.2026, Build `f03ebeb` + Watchfolder)
+
+**Watchfolder-Mechanik ✔:** 6/6 Dateien verarbeitet und mit Zeitstempel-
+Präfix nach `processed/` verschoben; der Stability-Guard (zwei Scans)
+hält halb kopierte Dateien draußen.
+
+**Parse-Ergebnisse nach Corpus-Fixes ✔:** entity-call 2 Records
+(`<script>` + `&lt;script&gt;` — CALL:8/CALL:14) · portable-prefix 3 ·
+malformed-mixed 2 parsed + 1 skipped (TEST2 ohne BAND — korrekt) +
+Trailing-Fragment (TEST5 ohne EOR — korrekt gemeldet) · encoding 2
+(BOM/CRLF/NAME:7/MODE-Fix; NAME „Müller“ intakt) · no-eor 0 Records +
+Fragment-Meldung · empty 0 Records.
+
+**Corpus-Bug-Familie (29.12.2026, alles Hand-written-Längen):**
+ADIF-Längen zählen **Bytes** — das Corpus deklarierte Zeichen: MODE:4
+für FT8 (3), MODE:3 für CW (2), CALL:13 für `&lt;script&gt;` (14),
+NAME:6 für Müller (7 Bytes), CALL:7 für `<script>` (8) — jeder Lügen-
+Präfix frisst das `<` des nächsten Tags oder trunciert den Wert; dazu
+`%%`-Kommentarzeilen, die den ersten Record-Block vergiften (ADIF hat
+keine Kommentare). **Der Parser war in jedem Fall faithful:** exakt die
+deklarierten Bytes gelesen, Guards haben korrekt skippt, kein Crash,
+kein Müll-Upload. Die Corpus-Regressionstests (`FileInCorpusTests`,
+parst die echten Repo-Dateien) sichern das ab.
+
+**Check-Kollisionen (→ Backlog „Watchfolder-Check-Queue“):** bei
+schnellen aufeinanderfolgenden Drops wurden 3 von 5 Auto-Starts mit
+„logbook check already running — ignored“ verworfen; nur die erste
+Datei wurde geprüft (encoding: 2 QSOs on 20261226 — 0 fetched → 2
+missing, sauber). Die Queue ist das Backlog-Item; bis dahin gilt:
+Corpus-Dateien einzeln mit Abstand einwerfen.
 
 ## Pflege
 
