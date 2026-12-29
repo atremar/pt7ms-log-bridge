@@ -29,6 +29,12 @@ struct PT7MSBridgeApp: App {
                 .environmentObject(QsoUploadUtilityMonitor.shared)
                 .environmentObject(GlobalHotkeyController.shared)
         }
+        .commands {
+            // Menu-bar app: ⌘Q and the red X keep the Bridge alive in the
+            // menu belt — the explicit Quit (sidebar / popover) is the
+            // only way out (design doc "Lifecycle", 29.12.2026).
+            CommandGroup(replacing: .appTermination) {}
+        }
     }
 }
 
@@ -256,6 +262,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         fileInIngestEngine.stop()
         fileInWatchfolder.disarm()
         GlobalHotkeyController.shared.unregisterForShutdown()
+    }
+
+    /// Menu-bar app: closing the window (red X) keeps the Bridge alive in
+    /// the menu belt — the explicit Quit is the only exit.
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        false
     }
 }
 

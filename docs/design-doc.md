@@ -1,7 +1,7 @@
 ---
 title: DesignDoc — PT7MS Bridge
-version: '1.91'
-timestamp: '2026-12-29T07:10:00-0300'
+version: '1.92'
+timestamp: '2026-12-29T07:18:32-0300'
 type: design-doc
 created: '2026-12-12'
 author: meno
@@ -139,6 +139,12 @@ Stand v1.2 nach Live-Feedback:
   RX/TX ja, erster Block ohne). Provenienz: Design-Sprache inspiriert von
   BetterCmdTab (GPL-3.0) — Nachbau in eigenem SwiftUI-Code, keine
   Code-Übernahme.
+- **Lifecycle (29.12.2026):** LSUIElement — Fensteröffnung aus dem
+  Popover mit `NSApp.activate` + `openWindow`; **das rote X und ⌘Q
+  beenden die Bridge nicht** — sie lebt im Menu Belt weiter
+  (`applicationShouldTerminateAfterLastWindowClosed` = false,
+  `.appTermination`-Command-Gruppe ersetzt). Der explizite Quit
+  (Sidebar / Popover) ist der einzige Ausgang.
 - **Globaler Hotkey (29.12.2026):** ⌃⌥B öffnet das Bridge-Fenster aus
   jedem Programm — Carbon `RegisterEventHotKey` + `InstallEventHandler`
   (keine Dependency; der C-Handler postet eine statische Notification,
