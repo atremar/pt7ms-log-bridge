@@ -163,6 +163,22 @@ struct MainWindowView: View {
             }
         }
         .frame(minWidth: 640, minHeight: 420)
+        .background(GlobalHotkeyWindowCapture())
+    }
+}
+
+/// Captures the `openWindow` action for the global hotkey: the Window
+/// scene is presented at launch, so the capture exists from the start —
+/// a closed window needs `openWindow` to come back.
+private struct GlobalHotkeyWindowCapture: View {
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Color.clear.onAppear {
+            GlobalHotkeyController.shared.openMainWindow = {
+                openWindow(id: "main")
+            }
+        }
     }
 }
 
@@ -243,6 +259,7 @@ private struct GeneralSettingsView: View {
     @EnvironmentObject private var settings: SettingsStore
     @EnvironmentObject private var legacy: LegacyAgentStatus
     @EnvironmentObject private var status: StatusModel
+    @EnvironmentObject private var hotkey: GlobalHotkeyController
     @State private var logPathText = ""
     @State private var loginItemState: LoginItemService.State = .off
 
@@ -250,6 +267,13 @@ private struct GeneralSettingsView: View {
         Binding(
             get: { settings.settings.rumlogAutostart },
             set: { settings.update(settings.settings.with(rumlogAutostart: $0)) }
+        )
+    }
+
+    private var hotkeyBinding: Binding<Bool> {
+        Binding(
+            get: { settings.settings.hotkeyEnabled },
+            set: { settings.update(settings.settings.with(hotkeyEnabled: $0)) }
         )
     }
 
@@ -296,6 +320,17 @@ private struct GeneralSettingsView: View {
                             }
                             .controlSize(.small)
                         }
+                    }
+                }
+                SettingsCard(title: "Global Hotkey") {
+                    SettingsRow(title: "Enable the global hotkey (⌃⌥B)",
+                                subtitle: "Opens the Bridge window from any app. The combination is fixed — switch it off if another tool needs ⌃⌥B.") {
+                        Toggle("", isOn: hotkeyBinding).labelsHidden()
+                    }
+                    if let error = hotkey.registrationError {
+                        Text(error)
+                            .font(.caption)
+                            .foregroundStyle(.red)
                     }
                 }
                 SettingsCard(title: "RUMlogNG") {

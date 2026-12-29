@@ -235,6 +235,7 @@ struct MenuBarView: View {
                     openWindow(id: "main")
                 }
                 .buttonStyle(.borderedProminent)
+                .help("Global hotkey: ⌃⌥B (toggle in Settings)")
                 Spacer()
                 Button("Quit") { NSApplication.shared.terminate(nil) }
                     .keyboardShortcut("q")

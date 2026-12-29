@@ -27,6 +27,7 @@ struct PT7MSBridgeApp: App {
                 .environmentObject(SettingsStore.shared)
                 .environmentObject(LegacyAgentStatus.shared)
                 .environmentObject(QsoUploadUtilityMonitor.shared)
+                .environmentObject(GlobalHotkeyController.shared)
         }
     }
 }
@@ -240,6 +241,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         menuBarController.setup(statusModel: statusModel, fanoutModel: fanoutModel)
+        GlobalHotkeyController.shared.refresh()
 
         // Legacy AutoImport agents duplicate imports into RUMlogNG —
         // surface them in the main window right from the first launch.
@@ -253,6 +255,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         udpIngestEngine.stop()
         fileInIngestEngine.stop()
         fileInWatchfolder.disarm()
+        GlobalHotkeyController.shared.unregisterForShutdown()
     }
 }
 

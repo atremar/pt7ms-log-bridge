@@ -85,6 +85,8 @@ it once and forget it.
 - **Menu bar UI** — channel status, pending queue, bridge log; the
   routing page shows the whole flow at a glance: who feeds the log,
   where QSOs go, what is waiting
+- **Global hotkey ⌃⌥B** — opens the Bridge window from any app
+  (toggle in Settings; switch it off if another tool owns the combo)
 - **Raw archive** (opt-in per channel) — saves incoming data exactly as
   it arrived, for troubleshooting
 

@@ -14,6 +14,7 @@
 		114457EC0B2A8E613F445BD1 /* QrzResponseParserTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CBF611C191ACEE91E3BEE5E6 /* QrzResponseParserTests.swift */; };
 		119763C0C886233D6E7E1C49 /* LegacyAgentStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18A8D415A4D9A8ABE761F038 /* LegacyAgentStatus.swift */; };
 		122B74DACE1F89E0FF53EF94 /* SequencedTXQueueTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 389E26D6CE225E21A554174A /* SequencedTXQueueTests.swift */; };
+		159976898EF4B726F1704EEC /* GlobalHotkeyController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F9B3FE0E6837607C65412E2 /* GlobalHotkeyController.swift */; };
 		1FA2AF50DD3D533E70983BD0 /* QrzLogbookTX.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE8D0E464F032A652345431F /* QrzLogbookTX.swift */; };
 		2244BF8C8F274EA7C51090C3 /* RXChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2753F1994F05EC723A1DB51B /* RXChannel.swift */; };
 		29347573D9F89F493E50EE8D /* FanoutStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 253A5C6CD42EA257DEAAACB6 /* FanoutStoreTests.swift */; };
@@ -108,6 +109,7 @@
 		55C39D5D6133BA2C780E4F7B /* FileInWatchfolderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileInWatchfolderTests.swift; sourceTree = "<group>"; };
 		572F59EA60FFDB4AB38F2B3C /* SettingsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsStore.swift; sourceTree = "<group>"; };
 		5EDDDFC7A0C4D5312562B15A /* ChannelHealthTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChannelHealthTests.swift; sourceTree = "<group>"; };
+		5F9B3FE0E6837607C65412E2 /* GlobalHotkeyController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlobalHotkeyController.swift; sourceTree = "<group>"; };
 		63E5589D4D4A3FFAB7257756 /* ClubLogTXTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClubLogTXTests.swift; sourceTree = "<group>"; };
 		6518822A2A9CB4DD6882DFD9 /* ClubLogTX.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClubLogTX.swift; sourceTree = "<group>"; };
 		66950FFF80504ECA306266C9 /* UdpIngestEngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UdpIngestEngineTests.swift; sourceTree = "<group>"; };
@@ -263,6 +265,7 @@
 			children = (
 				23260149EE5DD666729EFF90 /* ChannelRow.swift */,
 				2ADC73FC2C402D7715672B3F /* FanoutStatusModel.swift */,
+				5F9B3FE0E6837607C65412E2 /* GlobalHotkeyController.swift */,
 				18A8D415A4D9A8ABE761F038 /* LegacyAgentStatus.swift */,
 				138B0D0E49E4CA044A13B343 /* LoginItemService.swift */,
 				35DDC20381B648EBF0CF116A /* MainWindow.swift */,
@@ -382,6 +385,7 @@
 				6FA8E57ACCB3B94C0889843B /* FileInDryRunEngine.swift in Sources */,
 				72A9D7426EFED961E47C7D7B /* FileInWatchfolder.swift in Sources */,
 				E8407C8274702A772D9CB892 /* FldigiChannel.swift in Sources */,
+				159976898EF4B726F1704EEC /* GlobalHotkeyController.swift in Sources */,
 				57D69216CE742466C02C2763 /* ImportEngine.swift in Sources */,
 				2C2F2196D18D63F5DB10E712 /* KeychainStore.swift in Sources */,
 				119763C0C886233D6E7E1C49 /* LegacyAgentStatus.swift in Sources */,

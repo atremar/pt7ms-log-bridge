@@ -95,6 +95,11 @@ struct AppSettings: Codable, Equatable {
     /// through the same flow as a picker selection. Off by default — a
     /// silent ingest of dropped files must never surprise.
     var fileInWatchfolderEnabled: Bool
+    /// Global hotkey ⌃⌥B (design doc "Globaler Hotkey", 29.12.2026):
+    /// opens the Bridge window from any app. The combination is fixed —
+    /// the toggle is the only configuration. On by default (the feature
+    /// is the point); switch it off if another tool owns ⌃⌥B.
+    var hotkeyEnabled: Bool
 
     static let `default` = AppSettings(
         archiveIngest: false,
@@ -115,6 +120,7 @@ struct AppSettings: Codable, Equatable {
         fileInRole: .compare,
         fileInCompareTargets: ["qrz", "clublog"],
         fileInWatchfolderEnabled: false,
+        hotkeyEnabled: true,
         adifUdpEnabled: false,
         adifUdpPort: 2333,
         adifUdpArchiveEnabled: false,
@@ -132,6 +138,7 @@ struct AppSettings: Codable, Equatable {
          fileInRole: FileInRole = .compare,
          fileInCompareTargets: Set<String> = ["qrz", "clublog"],
          fileInWatchfolderEnabled: Bool = false,
+         hotkeyEnabled: Bool = true,
          adifUdpEnabled: Bool = false, adifUdpPort: Int = 2333,
          adifUdpArchiveEnabled: Bool = false,
          adifUdpArchivePath: String = "~/Documents/PT7MSbridge/archive/udp-in",
@@ -159,6 +166,7 @@ struct AppSettings: Codable, Equatable {
         self.fileInRole = fileInRole
         self.fileInCompareTargets = fileInCompareTargets
         self.fileInWatchfolderEnabled = fileInWatchfolderEnabled
+        self.hotkeyEnabled = hotkeyEnabled
     }
 
     /// Legacy archive-directory defaults from before the 24.12.2026 rename
@@ -238,6 +246,8 @@ struct AppSettings: Codable, Equatable {
             ?? AppSettings.default.fileInCompareTargets
         fileInWatchfolderEnabled = try container.decodeIfPresent(Bool.self, forKey: .fileInWatchfolderEnabled)
             ?? AppSettings.default.fileInWatchfolderEnabled
+        hotkeyEnabled = try container.decodeIfPresent(Bool.self, forKey: .hotkeyEnabled)
+            ?? AppSettings.default.hotkeyEnabled
     }
 
     func with(archiveIngest: Bool? = nil, udpArchiveEnabled: Bool? = nil,
@@ -255,7 +265,8 @@ struct AppSettings: Codable, Equatable {
               rumlogAutostart: Bool? = nil,
               fileInRole: FileInRole? = nil,
               fileInCompareTargets: Set<String>? = nil,
-              fileInWatchfolderEnabled: Bool? = nil) -> AppSettings {
+              fileInWatchfolderEnabled: Bool? = nil,
+              hotkeyEnabled: Bool? = nil) -> AppSettings {
         AppSettings(
             archiveIngest: archiveIngest ?? self.archiveIngest,
             udpArchiveEnabled: udpArchiveEnabled ?? self.udpArchiveEnabled,
@@ -275,6 +286,7 @@ struct AppSettings: Codable, Equatable {
             fileInRole: fileInRole ?? self.fileInRole,
             fileInCompareTargets: fileInCompareTargets ?? self.fileInCompareTargets,
             fileInWatchfolderEnabled: fileInWatchfolderEnabled ?? self.fileInWatchfolderEnabled,
+            hotkeyEnabled: hotkeyEnabled ?? self.hotkeyEnabled,
             adifUdpEnabled: adifUdpEnabled ?? self.adifUdpEnabled,
             adifUdpPort: adifUdpPort ?? self.adifUdpPort,
             adifUdpArchiveEnabled: adifUdpArchiveEnabled ?? self.adifUdpArchiveEnabled,
@@ -333,6 +345,7 @@ struct AppSettings: Codable, Equatable {
         if fileInRole != other.fileInRole { keys.append("fileInRole") }
         if fileInCompareTargets != other.fileInCompareTargets { keys.append("fileInCompareTargets") }
         if fileInWatchfolderEnabled != other.fileInWatchfolderEnabled { keys.append("fileInWatchfolderEnabled") }
+        if hotkeyEnabled != other.hotkeyEnabled { keys.append("hotkeyEnabled") }
         return keys
     }
 }

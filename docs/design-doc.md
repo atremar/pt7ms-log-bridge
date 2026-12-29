@@ -1,7 +1,7 @@
 ---
 title: DesignDoc — PT7MS Bridge
-version: '1.90'
-timestamp: '2026-12-29T07:04:00-0300'
+version: '1.91'
+timestamp: '2026-12-29T07:10:00-0300'
 type: design-doc
 created: '2026-12-12'
 author: meno
@@ -139,6 +139,20 @@ Stand v1.2 nach Live-Feedback:
   RX/TX ja, erster Block ohne). Provenienz: Design-Sprache inspiriert von
   BetterCmdTab (GPL-3.0) — Nachbau in eigenem SwiftUI-Code, keine
   Code-Übernahme.
+- **Globaler Hotkey (29.12.2026):** ⌃⌥B öffnet das Bridge-Fenster aus
+  jedem Programm — Carbon `RegisterEventHotKey` + `InstallEventHandler`
+  (keine Dependency; der C-Handler postet eine statische Notification,
+  der Controller beobachtet sie — kein Kontext-Capture). **Feste
+  Kombination, kein Recorder** (Entscheidung 29.12.2026: die
+  Konfiguration reduziert sich auf den An/Aus-Toggle in Settings →
+  Global Hotkey; ein Recorder wäre erst bei realen Konfliktfällen
+  gerechtfertigt). Default **an** — das Feature ist der Punkt; wer
+  ⌃⌥B braucht, schaltet es aus. Konflikt sichtbar:
+  `eventHotKeyExistsErr` erscheint als rote Meldung in der Settings-
+  Card. Fensteröffnung: der Window-Content capturiert `openWindow` in
+  den Controller (die Window-Scene wird beim Launch präsentiert, ein
+  geschlossenes Fenster braucht `openWindow` zur Rückkehr). Doku:
+  README „Also included“ + Popover-Hint am Open-Bridge-Button.
 - **Menu-Bar-Icon:** nur Farbzustand — glanceable. Gesamtzustand über
   alle Channels (22.12.2026, ersetzt die fldigi-Strecken-Sprache):
   dreifarbig wie die Popover-Dots — rot = Fehler mit Handlungsbedarf,

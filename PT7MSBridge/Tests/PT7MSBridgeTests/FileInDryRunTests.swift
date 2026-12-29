@@ -83,6 +83,21 @@ final class FileInDryRunTests: XCTestCase {
         XCTAssertEqual(settings?.fileInCompareTargets, ["qrz", "clublog"])
     }
 
+    func testLegacySettingsWithoutHotkeyEnabledDecodeToDefaultOn() {
+        // settings.json written before the global hotkey existed — the
+        // feature is the point, so the default is ON.
+        let legacy = """
+        {"qrzEnabled":false}
+        """
+        let settings = try? JSONDecoder().decode(AppSettings.self, from: Data(legacy.utf8))
+        XCTAssertEqual(settings?.hotkeyEnabled, true)
+    }
+
+    func testHotkeyEnabledIsAChangedKey() {
+        let changed = AppSettings.default.with(hotkeyEnabled: false)
+        XCTAssertTrue(AppSettings.default.changedKeys(vs: changed).contains("hotkeyEnabled"))
+    }
+
     // MARK: - Engine
 
     func testDryRunAssemblesReportWithoutTouchingTheStore() async throws {

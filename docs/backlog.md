@@ -1,7 +1,7 @@
 ---
 title: Backlog — PT7MS Bridge
-version: '0.90'
-timestamp: '2026-12-29T07:04:00-0300'
+version: '0.91'
+timestamp: '2026-12-29T07:10:00-0300'
 type: backlog
 created: '2026-12-12'
 author: meno
@@ -17,14 +17,6 @@ status: active
 >
 > Details und Entscheidungen leben in `design-doc.md` und
 > `test-cases.md` — hier steht der Fahrplan, nicht die Begründung.
-
-## Distribution
-
-☐ **Globaler Hotkey ⌃⌥B — Bridge öffnen**
-  Systemweiter Hotkey (Control-Option-B) holt das Bridge-Fenster aus
-  jedem Programm; konfigurierbar in den Settings.
-  *Umsetzung:* Carbon `RegisterEventHotKey`, ~50 Zeilen, keine fremde
-  Dependency. *Doku:* README + Popover.
 
 ## Zielbild (Hub-and-Spoke — siehe design-doc)
 
