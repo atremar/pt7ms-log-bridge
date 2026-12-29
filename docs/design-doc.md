@@ -1,7 +1,7 @@
 ---
 title: DesignDoc — PT7MS Bridge
-version: '1.88'
-timestamp: '2026-12-29T06:22:00-0300'
+version: '1.89'
+timestamp: '2026-12-29T06:57:49-0300'
 type: design-doc
 created: '2026-12-12'
 author: meno
@@ -763,6 +763,12 @@ Target #3 = ein Registry-Eintrag). Zerlegung:
   ersten eigenen Write; externe Erzeugung vor dem ersten eigenen Write
   bleibt bis dahin unsichtbar (dokumentiert); Dekode-Fehler (Partial-
   Write) → Stand bleibt, Logzeile, nächstes Event liest neu.
+  **Bekannte Konsequenz (TC5-Lauf 29.12.2026):** UI-Rückfragen leben in
+  den View-Bindings, nicht im Store — das externe `qrzEnabled=true`
+  umging die Backfill-Bestätigung („Backfill N earlier QSOs?“) und der
+  Rückstand lief sofort als Upload. Akzeptiert für die Test-
+  Autonomie; für den Produktivbetrieb gilt: externe Edits mit
+  bedachten Folgen schreiben, nicht blind togglen.
 - **verifyImports-Abgleich (Fix 13.12.2026):** drei Ursachen für dauerhaft
   fehlgeschlagene Verifikation, alle per Live-Probe/`adifmt`-Vergleich belegt:
   1. RUMlogNGs `ReadAdif`-Export hat einen Header, der mit `<EOH>` terminiert

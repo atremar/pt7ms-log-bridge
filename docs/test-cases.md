@@ -1,7 +1,7 @@
 ---
 title: Test Cases — PT7MS Bridge
-version: '2.8'
-timestamp: '2026-12-29T06:58:00-0300'
+version: '2.9'
+timestamp: '2026-12-29T06:57:49-0300'
 type: test-plan
 created: '2026-12-26'
 author: meno
@@ -766,6 +766,14 @@ Store-Einträge. Log-Sichtbarkeit je Variante:
   `bridge.log` und interpretiert; Befunde wandern ins Corpus-README.
 
 ### Ergebnis-Protokoll TC5 (29.12.2026, Build `f03ebeb` + Watchfolder)
+
+**Setup-Nebenbefund (File-Watcher × Backfill):** das externe
+`qrzEnabled=true` (per settings.json-Edit, live durch den File-Watcher)
+umging die UI-Rückfrage „Backfill N earlier QSOs?“ — der pendente
+TEST4-Entry aus dem TC4-Restest lief sofort als Upload. Die
+Bestätigung lebt im View-Binding, nicht im Store; externe Edits
+umgehen sie (design-doc „SettingsStore-File-Watcher“, bekannte
+Konsequenz). Cleanup: TEST4 manuell im qrz.com-Web-UI gelöscht.
 
 **Watchfolder-Mechanik ✔:** 6/6 Dateien verarbeitet und mit Zeitstempel-
 Präfix nach `processed/` verschoben; der Stability-Guard (zwei Scans)
