@@ -18,6 +18,10 @@ simply wait — nothing is lost, nothing is sent twice. Optionally, the
 Bridge can start RUMlogNG automatically whenever it is down (Settings →
 Startup, off by default).
 
+![The Bridge routing page: the RX sources on the left, RUMlogNG as the
+hub in the center, the cloud logbooks on the right — the edges are
+colored by health.](docs/design/routing-screenshot.png)
+
 ## How it fits together
 
 - **fldigi** — the Bridge watches fldigi's ADIF log file
