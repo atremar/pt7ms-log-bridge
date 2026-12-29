@@ -1,7 +1,7 @@
 ---
 title: Test Cases — PT7MS Bridge
-version: '2.5'
-timestamp: '2026-12-29T06:14:03-0300'
+version: '2.7'
+timestamp: '2026-12-29T06:41:00-0300'
 type: test-plan
 created: '2026-12-26'
 author: meno
@@ -637,8 +637,8 @@ Kanalseite.
 | TC1 | Entity-Call `<script>` via N1MM-Paket | UDP 12060 | Targets aus → Parse/Dedupe; dann qrz an | Call dekodiert im Store; QRZ-Antwort auf INSERT = Befund | QRZ-Record löschen | GO Config+Start; GO Upload | 29.12.2026 | ✔ A: beide Ketten dekodieren · B: **HTTP 403 (WAF)** — s. Protokoll |
 | TC1b | Entity-Call via Envelope (ADIF-Payload) | UDP 2333 | Targets aus, `adifUdpRole=routing`; eigener `time_on` (sonst Dedupe gegen TC1) | Call `<script>` im Store (unescape → ADIF-Parse); QRZ-Antwort = Befund | QRZ-Record löschen | GO Config+Start; GO Upload | 29.12.2026 | ✔ A: Envelope-Kette dekodiert · B: nicht erreicht (Queue-Halt nach TC1) — s. Protokoll |
 | TC2 | Portable-Prefix (`F/HB9HID`) | UDP 12060 | qrz an, Clublog aus | QRZ speichert Basis-Call (Live-Quirk)? | evtl. QRZ-Record löschen | GO Config+Start; GO Upload | — | — |
-| TC3 | Malformed N1MM-Pakete | UDP 12060 | Targets aus | Skip-Counter, kein Crash, Logzeilen je Skip | keiner | GO Config+Start | — | — |
-| TC4 | Dedupe/Replacement via UDP | UDP 12060 | Targets aus | 2× identisch → 1 Entry; Edit-Variante → Replacement-Match (vgl. T1.2/T2.7) | Reset all… | GO Config+Start | — | — |
+| TC3 | Malformed N1MM-Pakete | UDP 12060 | Targets aus | Skip-Counter, kein Crash, Logzeilen je Skip | keiner | GO Config+Start | 29.12.2026 | ✔ — empty via Framework verworfen, Rest geloggt — s. Protokoll |
+| TC4 | Dedupe/Replacement via UDP | UDP 12060 | Targets aus | 2× identisch → 1 Entry; Edit-Variante → Replacement-Match (vgl. T1.2/T2.7) | Reset all… | GO Config+Start | 29.12.2026 | ✔ Dedupe + Replacement (Sender `--replace`) — s. Protokoll |
 | TC5 | File-In-Corpus (`data/file-in/`) | Watchfolder | fileInRole=compare; Watchfolder-Toggle an | je Datei: Parse-Ergebnis + Check-Report (Corpus-README) | keiner (Compare read-only) | GO App-Start | — | — |
 
 ### TC1 — Entity-dekodierter Call (Backlog-Findung 28.12.2026)
@@ -719,6 +719,43 @@ auf HTTP-Ebene nicht als Auth vs. WAF unterscheidbar → Backlog-Item
 - **Erwartung:** 2. Sendung → Echo-Regel (geloggt + ignoriert, 1 Entry);
   Edit-Variante → Replacement-Match (N1MM-GUID sonst
   Call+QSO-Datum+Time), Entry aktualisiert. Semantik wie T1.2/T2.7.
+
+### Ergebnis-Protokoll TC3/TC4 (29.12.2026, Build `f03ebeb` + Sender `3b3a321`)
+
+**TC3 ✔ mit Befund.** Targets aus, Store vorher leer. Kein Crash, keine
+Store-Einträge. Log-Sichtbarkeit je Variante:
+- `missing-fields` (n1mm): ✔ geloggt — „0 record(s), 0 deletion(s), 0
+  replacement(s)“.
+- `bad-length` (envelope, `<call:99>` bei 6 Zeichen): ✔ geloggt —
+  „Skipped malformed ADIF record (missing required fields)“ + „1
+  malformed record(s) skipped“.
+- `truncated` (n1mm, halber XML-Body): ✔ geloggt — „0 record(s)“ (der
+  Parser findet keinen vollständigen Block; Korrektur 29.12. zum
+  Erstbefund — die Zeile war da, der erste Grep hatte sie verschluckt).
+- `empty` (0 Bytes): **vom Framework verworfen** — NWListener liefert
+  0-Byte-Datagramme nicht an `receiveMessage` aus (empirisch 29.12.:
+  kein Callback, auch der Stop-Flush blieb leer). Auf App-Ebene nicht
+  beobachtbar, kein Fix möglich; ein Anomaly-Counter
+  (`emptyDatagrams`, coalesced) ist als Defense-in-Depth eingebaut,
+  falls ein Framework-Version sie doch ausliefert.
+
+**TC4 — Dedupe ✔, Replacement ✔ nach Sender-Erweiterung.**
+- Dedupe: identisches Paket 2× → genau 1 Entry, 1 Key; die 2. Sendung
+  wurde korrekt ignoriert — **stumm** (keine Echo-Logzeile auf dem
+  Fan-out-Pfad; bewusst: RUMlogNG echoed jeden importierten QSO zurück,
+  per-Duplicate-Logging würde die Logdoppelung). Die TC4-Erwartung
+  „geloggt + ignoriert“ war zu streng.
+- Replacement: der Erstversuch (Edit als **plain `<contactinfo>`**)
+  wurde dedupliziert, NICHT als Replacement klassifiziert — korrekt,
+  denn das N1MM-Protokoll markiert Edits per Drahtformat. Der Sender
+  wurde um `--replace` erweitert (contactdelete +
+  `<contactreplace>YES</contactreplace>` + flat Replacement-Datagram —
+  der RUMlogNG-Edit-Drahtzug): **Restest ✔** — der Engine matcht den
+  Replacement gegen den bekannten Entry, cancelt den debounceten
+  Delete und aktualisiert den Entry (QTH → EditTown), 1 Entry/1 Key,
+  Targets aus → nichts gequeued. Die Replacement-Semantik ist damit
+  sender-seitig unabhängig von RUMlogNG belegt (ergänzt T2.7).
+- Store nach dem Lauf geräumt (Reset all…-Äquivalent).
 
 ### TC5 — File-In-Corpus
 

@@ -1,7 +1,7 @@
 ---
 title: Backlog — PT7MS Bridge
 version: '0.87'
-timestamp: '2026-12-29T06:22:00-0300'
+timestamp: '2026-12-29T06:41:18-0300'
 type: backlog
 created: '2026-12-12'
 author: meno
@@ -42,10 +42,14 @@ status: active
   und ADIF-Export (TX); gute Protokoll-Erprobung ohne Netz-/Keychain-
   Bedarf. ADIF-Import (Rückimport + Compare) ist mit File In live
   (25./26.12.2026).
-☐ **Entity-dekodierte Calls: End-to-End-Verhalten prüfen** — XMLParser
-  decodiert Entities in N1MM-Paketen (`<call>&lt;script&gt;</call>` →
+☐ **Entity-dekodierte Calls: RUMlogNG-Parser als Rest-Konsument** —
+  XMLParser decodiert Entities in N1MM-Paketen (`<call>&lt;script&gt;</call>` →
   Call mit `<`/`>`); der Wert läuft unangetastet durch ADIF-Rendering
-  (längenpräfixiert = valides ADIF) in RUMlogNG-SaveAdif und QRZ-INSERT.
-  Prüfen: Konsumenten-Verhalten (RUMlogNG-Parser, QRZ-Server,
-  Dedupe-Key-Semantik). Befund aus dem adversarialen Parser-Corpus
-  (28.12.2026).
+  (längenpräfixiert = valides ADIF). **Teilbefund 29.12.2026 (TC1/TC1b,
+  `docs/test-cases.md` Phase 7):** QRZ-Server = **WAF-403** (der Call
+  erreicht die Logbook-DB nicht; Discriminator: benigner Upload mit
+  demselben Key erfolgreich), Dedupe-Key-Semantik = uppercased/distinkt
+  ✔. Offen bleibt nur der RUMlogNG-Parser als dritter Konsument —
+  testbar über den Watchfolder mit einer Ingest-Variante des Corpus
+  (TC5-Mechanik, `ingest-smoke`-Muster). Befund aus dem adversarialen
+  Parser-Corpus (28.12.2026).

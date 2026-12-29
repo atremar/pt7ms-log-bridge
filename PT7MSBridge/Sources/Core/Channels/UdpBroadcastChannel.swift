@@ -112,6 +112,7 @@ final class UdpBroadcastChannel {
     private struct AnomalyStats {
         var oversizeDatagrams = 0
         var invalidUTF8Datagrams = 0
+        var emptyDatagrams = 0
         var evictedConnections = 0
         var foreignDatagrams = 0
     }
@@ -316,6 +317,13 @@ final class UdpBroadcastChannel {
                     self.ingest(data)
                     self.receive(on: connection)
                 } else if error == nil {
+                    if data != nil {
+                        // A 0-byte datagram: legal UDP, nothing to parse —
+                        // counted, not silently dropped (TC3 finding
+                        // 29.12.2026; coalesced like the other anomalies
+                        // so a flood cannot flood the log).
+                        self.recordAnomaly { $0.emptyDatagrams += 1 }
+                    }
                     self.receive(on: connection)
                 } else {
                     self.drop(connection)
@@ -570,6 +578,9 @@ final class UdpBroadcastChannel {
         }
         if anomalies.invalidUTF8Datagrams > 0 {
             parts.append("\(anomalies.invalidUTF8Datagrams) non-UTF-8 datagram(s)")
+        }
+        if anomalies.emptyDatagrams > 0 {
+            parts.append("\(anomalies.emptyDatagrams) empty datagram(s) ignored")
         }
         if anomalies.evictedConnections > 0 {
             parts.append("\(anomalies.evictedConnections) connection eviction(s) (cap \(Self.maxConnections))")

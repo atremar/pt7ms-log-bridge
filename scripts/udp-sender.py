@@ -113,6 +113,37 @@ def build_envelope(args) -> bytes:
     ).encode("utf-8")
 
 
+def build_contactdelete(args) -> bytes:
+    """The old-contact half of the RUMlogNG edit wire: call + timestamp of
+    the contact being replaced (the engine matches call + exact contact
+    time, GUID best-effort)."""
+    timestamp = (f"{args.qso_date[0:4]}-{args.qso_date[4:6]}-{args.qso_date[6:8]}"
+                 f" {args.time_on[0:2]}:{args.time_on[2:4]}:{args.time_on[4:6]}")
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        "<contactdelete>\n"
+        f"    <call>{escape_xml(args.call)}</call>\n"
+        f"    <timestamp>{timestamp}</timestamp>\n"
+        "</contactdelete>\n"
+    ).encode("utf-8")
+
+
+CONTACTREPLACE_ANNOUNCEMENT = (
+    '<?xml version="1.0" encoding="UTF-8"?>\n'
+    "<contactreplace>YES</contactreplace>\n"
+).encode("utf-8")
+
+
+def build_flat_replacement(args) -> bytes:
+    """The edited contact: a <contactreplace> root carrying the same
+    element names as contactinfo (RUMlogNG's flat replacement form). The
+    engine matches it against the known entry (call + contact time) and
+    applies the edited values."""
+    packet = build_n1mm(args)
+    return packet.replace(b"<contactinfo>", b"<contactreplace>").replace(
+        b"</contactinfo>", b"</contactreplace>")
+
+
 def build_adif(args) -> bytes:
     """Raw ADIF text."""
     return build_adif_payload(args).encode("utf-8")
@@ -194,6 +225,11 @@ def main() -> None:
     parser.add_argument("--malformed",
                         choices=["missing-fields", "bad-length", "truncated", "empty"],
                         default=None, help="send a deliberately broken packet (TC3)")
+    parser.add_argument("--replace", action="store_true",
+                        help="send the RUMlogNG edit wire (contactdelete + "
+                             "contactreplace announcement + flat replacement) "
+                             "— the plain contact must be known to the store; "
+                             "pass --qth/--name edits for the replacement")
     parser.add_argument("--count", type=int, default=1,
                         help="how many times to send (TC4: 2)")
     parser.add_argument("--interval", type=float, default=0.5,
@@ -226,6 +262,20 @@ def main() -> None:
         return
 
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        if args.replace:
+            # The RUMlogNG edit wire: delete + announcement + flat
+            # replacement, all inside the engine's 2 s delete-debounce so
+            # the replacement cancels the delete.
+            for label, datagram in [
+                ("contactdelete", build_contactdelete(args)),
+                ("contactreplace announcement", CONTACTREPLACE_ANNOUNCEMENT),
+                ("flat replacement", build_flat_replacement(args)),
+            ]:
+                sock.sendto(datagram, (args.host, args.port))
+                print(f"sent {len(datagram)} bytes to {args.host}:{args.port} "
+                      f"({label})")
+                time.sleep(0.2)
+            return
         for i in range(args.count):
             sock.sendto(packet, (args.host, args.port))
             print(f"sent {len(packet)} bytes to {args.host}:{args.port} "
