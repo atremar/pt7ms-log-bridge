@@ -1,7 +1,7 @@
 ---
 title: Backlog — PT7MS Bridge
-version: '0.80'
-timestamp: '2026-12-29T04:08:16-0300'
+version: '0.81'
+timestamp: '2026-12-29T04:20:10-0300'
 type: backlog
 created: '2026-12-12'
 author: meno
@@ -25,16 +25,6 @@ status: active
 
 ## Zielbild (siehe design-doc „Hub-and-Spoke“)
 
-☐ **qrz „Internal Error“ — Retryability prüfen** — **Repro
-  (26.12.2026):** RUMlogNG-Export mit falschem Log-Stempel (PT7MS/M
-  aktiv, QSOs gehören zu PT7MS) via File In importieren → der INSERT
-  antwortet RESULT=FAIL REASON=„QRZ Internal Error: Unable to add QSO
-  to database“ → klassifiziert als rejected → terminal `failed`. Ein
-  Server-seitiger Internfehler sollte vermutlich retryable sein
-  (pending + Backoff, wie Clublogs „500 nach Write: denselben Write
-  nicht sofort wiederholen“) — die Klassifikation dieses
-  REASON-Musters prüfen. (Der Metadaten-Fall selbst ist mit „Forget +
-  korrigierter Re-Import“ ab 26.12.2026 abgedeckt.)
 ☐ **Weitere Cloud-TX-Ziele** — hamqth.com, hrdlog.net, eqsl.cc als
   Kandidaten; Muster steht (QRZ Phase 2a/2b live, Club Log REST v1
   Phase 1 live, 23.12.2026)

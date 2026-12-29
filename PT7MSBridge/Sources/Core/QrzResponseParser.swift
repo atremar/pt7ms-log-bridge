@@ -133,6 +133,17 @@ enum QrzResponseParser {
         return lowered.contains("duplicate") || lowered.contains("already")
     }
 
+    /// True when a FAIL reason reads like a server-side internal error (the
+    /// live repro: "QRZ Internal Error: Unable to add QSO to database") —
+    /// QRZ's own trouble, not a verdict on the record's data. Such records
+    /// stay pending and retry with backoff instead of failing terminally
+    /// (the Clublog 500-after-write stance). The exact wording is unverified
+    /// — confirmed in the live repro, then tightened.
+    static func isInternalErrorReason(_ reason: String?) -> Bool {
+        guard let reason else { return false }
+        return reason.lowercased().contains("internal error")
+    }
+
     private static func decode(_ value: some StringProtocol) -> String {
         let percentDecoded = value.removingPercentEncoding ?? String(value)
         return decodeHtmlEntities(in: percentDecoded)

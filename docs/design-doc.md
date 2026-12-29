@@ -1,7 +1,7 @@
 ---
 title: DesignDoc — PT7MS Bridge
-version: '1.84'
-timestamp: '2026-12-29T04:12:40-0300'
+version: '1.85'
+timestamp: '2026-12-29T04:20:10-0300'
 type: design-doc
 created: '2026-12-12'
 author: meno
@@ -377,7 +377,11 @@ Stand v1.2 nach Live-Feedback:
    Credentials). Fehlerklassen: RESULT=AUTH bzw. 401/403 →
    Queue-Halt bis zur nächsten Settings-Änderung; HTTP 429 (+Retry-After),
    Netz-/Timeout-Fehler, 5xx → Record bleibt pending, Retry-Timer mit
-   Backoff (60 s Start, ×2 bis 15 min, Reset bei Erfolg); unbekannter
+   Backoff (60 s Start, ×2 bis 15 min, Reset bei Erfolg); FAIL mit
+   „Internal Error“ im REASON (serverseitig, Live-Repro 26.12.2026:
+   „Unable to add QSO to database“) → ebenfalls pending + Backoff
+   (28.12.2026 — der Clublog-500-Stance nachempfunden: ein
+   Server-Internfehler ist kein Datenurteil); unbekannter
    FAIL → failed. Kein `OPTION=REPLACE` (würde bestätigte QSOs
    überschreiben). Der Broadcast-Beweis (QSO steht im sendenden Logger)
    ist zugleich der Upload-Trigger. **Hub (22.12.2026):** `FanoutEngine`

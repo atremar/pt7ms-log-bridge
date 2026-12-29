@@ -167,27 +167,42 @@ final class QrzLogbookTX: CloudTXChannel, DeleteMirroringTX, PresenceCheckingTX 
         do {
             let body = QrzResponseParser.insertRequestBody(apiKey: apiKey, adif: record.adifText)
             let parsed = QrzResponseParser.parse(try await post(body))
-            switch parsed.result {
-            case .ok:
-                return .uploaded(record: record, detail: nil, remoteID: nil)
-            case .replace:
-                return .uploaded(record: record, detail: "replaced an existing record", remoteID: nil)
-            case .auth:
-                throw QrzUploadError.auth(parsed.reason ?? "RESULT=AUTH")
-            case .fail:
-                if QrzResponseParser.isDuplicateReason(parsed.reason) {
-                    return .uploaded(record: record, detail: "replaced an existing record", remoteID: nil)
-                }
-                throw QrzUploadError.rejected(parsed.reason ?? "unspecified FAIL")
-            case .partial:
-                throw QrzUploadError.rejected("Unexpected RESULT=PARTIAL for INSERT")
-            case .unknown(let raw):
-                throw QrzUploadError.rejected("Unknown RESULT=\(raw)")
-            }
+            return Self.insertEvent(for: parsed, record: record)
         } catch let error as QrzUploadError {
             return Self.event(for: error, record: record)
         } catch {
             return .retryableFailure(record: record, message: error.localizedDescription, retryAfter: nil)
+        }
+    }
+
+    /// Pure classification of an INSERT response (static + injected record
+    /// so the FAIL branching is unit-testable without network — the same
+    /// pattern as ClubLogTX's response mapper). Duplicates upload
+    /// idempotently; a server-side internal error keeps the record pending
+    /// (retryable — the engine's backoff applies); every other FAIL/PARTIAL
+    /// is a verdict on the record and fails it terminally.
+    static func insertEvent(for parsed: QrzResponse, record: AdifRecord) -> TXUploadEvent {
+        switch parsed.result {
+        case .ok:
+            return .uploaded(record: record, detail: nil, remoteID: nil)
+        case .replace:
+            return .uploaded(record: record, detail: "replaced an existing record", remoteID: nil)
+        case .auth:
+            return .authHalt(message: parsed.reason ?? "RESULT=AUTH")
+        case .fail:
+            if QrzResponseParser.isDuplicateReason(parsed.reason) {
+                return .uploaded(record: record, detail: "replaced an existing record", remoteID: nil)
+            }
+            if QrzResponseParser.isInternalErrorReason(parsed.reason) {
+                return .retryableFailure(record: record,
+                                         message: parsed.reason ?? "internal error",
+                                         retryAfter: nil)
+            }
+            return .recordFailed(record: record, message: parsed.reason ?? "unspecified FAIL")
+        case .partial:
+            return .recordFailed(record: record, message: "Unexpected RESULT=PARTIAL for INSERT")
+        case .unknown(let raw):
+            return .recordFailed(record: record, message: "Unknown RESULT=\(raw)")
         }
     }
 

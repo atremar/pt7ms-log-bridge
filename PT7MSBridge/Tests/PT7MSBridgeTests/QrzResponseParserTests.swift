@@ -75,6 +75,16 @@ final class QrzResponseParserTests: XCTestCase {
         XCTAssertFalse(QrzResponseParser.isDuplicateReason(nil))
     }
 
+    func testInternalErrorReasonMatchesReproWording() {
+        // Live repro 26.12.2026 (wrong log stamp in the RUMlogNG export).
+        XCTAssertTrue(QrzResponseParser.isInternalErrorReason(
+            "QRZ Internal Error: Unable to add QSO to database"))
+        XCTAssertTrue(QrzResponseParser.isInternalErrorReason("internal error"))
+        XCTAssertFalse(QrzResponseParser.isInternalErrorReason("invalid key"))
+        XCTAssertFalse(QrzResponseParser.isInternalErrorReason("duplicate record"))
+        XCTAssertFalse(QrzResponseParser.isInternalErrorReason(nil))
+    }
+
     // MARK: - Request body building
 
     func testInsertRequestBodyEncodesAdif() {
