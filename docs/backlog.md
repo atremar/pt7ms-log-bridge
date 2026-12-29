@@ -1,7 +1,7 @@
 ---
 title: Backlog — PT7MS Bridge
-version: '0.81'
-timestamp: '2026-12-29T04:20:10-0300'
+version: '0.82'
+timestamp: '2026-12-29T04:43:02-0300'
 type: backlog
 created: '2026-12-12'
 author: meno
@@ -42,6 +42,14 @@ status: active
   und ADIF-Export (TX); gute Protokoll-Erprobung ohne Netz-/Keychain-
   Bedarf. ADIF-Import (Rückimport + Compare) ist mit File In live
   (25./26.12.2026).
+☐ **File-In-Watchfolder** — Inbox-Ordner
+  (`~/Documents/PT7MSbridge/file-in-inbox/`) watchen; neue `.adif`-
+  Dateien laufen durch denselben Flow wie eine Picker-Auswahl (Rolle
+  folgt dem Mode-Picker); Verarbeitetes nach `processed/`; Opt-in-
+  Toggle auf der File-In-Seite (Default aus). Motivation: autonome
+  Test-Ausführung durch den Agent (`docs/test-cases.md`, TC5) +
+  praktischer Zweitnutzen. Entscheidung 29.12.2026, design-doc
+  („File-In-Watchfolder“).
 ☐ **Entity-dekodierte Calls: End-to-End-Verhalten prüfen** — XMLParser
   decodiert Entities in N1MM-Paketen (`<call>&lt;script&gt;</call>` →
   Call mit `<`/`>`); der Wert läuft unangetastet durch ADIF-Rendering

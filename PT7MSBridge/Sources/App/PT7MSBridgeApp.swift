@@ -65,6 +65,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         resetNotification: .fileIngestReset)
     /// File In channel: pick-and-process (design doc "ADIF-Rollen").
     private lazy var fileInChannel = FileInChannel()
+    /// File-In watchfolder (design doc "File-In-Watchfolder"): the inbox
+    /// drop is the second trigger for the File In channel — same parse,
+    /// same role dispatch, same report flow.
+    private lazy var fileInWatchfolder = FileInWatchfolder()
     /// File-In dry run (design doc "Upload-Invariante"): the Compare
     /// mode's read-only lookup against the enabled cloud targets.
     private lazy var fileInDryRunEngine = FileInDryRunEngine(fanoutEngine: fanoutEngine)
@@ -194,6 +198,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                               recordCount: recordCount)
             }
         }
+        // The watchfolder's drop IS the start: parse + dispatch in one
+        // step (Compare checks read-only, the delta import stays at the
+        // report). Arm/disarm follows the settings toggle.
+        fileInWatchfolder.onFile = { [weak self] url in
+            self?.fileInChannel.processAndStart(at: url)
+        }
+        fileInWatchfolder.refresh()
         fileInDryRunEngine.onRunning = { [weak self] running in
             Task { @MainActor in self?.fanoutModel.applyDryRunRunning(running) }
         }
@@ -241,6 +252,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         adifUdpChannel.stop()
         udpIngestEngine.stop()
         fileInIngestEngine.stop()
+        fileInWatchfolder.disarm()
     }
 }
 

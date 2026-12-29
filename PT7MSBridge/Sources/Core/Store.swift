@@ -90,6 +90,11 @@ struct AppSettings: Codable, Equatable {
     /// (Club Log until its query endpoint lands) get nothing from the
     /// File-In flow.
     var fileInCompareTargets: Set<String>
+    /// File-In watchfolder (design doc "File-In-Watchfolder", 29.12.2026):
+    /// when on, the inbox folder is watched and new .adif files run
+    /// through the same flow as a picker selection. Off by default — a
+    /// silent ingest of dropped files must never surprise.
+    var fileInWatchfolderEnabled: Bool
 
     static let `default` = AppSettings(
         archiveIngest: false,
@@ -109,6 +114,7 @@ struct AppSettings: Codable, Equatable {
         rumlogAutostart: false,
         fileInRole: .compare,
         fileInCompareTargets: ["qrz", "clublog"],
+        fileInWatchfolderEnabled: false,
         adifUdpEnabled: false,
         adifUdpPort: 2333,
         adifUdpArchiveEnabled: false,
@@ -125,6 +131,7 @@ struct AppSettings: Codable, Equatable {
          rumlogAutostart: Bool = false,
          fileInRole: FileInRole = .compare,
          fileInCompareTargets: Set<String> = ["qrz", "clublog"],
+         fileInWatchfolderEnabled: Bool = false,
          adifUdpEnabled: Bool = false, adifUdpPort: Int = 2333,
          adifUdpArchiveEnabled: Bool = false,
          adifUdpArchivePath: String = "~/Documents/PT7MSbridge/archive/udp-in",
@@ -151,6 +158,7 @@ struct AppSettings: Codable, Equatable {
         self.rumlogAutostart = rumlogAutostart
         self.fileInRole = fileInRole
         self.fileInCompareTargets = fileInCompareTargets
+        self.fileInWatchfolderEnabled = fileInWatchfolderEnabled
     }
 
     /// Legacy archive-directory defaults from before the 24.12.2026 rename
@@ -228,6 +236,8 @@ struct AppSettings: Codable, Equatable {
         ) ?? AppSettings.default.fileInRole
         fileInCompareTargets = try container.decodeIfPresent(Set<String>.self, forKey: .fileInCompareTargets)
             ?? AppSettings.default.fileInCompareTargets
+        fileInWatchfolderEnabled = try container.decodeIfPresent(Bool.self, forKey: .fileInWatchfolderEnabled)
+            ?? AppSettings.default.fileInWatchfolderEnabled
     }
 
     func with(archiveIngest: Bool? = nil, udpArchiveEnabled: Bool? = nil,
@@ -244,7 +254,8 @@ struct AppSettings: Codable, Equatable {
               clublogEnabled: Bool? = nil, logTimestampUTC: Bool? = nil,
               rumlogAutostart: Bool? = nil,
               fileInRole: FileInRole? = nil,
-              fileInCompareTargets: Set<String>? = nil) -> AppSettings {
+              fileInCompareTargets: Set<String>? = nil,
+              fileInWatchfolderEnabled: Bool? = nil) -> AppSettings {
         AppSettings(
             archiveIngest: archiveIngest ?? self.archiveIngest,
             udpArchiveEnabled: udpArchiveEnabled ?? self.udpArchiveEnabled,
@@ -263,6 +274,7 @@ struct AppSettings: Codable, Equatable {
             rumlogAutostart: rumlogAutostart ?? self.rumlogAutostart,
             fileInRole: fileInRole ?? self.fileInRole,
             fileInCompareTargets: fileInCompareTargets ?? self.fileInCompareTargets,
+            fileInWatchfolderEnabled: fileInWatchfolderEnabled ?? self.fileInWatchfolderEnabled,
             adifUdpEnabled: adifUdpEnabled ?? self.adifUdpEnabled,
             adifUdpPort: adifUdpPort ?? self.adifUdpPort,
             adifUdpArchiveEnabled: adifUdpArchiveEnabled ?? self.adifUdpArchiveEnabled,
@@ -320,6 +332,7 @@ struct AppSettings: Codable, Equatable {
         if rumlogAutostart != other.rumlogAutostart { keys.append("rumlogAutostart") }
         if fileInRole != other.fileInRole { keys.append("fileInRole") }
         if fileInCompareTargets != other.fileInCompareTargets { keys.append("fileInCompareTargets") }
+        if fileInWatchfolderEnabled != other.fileInWatchfolderEnabled { keys.append("fileInWatchfolderEnabled") }
         return keys
     }
 }

@@ -857,9 +857,6 @@ private struct UdpStatusTab: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
-            Text("A broadcast proves the QSO is logged in your log program; pending entries wait for upload to the enabled cloud targets.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
             if fanout.receivedCount == 0 {
                 // Ambiguous by design (no QSO logged vs. RUMlogNG not
                 // sending) — a hint, not a red error.
@@ -1040,7 +1037,7 @@ private struct UdpSettingsView: View {
         VStack(alignment: .leading, spacing: 20) {
             SettingsCard(title: "Listener") {
                 SettingsRow(title: "N1MM contact info broadcasts",
-                            subtitle: "Receives N1MM-compatible contact broadcasts from your log program (RUMlogNG, MacLoggerDX, …). The broadcast proves the QSO is already logged there — it is the trigger for the cloud uploads, never a source to import.") {
+                            subtitle: "Receives N1MM-compatible contact broadcasts from your log program (RUMlogNG, MacLoggerDX, …). A broadcast means the QSO is already logged — it triggers the cloud uploads, never an import.") {
                     Toggle("", isOn: udpEnabledBinding).labelsHidden()
                 }
             }
@@ -1386,9 +1383,9 @@ private struct AdifUdpSettingsView: View {
             SettingsCard(title: "Mode") {
                 VStack(alignment: .leading, spacing: 6) {
                     Picker("Mode", selection: adifUdpRoleBinding) {
-                        Text("Observe (log only)").tag(UdpInRole.observation)
+                        Text("Observe").tag(UdpInRole.observation)
                         Text("RUMlogNG Ingest").tag(UdpInRole.ingest)
-                        Text("Routing (direct to logbooks)").tag(UdpInRole.routing)
+                        Text("Routing").tag(UdpInRole.routing)
                     }
                     .pickerStyle(.segmented)
                     .labelsHidden()
@@ -1537,18 +1534,9 @@ private struct FileInStatusSection: View {
                 }
                 .buttonStyle(.borderedProminent)
             }
-            switch settings.settings.fileInRole {
-            case .compare:
-                Text("Mode: Compare — the file's QSOs are checked against the selected logbooks. The report offers the import of missing QSOs as a button; nothing is sent without your OK.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            case .ingest:
-                Text("Mode: RUMlogNG Ingest — the file's QSOs are imported into RUMlogNG; duplicates are skipped. Use it for logs from other programs.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Text("RUMlogNG broadcasts the imported QSOs and the Bridge mirrors them to the enabled cloud logbooks — no need to switch anything off. If you do not want them uploaded, switch the cloud logbooks off first; your QSOs wait as pending.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+            // The mode headline above names the role; the factual mode
+            // explanation lives below the mode switch (Settings card).
+            if settings.settings.fileInRole == .ingest {
                 ingestBlock
             }
             if let error = fanout.fileInDryRunReport?.error, !fanout.fileInDryRunRunning {
@@ -1882,12 +1870,19 @@ private struct FileInSettingsView: View {
         )
     }
 
+    private var watchfolderBinding: Binding<Bool> {
+        Binding(
+            get: { settings.settings.fileInWatchfolderEnabled },
+            set: { settings.update(settings.settings.with(fileInWatchfolderEnabled: $0)) }
+        )
+    }
+
     private var modeCaption: String {
         switch settings.settings.fileInRole {
         case .compare:
             return "Compare: the file's QSOs are checked against the selected logbooks; missing QSOs are imported only after you confirm. Use it with a RUMlogNG ADIF export. Applies immediately, no restart."
         case .ingest:
-            return "RUMlogNG Ingest: the file's QSOs are imported into RUMlogNG; duplicates are skipped. Use it for logs from other programs. The imported QSOs travel on to the enabled cloud logbooks via RUMlogNG's broadcast — switch the cloud logbooks off first if you do not want that. Applies immediately, no restart."
+            return "RUMlogNG Ingest: imports the file's QSOs into RUMlogNG (duplicates skipped). RUMlogNG broadcasts them; the Bridge uploads to the enabled cloud logbooks — switch them off to keep QSOs pending. Applies immediately."
         }
     }
 
@@ -1906,11 +1901,17 @@ private struct FileInSettingsView: View {
                         .foregroundStyle(.secondary)
                 }
             }
+            SettingsCard(title: "Watchfolder") {
+                SettingsRow(title: FileInWatchfolder.inboxPath,
+                            subtitle: "ADIF files dropped here are processed automatically. Processed files move to processed/.") {
+                    Toggle("", isOn: watchfolderBinding).labelsHidden()
+                }
+            }
             if settings.settings.fileInRole == .compare {
                 SettingsCard(title: "Logbooks") {
                     FileInLogbookToggle(id: "qrz", name: "qrz.com", note: nil)
                     FileInLogbookToggle(id: "clublog", name: "Clublog", note: nil)
-                    Text("The file is checked against the selected logbooks; the others receive nothing from this file.")
+                    Text("The file is checked against the selected logbooks only.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

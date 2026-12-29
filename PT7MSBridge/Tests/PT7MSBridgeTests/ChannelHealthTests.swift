@@ -133,14 +133,16 @@ final class ChannelHealthTests: XCTestCase {
         XCTAssertNil(health.detailText)
     }
 
-    func testUdpWaitingUntilFirstBroadcast() {
-        // Bound listener, no broadcast yet: waiting — green (the state is
-        // ambiguous: no QSO logged vs. RUMlogNG not sending; the status
-        // tab carries the diagnostic hint, not a red state).
+    func testUdpListeningShowsReceiving() {
+        // Bound listener: "receiving" — regardless of whether a broadcast
+        // has arrived since launch (29.12.2026: the waiting/receiving
+        // nuance is retired; whether the logger currently sends is not
+        // the bridge's state to report, and the status pages already
+        // used the same word).
         let model = FanoutStatusModel()
         model.state = .listening
         let health = model.udpHealth(clublogEnabled: false)
-        XCTAssertEqual(health.stateText, "waiting")
+        XCTAssertEqual(health.stateText, "receiving")
         XCTAssertEqual(health.severity, .healthy)
     }
 

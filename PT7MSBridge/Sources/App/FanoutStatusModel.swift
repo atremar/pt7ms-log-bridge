@@ -162,15 +162,14 @@ final class FanoutStatusModel: ObservableObject {
     }
 
     /// Health provider for the ADIF UDP observation channel (mirrors
-    /// `udpHealth`): off when disabled, healthy with waiting/receiving
-    /// nuance, attention with the failure detail.
+    /// `udpHealth`): off when disabled, healthy "receiving" while the
+    /// listener is up, attention with the failure detail.
     func adifUdpHealth() -> ChannelHealth {
         switch adifUdpState {
         case .disabled:
             return .off(.adifUdpRX)
         case .listening:
-            let stateText = adifUdpReceivedCount > 0 ? "receiving" : "waiting"
-            return .healthy(.adifUdpRX, stateText: stateText)
+            return .healthy(.adifUdpRX, stateText: "receiving")
         case .failed(let message):
             return ChannelHealth(id: .adifUdpRX, severity: .attention,
                                  stateText: "error", detailText: message,
@@ -181,9 +180,11 @@ final class FanoutStatusModel: ObservableObject {
     /// Health provider for the File In channel (routing page node). A
     /// pick-and-process channel has no "off" toggle: gray until a file
     /// is loaded ("aktiv wenn Datei geladen"), green with the record
-    /// count, red with the parse error. The logbook check runs green
-    /// ("checking…") — its outcome lives on the channel page.
-    func fileInHealth() -> ChannelHealth {
+    /// count, red with the parse error. With the watchfolder on, the
+    /// empty state is green "watching" — the inbox is an active listener
+    /// then. The logbook check runs green ("checking…") — its outcome
+    /// lives on the channel page.
+    func fileInHealth(watchfolderEnabled: Bool = false) -> ChannelHealth {
         if fileInDryRunRunning {
             return .healthy(.fileRX, stateText: "checking…")
         }
@@ -196,6 +197,9 @@ final class FanoutStatusModel: ObservableObject {
             return .healthy(.fileRX, stateText: "parsing")
         case .idle:
             guard fileInRecordCount > 0 else {
+                if watchfolderEnabled {
+                    return .healthy(.fileRX, stateText: "watching")
+                }
                 return ChannelHealth(id: .fileRX, severity: .off, stateText: "no file",
                                      detailText: nil, statsText: nil, statsFailedText: nil)
             }

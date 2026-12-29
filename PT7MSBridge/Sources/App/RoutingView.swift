@@ -41,7 +41,8 @@ struct RoutingView: View {
                 let clublogPos = CGPoint(x: w * 0.86, y: h * 0.75)
 
                 let fldigi = status.channelHealth
-                let fileIn = fanout.fileInHealth()
+                let fileIn = fanout.fileInHealth(
+                    watchfolderEnabled: settings.settings.fileInWatchfolderEnabled)
                 let fileInRole = settings.settings.fileInRole
                 let udpIn = fanout.adifUdpHealth()
                 let udpInRole = settings.settings.adifUdpRole

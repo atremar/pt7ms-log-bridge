@@ -269,14 +269,13 @@ final class UdpBroadcastChannelTests: XCTestCase {
     }
 
     @MainActor
-    func testAdifUdpListeningWaitsUntilFirstDatagram() {
+    func testAdifUdpListeningShowsReceiving() {
+        // 29.12.2026: listening is "receiving" — the waiting/receiving
+        // nuance is retired (the status pages already used the word).
         let model = FanoutStatusModel()
         model.applyAdifUdp(.listening)
-        XCTAssertEqual(model.adifUdpHealth().stateText, "waiting")
-        model.adifUdpDatagramReceived()
-        let health = model.adifUdpHealth()
-        XCTAssertEqual(health.stateText, "receiving")
-        XCTAssertEqual(health.severity, .healthy)
+        XCTAssertEqual(model.adifUdpHealth().stateText, "receiving")
+        XCTAssertEqual(model.adifUdpHealth().severity, .healthy)
     }
 
     @MainActor

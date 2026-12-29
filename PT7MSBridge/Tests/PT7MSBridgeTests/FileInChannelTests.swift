@@ -53,6 +53,19 @@ final class FileInChannelTests: XCTestCase {
         XCTAssertEqual(dispatched[0][0].call, "W1AW", "the newer file pick wins")
     }
 
+    func testProcessAndStartDispatchesImmediately() throws {
+        // The watchfolder flow: the drop IS the start — parse and dispatch
+        // in one step, no second click.
+        let channel = FileInChannel()
+        var dispatched: [[AdifRecord]] = []
+        channel.onRecords = { records, _ in dispatched.append(records) }
+
+        channel.processAndStart(at: try makeTempADIF())
+
+        XCTAssertEqual(dispatched.count, 1)
+        XCTAssertEqual(dispatched[0][0].call, "HB9ABC")
+    }
+
     // MARK: - Helpers
 
     private func makeTempADIF(call: String = "HB9ABC") throws -> URL {

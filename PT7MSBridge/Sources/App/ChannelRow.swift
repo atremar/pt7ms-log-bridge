@@ -131,13 +131,13 @@ extension FanoutStatusModel {
         case .disabled:
             return .off(.n1mmUDP)
         case .listening:
-            // "waiting" until the first broadcast proves the route
-            // (RUMlogNG's UDP setup); "receiving" once one arrived. Both
-            // green: no broadcast yet is ambiguous (no QSO logged vs.
-            // RUMlogNG not sending) — the status tab carries the
-            // diagnostic hint, not a red state.
-            let stateText = receivedCount > 0 ? "receiving" : "waiting"
-            return .healthy(.n1mmUDP, stateText: stateText, statsText: udpStats(clublogEnabled: clublogEnabled),
+            // "receiving" whenever the listener is up — the status pages
+            // use the same word (UdpStatusTab/AdifUdpStatusSection).
+            // Whether the logger currently sends is not the bridge's
+            // state to report: no broadcast yet is ambiguous (no QSO
+            // logged vs. the logger not sending) — the status tab
+            // carries the diagnostic hint, not a red state.
+            return .healthy(.n1mmUDP, stateText: "receiving", statsText: udpStats(clublogEnabled: clublogEnabled),
                             statsFailedText: udpFailedSuffix(clublogEnabled: clublogEnabled))
         case .failed:
             return ChannelHealth(id: .n1mmUDP, severity: .attention,

@@ -105,6 +105,16 @@ final class FileInChannel {
         onRecords?(loaded.records, "ADIF")
         onState?(.idle, loaded.fileName, loaded.records.count)
     }
+
+    /// The watchfolder flow (design doc "File-In-Watchfolder"): the
+    /// folder's drop IS the user's start — parse and dispatch in one step.
+    /// In Compare the mandatory check runs read-only (the delta import
+    /// stays manual at the report); in Ingest the records flow into
+    /// RUMlogNG. A parse with no records is a no-op here (nothing loaded).
+    func processAndStart(at url: URL) {
+        processFile(at: url)
+        startLoaded()
+    }
 }
 
 extension Notification.Name {

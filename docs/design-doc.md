@@ -1,7 +1,7 @@
 ---
 title: DesignDoc — PT7MS Bridge
-version: '1.85'
-timestamp: '2026-12-29T04:20:10-0300'
+version: '1.86'
+timestamp: '2026-12-29T04:43:02-0300'
 type: design-doc
 created: '2026-12-12'
 author: meno
@@ -306,6 +306,20 @@ Stand v1.2 nach Live-Feedback:
     bleiben geladen, bis eine neue Datei gewählt wird; ein wiederholter
     Start ist ungefährlich (die Dedupe-Ebenen überspringen Bekanntes).
     Disabled-Targets werden auf der Seite benannt.
+    **File-In-Watchfolder (Entscheidung 29.12.2026, Backlog):** zusätzlich
+    zum Datei-Picker watcht File In einen Inbox-Ordner
+    (`~/Documents/PT7MSbridge/file-in-inbox/`, neben Log/Archive) — neue
+    `.adif`-Dateien laufen automatisch durch denselben Flow wie eine
+    Picker-Auswahl (Parse → „N QSOs detected“ → rolleabhängig
+    Compare-Check bzw. Ingest; die Rolle folgt dem Mode-Picker).
+    Opt-in-Toggle auf der File-In-Seite, Default aus — ein stiller
+    Ingest von hineingeworfenen Dateien darf nicht überraschen.
+    Verarbeitete Dateien wandern nach `file-in-inbox/processed/`
+    (keine Re-Processing-Schleife, die Ablage ist der Nachweis).
+    Motivation: autonome Test-Ausführung durch den Agent
+    (`docs/test-cases.md` — der NSOpenPanel-Eingang ist der einzige
+    nicht fernsteuerbare Schritt) plus praktischer Zweitnutzen
+    (ADIF-Datei in den Ordner werfen = verarbeitet).
   - *TX* → „RUMlogNG“ (informativ: State, Target, Policy), „qrz.com“ und
     „clublog“ je eine Seite ohne Tabs (keine History-Tabelle, die sie
     verdiente — 23.12.2026): Status oben (Dot, Zähler, Beschreibung),
