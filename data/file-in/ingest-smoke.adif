@@ -1,0 +1,5 @@
+%% Benign smoke record for the ingest-mode test (the ONLY file cleared
+%% for RUMlogNG Ingest): synthetic TEST call, no hostile payload. Ingest
+%% writes it into RUMlogNG and fans it out to the enabled cloud targets.
+%% MODE: Ingest ok (with GO), Compare always safe.
+<QSO_DATE:8>20261226<TIME_ON:6>191000<CALL:5>TEST9<BAND:3>20m<MODE:4>FT8<STATION_CALLSIGN:7>PT7MS/M<EOR>

@@ -1,0 +1,7 @@
+%% Entity-decoded calls (backlog finding 28.12.2026). Record 1 carries a
+%% call that is literally "<script>" (7 chars) — the post-parse state the
+%% N1MM UDP path produces after XMLParser entity decoding. Record 2 keeps
+%% the escaped form "&lt;script&gt;" (13 chars) as the contrast case.
+%% MODE: Compare only — never ingest.
+<QSO_DATE:8>20261226<TIME_ON:6>182400<CALL:7><script><BAND:3>20m<MODE:4>FT8<STATION_CALLSIGN:7>PT7MS/M<EOR>
+<QSO_DATE:8>20261226<TIME_ON:6>182500<CALL:13>&lt;script&gt;<BAND:3>20m<MODE:4>FT8<STATION_CALLSIGN:7>PT7MS/M<EOR>

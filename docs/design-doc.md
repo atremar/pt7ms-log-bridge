@@ -1,7 +1,7 @@
 ---
 title: DesignDoc — PT7MS Bridge
-version: '1.86'
-timestamp: '2026-12-29T04:43:02-0300'
+version: '1.87'
+timestamp: '2026-12-29T05:46:03-0300'
 type: design-doc
 created: '2026-12-12'
 author: meno
@@ -183,16 +183,18 @@ Stand v1.2 nach Live-Feedback:
 
   | Dot | Bedeutung | fldigi (Kurztext) | N1MM UDP | qrz.com | clublog |
   |---|---|---|---|---|---|
-  | grün | aktiviert und funktioniert | watching · importing · RUMlog down · waiting | waiting · receiving | up | up |
+  | grün | aktiviert und funktioniert | watching · importing · RUMlog down · waiting | receiving | up | up |
   | rot | Handlungsbedarf | permission · error | error | auth hold | auth hold |
   | grau | aus | off, ohne Statistik | off, ohne Statistik | off, ohne Statistik | off, ohne Statistik |
 
   Details: fldigi ist auch bei wartender Quelle (`waitingForSource`, die
   Datei entsteht mit dem ersten QSO) und bei „RUMlog down“ grün; UDP
-  zeigt `waiting` bis zum ersten empfangenen Broadcast, danach
-  `receiving` — beides grün („noch kein Broadcast“ ist ambiguent: kein
-  QSO geloggt vs. RUMlogNG sendet kein UDP; der Diagnose-Hinweis steht
-  im UDP-Status-Tab, kein roter Fehlalarm). Auth-Halte
+  zeigt `receiving`, solange der Listener läuft — die frühere
+  Waiting/Receiving-Nuance (22.12.2026) ist eingestellt (29.12.2026):
+  ob der Logger aktuell sendet, ist nicht der Zustand der Bridge („noch
+  kein Broadcast“ ist ambiguent), und die Status-Seiten verwendeten das
+  Wort ohnehin bedingungslos; der Diagnose-Hinweis steht
+  im UDP-Status-Tab, kein roter Fehlalarm. Auth-Halte
   der TX-Kanäle sind rot im Popover, mit Handlungstext (Entscheidung
   22.12.2026: rot unter rotem Icon ist ehrlicher als grün; zuvor nur im
   Hauptfenster). UDP-„uploaded“ aggregiert über die aktiven TX-Targets

@@ -1,7 +1,7 @@
 ---
 title: Test Cases — PT7MS Bridge
-version: '2.2'
-timestamp: '2026-12-27T02:06:19-0300'
+version: '2.3'
+timestamp: '2026-12-29T05:46:03-0300'
 type: test-plan
 created: '2026-12-26'
 author: meno
@@ -616,6 +616,72 @@ Kanalseite.
   Target-Enable mit Rückstand ✔
 - **Retry failed / Forget** — die Fan-out-History: failed requeuet,
   Forget per Kontextmenü ✔
+
+## Phase 7 — Adversarial & Robustheit (TC1–TC5, geplant 29.12.2026)
+
+> Andere Zweckklasse als die Phasen 0–6: nicht „funktioniert die Kette“
+> (das hat der Qualifikationslauf belegt), sondern „was passiert mit
+> feindlichem/kaputtem Input“. TC1–TC4 führt der Agent **eigenständig**
+> aus (Konfiguration über `settings.json` bei gestoppter App, Testreize
+> per Terminal an die UDP-Listener, Auswertung aus `bridge.log` /
+> `fanout.json` / `store.json`); TC5 läuft über den File-In-Watchfolder
+> (Dateien aus `data/file-in/` in den Inbox-Ordner legen).
+>
+> **GO-Disziplin:** Config-Edits + App-Neustart je Case mit GO;
+> Upload-Schritte (echte Writes in qrz.com/Clublog) mit eigenem GO.
+> **Modus-Disziplin:** feindliche Payloads nur mit deaktivierten Targets
+> oder Compare; alle Calls synthetisch.
+
+| TC | Szenario | Pfad | Setup | Erwartung | Cleanup | GO-Bedarf | Ausführungsdatum | Ergebnis |
+|----|----------|------|-------|-----------|---------|-----------|------------------|----------|
+| TC1 | Entity-Call `<script>` via N1MM-Paket | UDP 12060 | Targets aus → Parse/Dedupe; dann qrz an | Call dekodiert im Store; QRZ-Antwort auf INSERT = Befund | QRZ-Record löschen | GO Config+Start; GO Upload | — | — |
+| TC2 | Portable-Prefix (`F/HB9HID`) | UDP 12060 | qrz an, Clublog aus | QRZ speichert Basis-Call (Live-Quirk)? | evtl. QRZ-Record löschen | GO Config+Start; GO Upload | — | — |
+| TC3 | Malformed N1MM-Pakete | UDP 12060 | Targets aus | Skip-Counter, kein Crash, Logzeilen je Skip | keiner | GO Config+Start | — | — |
+| TC4 | Dedupe/Replacement via UDP | UDP 12060 | Targets aus | 2× identisch → 1 Entry; Edit-Variante → Replacement-Match (vgl. T1.2/T2.7) | Reset all… | GO Config+Start | — | — |
+| TC5 | File-In-Corpus (`data/file-in/`) | Watchfolder | fileInRole=compare; Watchfolder-Toggle an | je Datei: Parse-Ergebnis + Check-Report (Corpus-README) | keiner (Compare read-only) | GO App-Start | — | — |
+
+### TC1 — Entity-dekodierter Call (Backlog-Findung 28.12.2026)
+
+- **Setup:** App stoppen → `settings.json`: `qrzEnabled=false`,
+  `clublogEnabled=false` → App starten (GO). N1MM-Paket mit
+  `<call>&lt;script&gt;</call>` im ADIF-Payload (HTML-escaped, wie
+  RUMlogNG sendet) an 127.0.0.1:12060 senden.
+- **Phase A (read-only):** XMLParser dekodiert → Store-Call ist
+  `<script>` (7 Zeichen); Dedupe-Key prüfen; Fan-out-Entry pending.
+- **Phase B (GO):** `qrzEnabled=true` + Neustart → INSERT mit
+  `<call:7><script>` an qrz.com. **Befund ist die Server-Antwort**
+  (OK / REPLACE / FAIL+REASON / Internal Error).
+- **Cleanup (GO):** Delete-Mirroring oder manuell im QRZ-Logbuch.
+
+### TC2 — Portable-Prefix
+
+- **Setup:** wie TC1, Paket mit `<call>F/HB9HID</call>`.
+- **Erwartung (offen):** QRZ speichert `HB9HID` (Basis-Call, Live-Quirk
+  23.12.2026) oder den vollen Call? Store vs. Server-Antwort vergleichen.
+
+### TC3 — Malformed-Pakete
+
+- **Setup:** Targets aus; Serie kaputter Pakete (fehlende Pflichtfelder,
+  kaputte Längenpräfixe, truncierter Payload, leeres Datagramm).
+- **Erwartung:** Parser skippt mit Logzeilen je Fall
+  (`skippedSuffix`), Zähler in `FormatParseResult`, kein Crash, keine
+  halben Entries im Store.
+
+### TC4 — Dedupe/Replacement
+
+- **Setup:** Targets aus; dasselbe Paket 2× senden; dann Edit-Variante
+  (geändertes QTH) desselben QSOs.
+- **Erwartung:** 2. Sendung → Echo-Regel (geloggt + ignoriert, 1 Entry);
+  Edit-Variante → Replacement-Match (N1MM-GUID sonst
+  Call+QSO-Datum+Time), Entry aktualisiert. Semantik wie T1.2/T2.7.
+
+### TC5 — File-In-Corpus
+
+- **Setup:** `fileInRole=compare` (steht so), Watchfolder-Toggle an;
+  Corpus `data/file-in/` (lokal untracked — siehe dessen README:
+  Modus-Regeln, Ablauf, Befunde-Tabelle je Datei).
+- **Ausführung:** Dateien in den Inbox-Ordner legen; Agent liest
+  `bridge.log` und interpretiert; Befunde wandern ins Corpus-README.
 
 ## Pflege
 
