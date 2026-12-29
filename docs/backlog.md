@@ -1,7 +1,7 @@
 ---
 title: Backlog — PT7MS Bridge
-version: '0.79'
-timestamp: '2026-12-28T20:37:01-0300'
+version: '0.80'
+timestamp: '2026-12-29T04:08:16-0300'
 type: backlog
 created: '2026-12-12'
 author: meno
@@ -22,8 +22,6 @@ status: active
   RegisterEventHotKey (~50 Zeilen, keine Dependency — das HotKey-SPM-
   Paket wäre die erste fremde Dependency, Carbon kann es nativ).
   Dokumentiert in README + Popover.
-☐ **Homebrew Tap** — optional, eigener Tap (Cask auf die Release-DMG), erst
-  bei Nachfrage (Entscheidung 24.12.2026, design-doc)
 
 ## Zielbild (siehe design-doc „Hub-and-Spoke“)
 
@@ -40,19 +38,16 @@ status: active
 ☐ **Weitere Cloud-TX-Ziele** — hamqth.com, hrdlog.net, eqsl.cc als
   Kandidaten; Muster steht (QRZ Phase 2a/2b live, Club Log REST v1
   Phase 1 live, 23.12.2026)
-☐ **ClubLog-Backfill über Batch** — Enable-Backfill läuft als 1 Request
-  pro QSO; API-Regel verlangt `POST /qso/batch` (bis 100 QSOs = 1
-  Request) für Backlogs.
 ☐ **ADIF-Abgleich: RUMlogNG-Bestand → Cloud-Reconciliation** —
   RUMlogNG-ADIF-Export als Fan-out-Quelle (statischer Broadcast-Ersatz,
   SSOT per Konstruktion): Re-Upload des Bestands an die aktivierten
   Cloud-TX; Server-Dedupe macht es idempotent — die Antworten sind
   der Report (created = fehlte, duplicate/updated = schon da). Club
-  Log via `POST /qso/batch` (siehe Backfill-Item), QRZ via
+  Log via `POST /qso/batch` (bis 100 QSOs = 1 Request, live), QRZ via
   INSERT-Schleife (kein Batch-API). Dedupe doppelt: Fanout-Store +
   Server. UI-Ort offen (RX „ADIF-Datei“ mit Rollenwahl vs. eigener
   Abgleich-Eingang). Kein freies RX→Cloud-Routing (Entscheidung
-  23.12.2026, design-doc „ADIF-Rollen").
+  23.12.2026, design-doc „ADIF-Rollen“).
 ☐ **Datei-RX/TX: ADIF + Cabrillo** — Cabrillo-Parser (Contest-Log-Import)
   und ADIF-Export (TX); gute Protokoll-Erprobung ohne Netz-/Keychain-
   Bedarf. ADIF-Import (Rückimport + Compare) ist mit File In live

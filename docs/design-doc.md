@@ -1,7 +1,7 @@
 ---
 title: DesignDoc — PT7MS Bridge
-version: '1.82'
-timestamp: '2026-12-28T20:16:57-0300'
+version: '1.84'
+timestamp: '2026-12-29T04:12:40-0300'
 type: design-doc
 created: '2026-12-12'
 author: meno
@@ -524,9 +524,9 @@ synchron, Netzwerk läuft im eigenen Task:
   Timeout 15 s. Limits (23.12.2026 verifiziert): 60 req/min API-weit
   (aktuelle UTC-Minute), 500 general/day, 10.000 QSO-Upload-Requests/
   day (separat); ein Batch (bis 100 QSOs) zählt als EIN Request.
-  Backlogs (z. B. clublog-Enable-Backfill) sollen laut API-Regel über
-  `POST /qso/batch` laufen, nicht als ein Request pro QSO — der
-  Backfill macht das aktuell noch so (Backlog-Item).
+  Backlogs (z. B. clublog-Enable-Backfill) laufen laut API-Regel über
+  `POST /qso/batch` (bis 100 QSOs = 1 Request) — implementiert in
+  `ClubLogTX` (Release 0.8.1), nicht als ein Request pro QSO.
 - **User-Agent (verbindliche Form):** Produkt/Version + Callsign des
   Token-Owners in Klammern — `PT7MSBridge/1.0 (XX1XXX)`. Der
   Software-Autor-Callsign ist kein Ersatz, wenn eine andere Person das
@@ -773,8 +773,6 @@ Target #3 = ein Registry-Eintrag). Zerlegung:
 - **App Store: abgelehnt** — verlangt Sandbox und kollidiert mit der
   No-Sandbox-Entscheidung (FSEvents + Apple Events); App Review für die
   Apple-Script-Steuerung von RUMlogNG wäre zusätzlich unkalkulierbar.
-- **Homebrew: optional, später** — eigener Tap (Cask auf die Release-DMG),
-  nicht Homebrew core (Popularitätshürden); erst bei Nachfrage.
 - **Branching: trunk-based** — nur `main`, Releases per Tag `vX.Y.Z`
   (erster: `v0.5.0`), kein `dev`-Branch (Solo-Entwicklung).
 - **Public-Repo-Frischstart:** `main` beginnt mit einem Root-Commit
