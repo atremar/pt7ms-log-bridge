@@ -205,6 +205,7 @@ enum MenuBarSignal: Hashable {
 /// import actions live in the main window ("Open Bridge…").
 struct MenuBarView: View {
     @EnvironmentObject private var status: StatusModel
+    @EnvironmentObject private var settings: SettingsStore
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
@@ -230,12 +231,14 @@ struct MenuBarView: View {
             ChannelListPane()
             Divider()
             HStack {
-                Button("Open Bridge…") {
+                Button(settings.settings.hotkeyEnabled ? "⌃⌥B Open…" : "Open…") {
                     NSApp.activate(ignoringOtherApps: true)
                     openWindow(id: "main")
                 }
                 .buttonStyle(.borderedProminent)
-                .help("Global hotkey: ⌃⌥B (toggle in Settings)")
+                .help(settings.settings.hotkeyEnabled
+                      ? "Global hotkey: ⌃⌥B (toggle in Settings)"
+                      : "The global hotkey is off (toggle in Settings)")
                 Spacer()
                 Button("Quit") { NSApplication.shared.terminate(nil) }
                     .keyboardShortcut("q")
