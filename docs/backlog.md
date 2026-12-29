@@ -1,7 +1,7 @@
 ---
 title: Backlog — PT7MS Bridge
-version: '0.87'
-timestamp: '2026-12-29T06:41:18-0300'
+version: '0.88'
+timestamp: '2026-12-29T06:52:00-0300'
 type: backlog
 created: '2026-12-12'
 author: meno
@@ -42,6 +42,16 @@ status: active
   und ADIF-Export (TX); gute Protokoll-Erprobung ohne Netz-/Keychain-
   Bedarf. ADIF-Import (Rückimport + Compare) ist mit File In live
   (25./26.12.2026).
+☐ **Watchfolder-Check-Queue** — bei schnellen aufeinanderfolgenden Drops
+  laufen die Auto-Starts in die laufende Compare-Check: „logbook check
+  already running — ignored“ (TC5-Befund 29.12.2026: 3 von 5 Checks
+  verworfen, nur die erste Datei wurde geprüft; die Records der
+  verwerfenen Starts sind verloren, da der Channel-Load vom nächsten
+  File überschrieben wird). Fix-Richtung: die Watchfolder-Auto-Starts
+  serialisieren (Queue im Watchfolder oder im Dry-Run-Engine), sodass
+  je Datei ein Check läuft. Randfall: Datei N+1 ersetzt den Channel-
+  Load von N vor dessen Start — dann ist Ns Check obsolet und die
+  Queue darf N verwerfen (nur der letzte Stand zählt).
 ☐ **Entity-dekodierte Calls: RUMlogNG-Parser als Rest-Konsument** —
   XMLParser decodiert Entities in N1MM-Paketen (`<call>&lt;script&gt;</call>` →
   Call mit `<`/`>`); der Wert läuft unangetastet durch ADIF-Rendering

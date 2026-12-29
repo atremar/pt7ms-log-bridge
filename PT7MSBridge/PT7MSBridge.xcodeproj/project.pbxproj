@@ -66,6 +66,7 @@
 		F17766AFE03F27107BC23711 /* FldigiChannelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E08A7B884D72E98A6D94119D /* FldigiChannelTests.swift */; };
 		F5EDBFE184CF1BC02D6911B4 /* ParserAdversarialTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C5BCE349900E234B222745B /* ParserAdversarialTests.swift */; };
 		F5F279673C8B0457FE1CC1FF /* LoginItemService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 138B0D0E49E4CA044A13B343 /* LoginItemService.swift */; };
+		F7097A1E8A5F4938719321F4 /* FileInCorpusTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 22EB5A8F66CC2E3416AACB25 /* FileInCorpusTests.swift */; };
 		FB18C736FC2A27C272DCFA65 /* QsoUploadUtilityMonitorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D22F9BC720B59D59939DECBF /* QsoUploadUtilityMonitorTests.swift */; };
 		FB6E8B8EB1C4CABDD60BCB57 /* PT7MS-Bridge.icon in Resources */ = {isa = PBXBuildFile; fileRef = DA0354EB407F7AF4CA90743B /* PT7MS-Bridge.icon */; };
 /* End PBXBuildFile section */
@@ -91,6 +92,7 @@
 		1340FFE38DD47F927DB65010 /* AdifFormatParserTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdifFormatParserTests.swift; sourceTree = "<group>"; };
 		138B0D0E49E4CA044A13B343 /* LoginItemService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginItemService.swift; sourceTree = "<group>"; };
 		18A8D415A4D9A8ABE761F038 /* LegacyAgentStatus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LegacyAgentStatus.swift; sourceTree = "<group>"; };
+		22EB5A8F66CC2E3416AACB25 /* FileInCorpusTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileInCorpusTests.swift; sourceTree = "<group>"; };
 		23260149EE5DD666729EFF90 /* ChannelRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChannelRow.swift; sourceTree = "<group>"; };
 		2425E4CB8F77D3B84B752873 /* FanoutEngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FanoutEngineTests.swift; sourceTree = "<group>"; };
 		253A5C6CD42EA257DEAAACB6 /* FanoutStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FanoutStoreTests.swift; sourceTree = "<group>"; };
@@ -197,6 +199,7 @@
 				2425E4CB8F77D3B84B752873 /* FanoutEngineTests.swift */,
 				253A5C6CD42EA257DEAAACB6 /* FanoutStoreTests.swift */,
 				9BEFA7456A6EA9EDF28CD4B3 /* FileInChannelTests.swift */,
+				22EB5A8F66CC2E3416AACB25 /* FileInCorpusTests.swift */,
 				BA34614BDCB2BA9FBA689F28 /* FileInDryRunTests.swift */,
 				55C39D5D6133BA2C780E4F7B /* FileInWatchfolderTests.swift */,
 				E08A7B884D72E98A6D94119D /* FldigiChannelTests.swift */,
@@ -417,6 +420,7 @@
 				717702AC89BDA1574EF37444 /* FanoutEngineTests.swift in Sources */,
 				29347573D9F89F493E50EE8D /* FanoutStoreTests.swift in Sources */,
 				D994CFBBC101698AF6F17EAA /* FileInChannelTests.swift in Sources */,
+				F7097A1E8A5F4938719321F4 /* FileInCorpusTests.swift in Sources */,
 				C121E09BA9B22AB0ACE8CF7C /* FileInDryRunTests.swift in Sources */,
 				57B29332F2202A5CDEED2941 /* FileInWatchfolderTests.swift in Sources */,
 				F17766AFE03F27107BC23711 /* FldigiChannelTests.swift in Sources */,
