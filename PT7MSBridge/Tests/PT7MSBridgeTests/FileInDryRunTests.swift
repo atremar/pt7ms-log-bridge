@@ -203,6 +203,134 @@ final class FileInDryRunTests: XCTestCase {
         XCTAssertNil(report?.error)
     }
 
+    // MARK: - Check queue (watchfolder rapid drops)
+
+    /// A gated stub: the first `gatesRemaining` checkPresence calls suspend
+    /// until `release()` — that keeps a run in flight while the test fires
+    /// more run() calls at the engine.
+    private final class GatedPresenceTX: PresenceCheckingTX {
+        let id = "stub"
+        var onEvent: ((TXUploadEvent) -> Void)?
+        var shouldUpload: ((AdifRecord) -> Bool)?
+        var remoteIDProvider: ((AdifRecord) -> String?)?
+        /// Fires when checkPresence actually suspends on the gate — the
+        /// test must wait for this before releasing (the run's Task may
+        /// not have started otherwise).
+        var onEnter: (() -> Void)?
+        private let report: PresenceReport
+        private var gatesRemaining: Int
+        private var continuation: CheckedContinuation<PresenceReport, Never>?
+
+        init(report: PresenceReport, gates: Int) {
+            self.report = report
+            self.gatesRemaining = gates
+        }
+
+        func send(_ records: [AdifRecord]) throws {}
+
+        func reset() {}
+
+        func checkPresence(_ records: [AdifRecord],
+                           progress: @escaping (Int, Int) -> Void) async -> PresenceReport {
+            if gatesRemaining > 0 {
+                gatesRemaining -= 1
+                return await withCheckedContinuation { continuation in
+                    self.continuation = continuation
+                    self.onEnter?()
+                }
+            }
+            return report
+        }
+
+        func release() {
+            continuation?.resume(returning: report)
+            continuation = nil
+        }
+    }
+
+    func testRunWhileRunningQueuesAndExecutesSequentially() async throws {
+        let tempURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString + ".json")
+        defer { try? FileManager.default.removeItem(at: tempURL) }
+        let stub = GatedPresenceTX(report: PresenceReport(results: []), gates: 1)
+        SettingsStore.shared.update(
+            AppSettings.default.with(udpEnabled: false, qrzEnabled: true,
+                                     fileInCompareTargets: ["qrz"]))
+        let engine = FanoutEngine(store: FanoutStore(fileURL: tempURL),
+                                  channel: .n1mmFanoutListener(), targets: [
+            FanoutEngine.FanoutTarget(id: "qrz", displayName: "QRZ", tx: stub,
+                                      isEnabled: { $0.qrzEnabled }, supportsDeletes: false,
+                                      credentialsLabel: "API key", retryDelay: 60),
+        ])
+        let dryRun = FileInDryRunEngine(fanoutEngine: engine)
+        var reports: [FileInDryRunEngine.Report] = []
+        var runCalls: [String] = []
+        let bothDone = expectation(description: "both checks finished")
+        dryRun.onReport = { report in
+            reports.append(report)
+            runCalls.append(dryRun.lastRun?.records.first?.call ?? "?")
+            if reports.count == 2 { bothDone.fulfill() }
+        }
+
+        let entered = expectation(description: "first check in flight")
+        stub.onEnter = { entered.fulfill() }
+        dryRun.run(records: [record("HB9ABC")])   // in flight (gated)
+        dryRun.run(records: [record("HB9XYZ")])   // queued
+        await fulfillment(of: [entered], timeout: 5)
+        XCTAssertEqual(reports.count, 0, "nothing finishes while the gate holds")
+
+        stub.release()                             // first run completes, queue drains
+        await fulfillment(of: [bothDone], timeout: 5)
+        guard reports.count == 2 else {
+            return XCTFail("expected 2 reports, got \(reports.count)")
+        }
+        XCTAssertEqual(runCalls, ["HB9ABC", "HB9XYZ"],
+                       "the queued check must run in arrival order, not be dropped")
+    }
+
+    func testQueueCapDropsOldestQueuedCheck() async throws {
+        let tempURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString + ".json")
+        defer { try? FileManager.default.removeItem(at: tempURL) }
+        let stub = GatedPresenceTX(report: PresenceReport(results: []), gates: 1)
+        SettingsStore.shared.update(
+            AppSettings.default.with(udpEnabled: false, qrzEnabled: true,
+                                     fileInCompareTargets: ["qrz"]))
+        let engine = FanoutEngine(store: FanoutStore(fileURL: tempURL),
+                                  channel: .n1mmFanoutListener(), targets: [
+            FanoutEngine.FanoutTarget(id: "qrz", displayName: "QRZ", tx: stub,
+                                      isEnabled: { $0.qrzEnabled }, supportsDeletes: false,
+                                      credentialsLabel: "API key", retryDelay: 60),
+        ])
+        let dryRun = FileInDryRunEngine(fanoutEngine: engine)
+        var calls: [String] = []
+        let allDone = expectation(description: "all surviving checks finished")
+        dryRun.onReport = { report in
+            calls.append(dryRun.lastRun?.records.first?.call ?? "?")
+            if calls.count == 11 { allDone.fulfill() }
+        }
+
+        let entered = expectation(description: "first check in flight")
+        stub.onEnter = { entered.fulfill() }
+        dryRun.run(records: [record("A")])         // in flight (gated)
+        await fulfillment(of: [entered], timeout: 5)
+        // 11 more while in flight: the queue caps at 10 — "B" (the oldest
+        // queued) is dropped, "C"…"L" survive.
+        for call in ["B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L"] {
+            dryRun.run(records: [record(call)])
+        }
+        stub.release()
+        await fulfillment(of: [allDone], timeout: 5)
+
+        guard calls.count == 11 else {
+            return XCTFail("expected 11 reports, got \(calls.count): \(calls)")
+        }
+        XCTAssertEqual(calls.first, "A")
+        XCTAssertFalse(calls.contains("B"), "the oldest queued check was dropped at the cap")
+        XCTAssertEqual(calls.dropFirst(), ["C", "D", "E", "F", "G", "H", "I", "J", "K", "L"],
+                       "arrival order preserved after the drop")
+    }
+
     // MARK: - Helpers
 
     private func record(_ call: String, date: String = "20240115",

@@ -1,7 +1,7 @@
 ---
 title: DesignDoc — PT7MS Bridge
-version: '1.89'
-timestamp: '2026-12-29T06:57:49-0300'
+version: '1.90'
+timestamp: '2026-12-29T07:04:00-0300'
 type: design-doc
 created: '2026-12-12'
 author: meno
@@ -769,6 +769,16 @@ Target #3 = ein Registry-Eintrag). Zerlegung:
   Rückstand lief sofort als Upload. Akzeptiert für die Test-
   Autonomie; für den Produktivbetrieb gilt: externe Edits mit
   bedachten Folgen schreiben, nicht blind togglen.
+  **Check-Queue (29.12.2026, TC5-Befund):** schnelle aufeinanderfolgende
+  Drops laufen in die laufende Compare-Check — vorher wurden sie still
+  verworfen („already running — ignored“, 3 von 5 in TC5). Jetzt
+  queuet die Dry-Run-Engine sie (Arrival-Order, Cap 10 mit
+  Oldest-Drop + Logzeile als Flood-Schutz) und startet den nächsten
+  nach Abschluss; jeder queued Lauf resolved die Targets **live bei
+  seinem Start** (Settings-Änderungen zwischen den Drops werden
+  geehrt). Der manuelle Start-Button profitiert mit. Der Picker-Flow
+  behält sein „neuester gewinnt“-Verhalten (der Channel-Load wird
+  ersetzt, bevor dispatcht wird — davon ist die Queue nicht berührt).
 - **verifyImports-Abgleich (Fix 13.12.2026):** drei Ursachen für dauerhaft
   fehlgeschlagene Verifikation, alle per Live-Probe/`adifmt`-Vergleich belegt:
   1. RUMlogNGs `ReadAdif`-Export hat einen Header, der mit `<EOH>` terminiert

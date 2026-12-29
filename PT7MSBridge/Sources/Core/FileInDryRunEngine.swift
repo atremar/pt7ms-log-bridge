@@ -58,6 +58,13 @@ final class FileInDryRunEngine {
     /// every finished run.
     private(set) var lastRun: LastRun?
 
+    /// Checks that arrived while a run was in flight (watchfolder rapid
+    /// drops, rapid start-button clicks) — executed in arrival order when
+    /// the current run finishes. Capped: a drop flood cannot grow the
+    /// queue unboundedly (the oldest queued check is dropped, logged).
+    private var pendingRuns: [[AdifRecord]] = []
+    private static let maxPendingRuns = 10
+
     private let fanoutEngine: FanoutEngine
     private var isRunning = false
 
@@ -66,10 +73,13 @@ final class FileInDryRunEngine {
     }
 
     /// Runs the comparison for one parsed file. A call while a run is in
-    /// flight is ignored (the start button is the only trigger).
+    /// flight is queued (arrival order) and starts when the current run
+    /// finishes — rapid watchfolder drops lose no checks (TC5 finding
+    /// 29.12.2026: 3 of 5 auto-starts were silently dropped before the
+    /// queue). Each queued run re-resolves the targets live at its start.
     func run(records: [AdifRecord]) {
         guard !isRunning else {
-            BridgeLog.shared.info("File In: logbook check already running — ignored.")
+            queueRun(records)
             return
         }
         let settings = SettingsStore.shared.settings
@@ -91,6 +101,7 @@ final class FileInDryRunEngine {
             }
             BridgeLog.shared.info("File In: check skipped — \(message)")
             onReport?(Report(notCheckedTargets: notChecked, error: message))
+            dequeueNextRun()
             return
         }
         isRunning = true
@@ -134,5 +145,26 @@ final class FileInDryRunEngine {
             (error.map { "; \($0)" } ?? "") + ".")
         lastRun = LastRun(records: records, report: report)
         onReport?(report)
+        dequeueNextRun()
+    }
+
+    /// Starts the next queued check, if any. Each queued run re-resolves
+    /// the targets live at its start — settings may have changed between
+    /// the drops; without capable targets the existing "check skipped"
+    /// report applies (and the queue drains through it).
+    private func dequeueNextRun() {
+        guard !pendingRuns.isEmpty else { return }
+        let next = pendingRuns.removeFirst()
+        BridgeLog.shared.info("File In: starting the next queued check (\(pendingRuns.count) waiting).")
+        run(records: next)
+    }
+
+    private func queueRun(_ records: [AdifRecord]) {
+        if pendingRuns.count >= Self.maxPendingRuns {
+            pendingRuns.removeFirst()
+            BridgeLog.shared.info("File In: check queue full — the oldest queued check was dropped.")
+        }
+        pendingRuns.append(records)
+        BridgeLog.shared.info("File In: check queued (\(pendingRuns.count) waiting) — a check is in flight.")
     }
 }
