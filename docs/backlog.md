@@ -1,7 +1,7 @@
 ---
 title: Backlog — PT7MS Bridge
-version: '0.82'
-timestamp: '2026-12-29T04:43:02-0300'
+version: '0.86'
+timestamp: '2026-12-29T06:18:33-0300'
 type: backlog
 created: '2026-12-12'
 author: meno
@@ -42,14 +42,15 @@ status: active
   und ADIF-Export (TX); gute Protokoll-Erprobung ohne Netz-/Keychain-
   Bedarf. ADIF-Import (Rückimport + Compare) ist mit File In live
   (25./26.12.2026).
-☐ **File-In-Watchfolder** — Inbox-Ordner
-  (`~/Documents/PT7MSbridge/file-in-inbox/`) watchen; neue `.adif`-
-  Dateien laufen durch denselben Flow wie eine Picker-Auswahl (Rolle
-  folgt dem Mode-Picker); Verarbeitetes nach `processed/`; Opt-in-
-  Toggle auf der File-In-Seite (Default aus). Motivation: autonome
-  Test-Ausführung durch den Agent (`docs/test-cases.md`, TC5) +
-  praktischer Zweitnutzen. Entscheidung 29.12.2026, design-doc
-  („File-In-Watchfolder“).
+☐ **SettingsStore-File-Watcher** — `settings.json` watchen (gleiches
+  DispatchSource-Muster wie der File-In-Watchfolder): bei externer
+  Änderung neu laden und `.settingsChanged` posten — dann sind
+  on-the-fly-Edits von außen wirklich äquivalent zur UI (die Engines
+  ziehen live nach). Motivation: autonome Test-Konfiguration ohne
+  Stop/Edit/Start-Zyklen (Phase 7, `docs/test-cases.md`). Randfälle
+  klären: Eigenes Schreiben der Datei (Update-Loop vermeiden —
+  Reload nur bei geändertem Inhalt), Race mit UI-Edits. Entscheidung
+  29.12.2026.
 ☐ **Entity-dekodierte Calls: End-to-End-Verhalten prüfen** — XMLParser
   decodiert Entities in N1MM-Paketen (`<call>&lt;script&gt;</call>` →
   Call mit `<`/`>`); der Wert läuft unangetastet durch ADIF-Rendering

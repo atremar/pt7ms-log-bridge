@@ -1,7 +1,7 @@
 ---
 title: Test Cases — PT7MS Bridge
-version: '2.3'
-timestamp: '2026-12-29T05:46:03-0300'
+version: '2.5'
+timestamp: '2026-12-29T06:14:03-0300'
 type: test-plan
 created: '2026-12-26'
 author: meno
@@ -634,7 +634,8 @@ Kanalseite.
 
 | TC | Szenario | Pfad | Setup | Erwartung | Cleanup | GO-Bedarf | Ausführungsdatum | Ergebnis |
 |----|----------|------|-------|-----------|---------|-----------|------------------|----------|
-| TC1 | Entity-Call `<script>` via N1MM-Paket | UDP 12060 | Targets aus → Parse/Dedupe; dann qrz an | Call dekodiert im Store; QRZ-Antwort auf INSERT = Befund | QRZ-Record löschen | GO Config+Start; GO Upload | — | — |
+| TC1 | Entity-Call `<script>` via N1MM-Paket | UDP 12060 | Targets aus → Parse/Dedupe; dann qrz an | Call dekodiert im Store; QRZ-Antwort auf INSERT = Befund | QRZ-Record löschen | GO Config+Start; GO Upload | 29.12.2026 | ✔ A: beide Ketten dekodieren · B: **HTTP 403 (WAF)** — s. Protokoll |
+| TC1b | Entity-Call via Envelope (ADIF-Payload) | UDP 2333 | Targets aus, `adifUdpRole=routing`; eigener `time_on` (sonst Dedupe gegen TC1) | Call `<script>` im Store (unescape → ADIF-Parse); QRZ-Antwort = Befund | QRZ-Record löschen | GO Config+Start; GO Upload | 29.12.2026 | ✔ A: Envelope-Kette dekodiert · B: nicht erreicht (Queue-Halt nach TC1) — s. Protokoll |
 | TC2 | Portable-Prefix (`F/HB9HID`) | UDP 12060 | qrz an, Clublog aus | QRZ speichert Basis-Call (Live-Quirk)? | evtl. QRZ-Record löschen | GO Config+Start; GO Upload | — | — |
 | TC3 | Malformed N1MM-Pakete | UDP 12060 | Targets aus | Skip-Counter, kein Crash, Logzeilen je Skip | keiner | GO Config+Start | — | — |
 | TC4 | Dedupe/Replacement via UDP | UDP 12060 | Targets aus | 2× identisch → 1 Entry; Edit-Variante → Replacement-Match (vgl. T1.2/T2.7) | Reset all… | GO Config+Start | — | — |
@@ -652,6 +653,50 @@ Kanalseite.
   `<call:7><script>` an qrz.com. **Befund ist die Server-Antwort**
   (OK / REPLACE / FAIL+REASON / Internal Error).
 - **Cleanup (GO):** Delete-Mirroring oder manuell im QRZ-Logbuch.
+
+### TC1b — Entity-Call über die Envelope-Kette
+
+- **Setup:** wie TC1 (Targets aus); Sender:
+  `--format envelope --call '<script>' --time-on <abweichend>` an 2333 —
+  **kein `--escape`**: der ADIF-Payload trägt den Call roh
+  längenpräfixiert (`<call:8><script>`), das HTML-Escaping passiert beim
+  Verpacken automatisch (wie RUMlogNG im BEIDES-Setup auf 2333).
+  `adifUdpRole=routing` (steht so) — der Weg geht direkt in den
+  Fan-out-Store; im Observe-Mode würde nichts ankommen (nur Log).
+- **Erwartung:** `unescapeEntities` → ADIF-Parse → Call `<script>` im
+  Store — gleicher Endzustand wie TC1, über die zweite Kette. Eigener
+  `time_on` zwingend: gleicher Key würde gegen TC1 deduplizieren.
+- **Phase B/Cleanup:** wie TC1 (gemeinsamer Upload-Lauf möglich — beide
+  Records pending, ein Enable, zwei INSERTs, zwei Deletes).
+
+### Ergebnis-Protokoll TC1/TC1b (29.12.2026, Build `bda78aa` + Sender `3b3a321`)
+
+**Phase A ✔:** beide Ketten dekodieren den Entity-Call — N1MM: XMLParser
+(`&lt;script&gt;` → `<script>` im Store, Dedupe-Key `<SCRIPT>|20261229|090500|20M|SSB`);
+Envelope: `unescapeEntities` → ADIF-Parse (`parsed call=<script>`, Key
+`…|090600|…`). Eigener `time_on` verhinderte die Dedupe-Kollision wie
+geplant. Targets aus → beide Entries pending, nichts gequeued.
+
+**Phase B — Befund: HTTP 403.** Der INSERT mit `<call:8><script>` im
+Body wurde von qrz.com mit **HTTP 403** abgewiesen (nicht RESULT=FAIL
+mit „Internal Error“ wie im 26.12.-Repro via File In) — der Call
+erreicht die Logbook-Datenbank gar nicht. Die Engine klassifizierte den
+403 als Auth-Halt („check the API key“); der zweite Record (TC1b) wurde
+nicht mehr versucht.
+
+**Discriminator:** benigner Upload (`TEST9`) mit **demselben Key**
+(PT7MS/M) Sekunden später erfolgreich → der Key ist fein, der 403 ist
+**payload-getriggert** (WAF/Security-Layer erkennt `<script>` im
+POST-Body). TEST9 wurde im qrz.com-Web-UI gelöscht (Cleanup), der
+Fan-out-Store geräumt.
+
+**Folgerungen:** (1) QRZ will Calls mit `<`/`>` nicht in der Datenbank —
+der 26.12.-„Internal Error“ und der 403 sind zwei Manifestationen
+(unterschiedliche Eingangspfade/Request-Formen). (2) Die Entitäts-Kette
+selbst ist auf Bridge-Seite sauber (Decode, Store, Dedupe) — der
+Verlust passiert beim Server. (3) Klassifikations-Hinweis: ein 403 ist
+auf HTTP-Ebene nicht als Auth vs. WAF unterscheidbar → Backlog-Item
+(Logzeile ergänzen).
 
 ### TC2 — Portable-Prefix
 

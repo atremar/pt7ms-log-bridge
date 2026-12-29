@@ -620,8 +620,17 @@ final class QrzLogbookTX: CloudTXChannel, DeleteMirroringTX, PresenceCheckingTX 
         switch http.statusCode {
         case 200...299:
             break
-        case 401, 403:
-            throw QrzUploadError.auth("HTTP \(http.statusCode)")
+        case 401:
+            throw QrzUploadError.auth("HTTP 401")
+        case 403:
+            // Ambiguous at the HTTP level: an auth rejection OR a
+            // payload-triggered block (WAF — a call containing
+            // "<script>" produced exactly this, TC1 29.12.2026). The
+            // hint keeps the halt message honest; the halt itself fits
+            // both causes (retrying neither helps).
+            throw QrzUploadError.auth(
+                "HTTP 403 — auth rejection or payload-triggered block "
+                    + "(e.g. a call containing \"<script>\")")
         case 429:
             let retryAfter = http.value(forHTTPHeaderField: "Retry-After").flatMap(Double.init)
             throw QrzUploadError.rateLimited(retryAfter: retryAfter)
