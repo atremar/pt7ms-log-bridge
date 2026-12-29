@@ -1,6 +1,6 @@
 # PT7MS Bridge
 
-A macOS menu bar app for the shack: it connects your logging programs with
+A menu bar app for the macOS shack: it connects your logging programs with
 [RUMlogNG](https://dl2rum.de/rumsoft/RUMLog.html) and mirrors your QSOs to
 the cloud logbooks — automatically, in real time, while you are on the air.
 
@@ -72,7 +72,7 @@ it once and forget it.
 
 - [qrz.com](https://www.qrz.com) Logbook API — insert, edit and delete
   mirroring, API key per callsign
-- [Club Log](https://clublog.org) REST API — insert, edit and delete
+- [Clublog](https://clublog.org) REST API — insert, edit and delete
   mirroring, Bearer token
 
 ## Also included
@@ -95,7 +95,7 @@ it once and forget it.
 - macOS 13 or later
 - [RUMlogNG](https://dl2rum.de/rumsoft/RUMLog.html) — the Bridge imports
   into it; Apple Events permission is requested on first use
-- [fldigi](https://www.w1hkj.org) (optional, for the file watcher)
+- [fldigi](https://www.w1hkj.org)
 
 ## Install
 
@@ -126,9 +126,10 @@ Architecture, decisions and protocol notes:
 ## Privacy
 
 No telemetry. Cloud uploads are strictly opt-in per target; API keys
-and tokens live in the macOS Keychain. The app is deliberately **not**
-sandboxed (it needs file-system events and Apple Events) — see the
-design doc for the reasoning.
+and tokens live in the macOS Keychain. QSOs and log data are treated as
+public — the bridge log and the raw archive contain them unredacted.
+The app is deliberately **not** sandboxed (it needs file-system events
+and Apple Events) — see the design doc for the reasoning.
 
 ## License
 
