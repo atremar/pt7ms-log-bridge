@@ -1,7 +1,7 @@
 ---
 title: Backlog — PT7MS Bridge
-version: '0.86'
-timestamp: '2026-12-29T06:18:33-0300'
+version: '0.87'
+timestamp: '2026-12-29T06:22:00-0300'
 type: backlog
 created: '2026-12-12'
 author: meno
@@ -42,15 +42,6 @@ status: active
   und ADIF-Export (TX); gute Protokoll-Erprobung ohne Netz-/Keychain-
   Bedarf. ADIF-Import (Rückimport + Compare) ist mit File In live
   (25./26.12.2026).
-☐ **SettingsStore-File-Watcher** — `settings.json` watchen (gleiches
-  DispatchSource-Muster wie der File-In-Watchfolder): bei externer
-  Änderung neu laden und `.settingsChanged` posten — dann sind
-  on-the-fly-Edits von außen wirklich äquivalent zur UI (die Engines
-  ziehen live nach). Motivation: autonome Test-Konfiguration ohne
-  Stop/Edit/Start-Zyklen (Phase 7, `docs/test-cases.md`). Randfälle
-  klären: Eigenes Schreiben der Datei (Update-Loop vermeiden —
-  Reload nur bei geändertem Inhalt), Race mit UI-Edits. Entscheidung
-  29.12.2026.
 ☐ **Entity-dekodierte Calls: End-to-End-Verhalten prüfen** — XMLParser
   decodiert Entities in N1MM-Paketen (`<call>&lt;script&gt;</call>` →
   Call mit `<`/`>`); der Wert läuft unangetastet durch ADIF-Rendering

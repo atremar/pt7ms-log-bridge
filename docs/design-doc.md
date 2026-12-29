@@ -1,7 +1,7 @@
 ---
 title: DesignDoc — PT7MS Bridge
-version: '1.87'
-timestamp: '2026-12-29T05:46:03-0300'
+version: '1.88'
+timestamp: '2026-12-29T06:22:00-0300'
 type: design-doc
 created: '2026-12-12'
 author: meno
@@ -747,6 +747,22 @@ Target #3 = ein Registry-Eintrag). Zerlegung:
   Store ursprünglich mit `AppSettings.default` — Nutzer-Settings (z. B.
   verifyImports) erreichten die Pipeline nicht. Jetzt liest der Engine-Store
   `SettingsStore.shared.settings` und wird bei `settingsChanged` neu gebaut.
+- **SettingsStore-File-Watcher (29.12.2026):** `SettingsStore` watcht seine
+  eigene `settings.json` (FldigiChannel-Re-Arm-Muster: DispatchSource auf
+  den Datei-fd, Re-Arm nach jedem Event — atomare Writes ersetzen die
+  Datei, der alte fd ist per Definition stale). Ein externer Edit lädt
+  live und postet `.settingsChanged` — on-the-fly-Edits von außen sind
+  damit äquivalent zur UI (Motivation: autonome Test-Konfiguration ohne
+  Stop/Edit/Start-Zyklen, `docs/test-cases.md` Phase 7). Loop-Schutz:
+  der Reload vergleicht den dekodierten Stand mit dem In-Memory-Settings
+  und applyt nur echte Änderungen — eigene Writes (die bereits applied
+  und gepostet haben) bleiben stumm. `apply` ist der gemeinsame Tail von
+  `update` und Reload (BridgeLog-Style/Location vor dem Logging
+  umschalten, Changed-Keys, Notification). Randfälle: Datei fehlt beim
+  Launch (Fresh Install) → kein Watcher, `update` armiert nach der
+  ersten eigenen Write; externe Erzeugung vor dem ersten eigenen Write
+  bleibt bis dahin unsichtbar (dokumentiert); Dekode-Fehler (Partial-
+  Write) → Stand bleibt, Logzeile, nächstes Event liest neu.
 - **verifyImports-Abgleich (Fix 13.12.2026):** drei Ursachen für dauerhaft
   fehlgeschlagene Verifikation, alle per Live-Probe/`adifmt`-Vergleich belegt:
   1. RUMlogNGs `ReadAdif`-Export hat einen Header, der mit `<EOH>` terminiert
