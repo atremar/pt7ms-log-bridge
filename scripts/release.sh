@@ -4,7 +4,9 @@
 # Pipeline:
 #   1. Release build, unsigned (signing is one explicit, deterministic step)
 #   2. codesign the .app: Developer ID Application + Hardened Runtime
-#      + secure timestamp
+#      + secure timestamp + Apple Events entitlement (required by
+#      Hardened Runtime — without it tccd denies the TCC consent prompt
+#      and every SaveAdif/ReadAdif send on fresh installs)
 #   3. assemble the DMG (app + /Applications symlink), sign it
 #   4. notarytool submit --wait, then stapler staple the DMG
 #   5. staple validation + Gatekeeper check + summary
@@ -41,6 +43,7 @@ APP_NAME="PT7MSBridge"
 BUILD_DIR="PT7MSBridge/.build/release"
 DEFAULT_OUT="build/dist"
 SIGN_IDENTITY="Developer ID Application: Meno Schnapauff (J2752PCLNY)"
+ENTITLEMENTS="PT7MSBridge/SupportingFiles/PT7MSBridge.entitlements"
 NOTARY_PROFILE="PT7MS_NOTARY"
 VOLNAME="PT7MS Bridge"
 
@@ -112,7 +115,8 @@ sign_path() {
     if [ "$adhoc" -eq 1 ]; then
         codesign --force --sign - "$1"
     elif [ "$2" = "app" ]; then
-        codesign --force --options runtime --timestamp --sign "$identity" "$1"
+        codesign --force --options runtime --timestamp \
+            --entitlements "$ROOT/$ENTITLEMENTS" --sign "$identity" "$1"
     else
         codesign --force --timestamp --sign "$identity" "$1"
     fi

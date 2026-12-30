@@ -28,6 +28,10 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.atremar.pt7ms.bridge
         INFOPLIST_FILE: SupportingFiles/Info.plist
+        # Hardened Runtime requires this entitlement for Apple Events
+        # (SaveAdif/ReadAdif to RUMlogNG); release.sh passes it explicitly
+        # to its own codesign step.
+        CODE_SIGN_ENTITLEMENTS: SupportingFiles/PT7MSBridge.entitlements
         # Icon Composer icon (docs/design/PT7MS-Bridge.icon is the design
         # source): actool compiles the .icon directly into Assets.car + icns.
         ASSETCATALOG_COMPILER_APPICON_NAME: PT7MS-Bridge
