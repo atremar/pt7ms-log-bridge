@@ -1,7 +1,7 @@
 ---
 title: DesignDoc — PT7MS Bridge
-version: '1.94'
-timestamp: '2026-12-30T11:44:07-0300'
+version: '1.95'
+timestamp: '2026-12-30T12:05:00-0300'
 type: design-doc
 created: '2026-12-12'
 author: meno
@@ -848,7 +848,8 @@ Target #3 = ein Registry-Eintrag). Zerlegung:
   Entitlement: `PT7MSBridge/SupportingFiles/PT7MSBridge.entitlements`
   (via `CODE_SIGN_ENTITLEMENTS`), `release.sh` reicht es explizit an
   `codesign --entitlements` weiter.
-- **Auto-Update (Sparkle 2, entschieden 30.12.2026, Umsetzung läuft):**
+- **Auto-Update (Sparkle 2, entschieden 30.12.2026, implementiert in
+  Release 0.9.2):**
   Sparkle 2.11.1 per SPM (exakt gepinnt) — Framework + XPC-Helfer landen
   im Bundle, der User installiert nichts. Appcast-Hosting: **GitHub
   Pages auf einem eigenen `gh-pages`-Branch** (enthält nur

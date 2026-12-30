@@ -1,7 +1,7 @@
 ---
 title: Backlog — PT7MS Bridge
-version: '0.93'
-timestamp: '2026-12-30T11:44:07-0300'
+version: '0.94'
+timestamp: '2026-12-30T12:05:00-0300'
 type: backlog
 created: '2026-12-12'
 author: meno
@@ -11,7 +11,7 @@ status: active
 
 # Backlog — PT7MS Bridge
 
-> Arbeitsliste, priorisiert — **8 offene Items**. Erledigtes wandert in
+> Arbeitsliste, priorisiert — **7 offene Items**. Erledigtes wandert in
 > die Git-Historie (Hygiene: Abgelöstes wird gelöscht, nicht abgehakt).
 > Status: ☐ offen · ◐ in Arbeit · ✔ erledigt (dann löschen)
 >
@@ -44,12 +44,6 @@ status: active
   des Corpus (`ingest-smoke`-Muster).
 
 ## Sonstiges
-
-◐ **Sparkle Autoupdate**
-  Framework via SPM, EdDSA-Keys, Appcast auf GitHub Pages (gh-pages),
-  ZIP als Release-Asset. Research erledigt (29.12.2026); Entscheidungen
-  30.12.2026 (design-doc „Auto-Update (Sparkle 2)“); Umsetzung in
-  Arbeit — offen: EdDSA-Keys erzeugen, Pages aktivieren, Erstrainbau.
 
 ☐ **README: Installationsanweisung**
   Download Link, App in Programme kopieren — für Laien.
