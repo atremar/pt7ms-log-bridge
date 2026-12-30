@@ -1,7 +1,7 @@
 ---
 title: Release-Runbook — PT7MS Bridge
-version: '1.2'
-timestamp: '2026-12-28T19:11:59-0300'
+version: '1.3'
+timestamp: '2026-12-30T11:44:07-0300'
 type: runbook
 created: '2026-12-24'
 author: meno
@@ -22,13 +22,23 @@ Distribution" — hier steht nur das Wie.
 - Notarytool-Keychain-Profil `PT7MS_NOTARY`
 - `gh` eingeloggt (Account `atremar`); Remote `origin` =
   `github.com/atremar/pt7ms-log-bridge`
+- **Sparkle-Tools** (`generate_appcast`, `sign_update`) auf dem PATH oder
+  in `~/DATA/exec/` — aus dem Sparkle-2.11.1-Distribution-Tarball
+  (`github.com/sparkle-project/Sparkle/releases`, Asset
+  `Sparkle-2.11.1.tar.xz`); EdDSA-Schlüsselpaar einmalig mit
+  `generate_keys` erzeugt, Public Key in `project.yml` (`SUPublicEDKey`)
+- **GitHub Pages** aktiviert mit Quelle Branch `gh-pages` — die Appcast-
+  URL `https://atremar.github.io/pt7ms-log-bridge/appcast.xml` ist fix
 
 ## Ablauf
 
-1. **Version:** `MARKETING_VERSION` in `PT7MSBridge/project.yml` auf die
-   Release-Version setzen; danach `xcodegen generate --spec
-   PT7MSBridge/project.yml` und das regenerierte `project.pbxproj`
-   mitcommitten.
+1. **Version:** `MARKETING_VERSION` **und `CURRENT_PROJECT_VERSION`** in
+   `PT7MSBridge/project.yml` auf die Release-Version setzen (Sparkle
+   vergleicht Updates über `CFBundleVersion` =
+   `CURRENT_PROJECT_VERSION` — ein konstanter Wert würde nie ein
+   Update erkennen; die Werte müssen monoton steigen). Danach
+   `xcodegen generate --spec PT7MSBridge/project.yml` und das
+   regenerierte `project.pbxproj` mitcommitten.
 2. **Security-Review:** Pass 1 (Security Hardening) aus
    `docs/reviews/Swift Three-Pass Review Prompts.md` über die geänderten
    Ketten (Scope-Regel in der Vorlage); bei grösseren Features alle drei
@@ -43,26 +53,36 @@ Distribution" — hier steht nur das Wie.
    die Datei wird 1:1 als GitHub-Release-Body verwendet
    (`--notes-file`).
 5. **Bauen, signieren, notarisieren:** `scripts/release.sh` — liefert
-   `build/dist/PT7MSBridge-X.Y.Z.dmg` (Developer-ID-signiert, notarized,
-   gestapelt). Offline-Varianten: `--skip-notarize` (echte Signatur, kein
-   Notary-Lauf, nicht Gatekeeper-clean), `--adhoc` (nur Packaging-Mechanik
-   testen, nicht distributabel).
+   5. **Build, sign, notarize:** `scripts/release.sh` — delivers
+   `build/dist/PT7MSBridge-X.Y.Z.dmg` **and** the notarized
+   `PT7MSBridge-X.Y.Z.zip` (the Sparkle enclosure; the app is stapled
+   before packaging, so both artifacts carry the ticket). Offline
+   variants unchanged: `--skip-notarize` (real signature, no notarytool
+   run, not Gatekeeper-clean), `--adhoc` (only packaging mechanics
+   test, not distributable); both skip the appcast step.
 6. **Checksum:** `shasum -a 256 build/dist/PT7MSBridge-X.Y.Z.dmg >
    build/dist/PT7MSBridge-X.Y.Z.dmg.sha256`
-7. **GitHub Release:**
+7. **Appcast:** the full release path writes `build/dist/appcast.xml`
+   (generate_appcast over the ZIP; the EdDSA signature comes from the
+   Keychain key). Publish it with
+   `scripts/publish-appcast.sh build/dist/appcast.xml` — commit + push
+   to `gh-pages` (GitHub Pages); the first run creates the branch.
+8. **GitHub Release:**
 
    ```
    gh release create vX.Y.Z \
      --repo atremar/pt7ms-log-bridge \
      build/dist/PT7MSBridge-X.Y.Z.dmg \
      build/dist/PT7MSBridge-X.Y.Z.dmg.sha256 \
+     build/dist/PT7MSBridge-X.Y.Z.zip \
      --title "PT7MS Bridge X.Y.Z" \
      --notes-file docs/releases/vX.Y.Z.md
    ```
 
-8. **Verifizieren:** Release-Seite prüfen (beide Assets vorhanden, Notes
-   korrekt); optional: DMG frisch herunterladen, `xcrun stapler validate`
-   und `shasum -a 256 -c` gegen die `.sha256`-Datei.
+9. **Verify:** Check the release page (all three assets present, notes
+   correct); optionally: freshly download the DMG, `xcrun stapler validate`
+   and `shasum -a 256 -c` against the `.sha256` file; the published
+   appcast must be reachable at the Pages URL.
 
 ## Stolperfallen
 

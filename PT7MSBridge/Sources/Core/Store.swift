@@ -100,6 +100,13 @@ struct AppSettings: Codable, Equatable {
     /// the toggle is the only configuration. On by default (the feature
     /// is the point); switch it off if another tool owns ⌃⌥B.
     var hotkeyEnabled: Bool
+    /// Auto-update check (design doc "Auto-Update (Sparkle 2)",
+    /// 30.12.2026): when on, the Bridge checks the Sparkle appcast about
+    /// once a day and offers the download. Off by default — the only new
+    /// network contact of the app stays opt-in (same philosophy as the
+    /// RUMlogNG autostart). settings.json is the single source of truth;
+    /// Sparkle's own UserDefaults copy is only a mirror.
+    var updateCheckEnabled: Bool
 
     static let `default` = AppSettings(
         archiveIngest: false,
@@ -121,6 +128,7 @@ struct AppSettings: Codable, Equatable {
         fileInCompareTargets: ["qrz", "clublog"],
         fileInWatchfolderEnabled: false,
         hotkeyEnabled: true,
+        updateCheckEnabled: false,
         adifUdpEnabled: false,
         adifUdpPort: 2333,
         adifUdpArchiveEnabled: false,
@@ -139,6 +147,7 @@ struct AppSettings: Codable, Equatable {
          fileInCompareTargets: Set<String> = ["qrz", "clublog"],
          fileInWatchfolderEnabled: Bool = false,
          hotkeyEnabled: Bool = true,
+         updateCheckEnabled: Bool = false,
          adifUdpEnabled: Bool = false, adifUdpPort: Int = 2333,
          adifUdpArchiveEnabled: Bool = false,
          adifUdpArchivePath: String = "~/Documents/PT7MSbridge/archive/udp-in",
@@ -167,6 +176,7 @@ struct AppSettings: Codable, Equatable {
         self.fileInCompareTargets = fileInCompareTargets
         self.fileInWatchfolderEnabled = fileInWatchfolderEnabled
         self.hotkeyEnabled = hotkeyEnabled
+        self.updateCheckEnabled = updateCheckEnabled
     }
 
     /// Legacy archive-directory defaults from before the 24.12.2026 rename
@@ -248,6 +258,8 @@ struct AppSettings: Codable, Equatable {
             ?? AppSettings.default.fileInWatchfolderEnabled
         hotkeyEnabled = try container.decodeIfPresent(Bool.self, forKey: .hotkeyEnabled)
             ?? AppSettings.default.hotkeyEnabled
+        updateCheckEnabled = try container.decodeIfPresent(Bool.self, forKey: .updateCheckEnabled)
+            ?? AppSettings.default.updateCheckEnabled
     }
 
     func with(archiveIngest: Bool? = nil, udpArchiveEnabled: Bool? = nil,
@@ -266,7 +278,8 @@ struct AppSettings: Codable, Equatable {
               fileInRole: FileInRole? = nil,
               fileInCompareTargets: Set<String>? = nil,
               fileInWatchfolderEnabled: Bool? = nil,
-              hotkeyEnabled: Bool? = nil) -> AppSettings {
+              hotkeyEnabled: Bool? = nil,
+              updateCheckEnabled: Bool? = nil) -> AppSettings {
         AppSettings(
             archiveIngest: archiveIngest ?? self.archiveIngest,
             udpArchiveEnabled: udpArchiveEnabled ?? self.udpArchiveEnabled,
@@ -287,6 +300,7 @@ struct AppSettings: Codable, Equatable {
             fileInCompareTargets: fileInCompareTargets ?? self.fileInCompareTargets,
             fileInWatchfolderEnabled: fileInWatchfolderEnabled ?? self.fileInWatchfolderEnabled,
             hotkeyEnabled: hotkeyEnabled ?? self.hotkeyEnabled,
+            updateCheckEnabled: updateCheckEnabled ?? self.updateCheckEnabled,
             adifUdpEnabled: adifUdpEnabled ?? self.adifUdpEnabled,
             adifUdpPort: adifUdpPort ?? self.adifUdpPort,
             adifUdpArchiveEnabled: adifUdpArchiveEnabled ?? self.adifUdpArchiveEnabled,
@@ -346,6 +360,7 @@ struct AppSettings: Codable, Equatable {
         if fileInCompareTargets != other.fileInCompareTargets { keys.append("fileInCompareTargets") }
         if fileInWatchfolderEnabled != other.fileInWatchfolderEnabled { keys.append("fileInWatchfolderEnabled") }
         if hotkeyEnabled != other.hotkeyEnabled { keys.append("hotkeyEnabled") }
+        if updateCheckEnabled != other.updateCheckEnabled { keys.append("updateCheckEnabled") }
         return keys
     }
 }

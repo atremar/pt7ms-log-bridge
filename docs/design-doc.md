@@ -1,7 +1,7 @@
 ---
 title: DesignDoc — PT7MS Bridge
-version: '1.92'
-timestamp: '2026-12-29T07:18:32-0300'
+version: '1.94'
+timestamp: '2026-12-30T11:44:07-0300'
 type: design-doc
 created: '2026-12-12'
 author: meno
@@ -837,6 +837,36 @@ Target #3 = ein Registry-Eintrag). Zerlegung:
   Keychain-Prompt ausgelöst. Einmal „Always Allow“ genügt; der
   Release-Pfad ist unberührt (`release.sh` baut mit
   `CODE_SIGNING_ALLOWED=NO` und signiert explizit).
+- **Apple-Events-Entitlement ist Pflicht zur Hardened Runtime**
+  (Fix in v0.9.1, 30.12.2026): Apple Events (SaveAdif/ReadAdif nach
+  RUMlogNG) brauchen das Entitlement
+  `com.apple.security.automation.apple-events` — ohne es verweigert tccd
+  die Zustellung UND den Consent-Prompt („Policy disallows prompt“):
+  Frischinstallationen konnten nie importieren, kein Eintrag unter
+  System Settings → Automation. v0.9.0 war davon betroffen (Dev-Macs
+  nicht — alter TCC-Grant short-circuitet vor der Prompt-Policy).
+  Entitlement: `PT7MSBridge/SupportingFiles/PT7MSBridge.entitlements`
+  (via `CODE_SIGN_ENTITLEMENTS`), `release.sh` reicht es explizit an
+  `codesign --entitlements` weiter.
+- **Auto-Update (Sparkle 2, entschieden 30.12.2026, Umsetzung läuft):**
+  Sparkle 2.11.1 per SPM (exakt gepinnt) — Framework + XPC-Helfer landen
+  im Bundle, der User installiert nichts. Appcast-Hosting: **GitHub
+  Pages auf einem eigenen `gh-pages`-Branch** (enthält nur
+  `appcast.xml` + Mini-Index; Variante „`releases/latest/download`“
+  abgelehnt — Content-Type `octet-stream`, nicht der dokumentierte Weg).
+  Feed-URL (`SUFeedURL`) und EdDSA-Public-Key (`SUPublicEDKey`) in der
+  Info.plist; das Schlüsselpaar wird einmalig lokal erzeugt, der
+  Private Key bleibt im Keychain/lokal und geht nie ins Repo.
+  Artefakte pro Release: DMG (wie bisher) **plus notarisiertes ZIP**
+  (Appcast-enclosure; `ditto -c -k --keepParent`, eigener notarytool-
+  Lauf, App danach gestapelt). Settings-SSOT bleibt `settings.json`:
+  `updateCheckEnabled` (Default **aus**, Opt-in wie Autostart), gebripft
+  via `.settingsChanged` auf `SPUUpdater.automaticallyChecksForUpdates`;
+  Sparkles eigene UserDefaults-Kopie ist nie die Wahrheit. Update-UI
+  ausschliesslich in Settings → Updates (Toggle + „Check now“) — das
+  Popover trägt keine Aktionen. Updater startet wie die Engines nicht
+  unter XCTest. Delta-Updates: bewusst Phase 2. CodeQL/LSP: kein
+  eigenes Backend, keine Telemetrie (Sparkle sendet nichts).
 
 **Distribution-Entscheidungen (24.12.2026):**
 

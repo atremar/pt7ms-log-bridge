@@ -26,5 +26,9 @@
 	<true/>
 	<key>NSAppleEventsUsageDescription</key>
 	<string>PT7MS Bridge imports fldigi ADIF logs into RUMlogNG.</string>
+	<key>SUFeedURL</key>
+	<string>https://atremar.github.io/pt7ms-log-bridge/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>+tHT8EYiSMHQ5K5wVSbjKjdTiaU0b9U/kgbTSkiVhQw=</string>
 </dict>
 </plist>

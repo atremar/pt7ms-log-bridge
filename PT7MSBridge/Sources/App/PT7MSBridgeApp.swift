@@ -80,10 +80,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// mode's read-only lookup against the enabled cloud targets.
     private lazy var fileInDryRunEngine = FileInDryRunEngine(fanoutEngine: fanoutEngine)
     private let menuBarController = MenuBarController()
+    /// Sparkle auto-update (design doc "Auto-Update (Sparkle 2)") — lazy:
+    /// the updater only exists once the guarded launch path touches it,
+    /// so the test host never creates it.
+    private lazy var updaterService = UpdaterService.shared
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         guard !Self.isRunningTests else { return }
         statusModel.probeAutomationPermission()
+        // Sparkle auto-update: starts behind the engines' XCTest guard —
+        // tests never fire a check or touch Sparkle preferences.
+        updaterService.start()
         importEngine.onStatusChange = { [weak self] state in
             Task { @MainActor in self?.statusModel.apply(state) }
         }

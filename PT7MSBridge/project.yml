@@ -4,6 +4,10 @@ options:
   deploymentTarget:
     macOS: "13.0"
   createIntermediateGroups: true
+packages:
+  Sparkle:
+    url: https://github.com/sparkle-project/Sparkle
+    exactVersion: 2.11.1
 settings:
   base:
     SWIFT_VERSION: "6.0"
@@ -24,6 +28,8 @@ targets:
     type: application
     platform: macOS
     sources: [Sources, PT7MS-Bridge.icon]
+    dependencies:
+      - package: Sparkle
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.atremar.pt7ms.bridge
@@ -43,6 +49,8 @@ targets:
         LSUIElement: true
         LSMinimumSystemVersion: "13.0"
         NSAppleEventsUsageDescription: "PT7MS Bridge imports fldigi ADIF logs into RUMlogNG."
+        SUFeedURL: "https://atremar.github.io/pt7ms-log-bridge/appcast.xml"
+        SUPublicEDKey: "+tHT8EYiSMHQ5K5wVSbjKjdTiaU0b9U/kgbTSkiVhQw="
   PT7MSBridgeTests:
     type: bundle.unit-test
     platform: macOS

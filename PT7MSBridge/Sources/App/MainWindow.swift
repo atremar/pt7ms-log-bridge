@@ -277,6 +277,13 @@ private struct GeneralSettingsView: View {
         )
     }
 
+    private var updateCheckBinding: Binding<Bool> {
+        Binding(
+            get: { settings.settings.updateCheckEnabled },
+            set: { settings.update(settings.settings.with(updateCheckEnabled: $0)) }
+        )
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
@@ -374,6 +381,18 @@ private struct GeneralSettingsView: View {
                         Text("RUMlogNG is down — QSOs wait until it runs.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
+                    }
+                }
+                SettingsCard(title: "Updates") {
+                    SettingsRow(title: "Automatically check for updates",
+                                subtitle: "Checks GitHub for a new version about once a day and offers it. Default off — no check runs until you allow it.") {
+                        Toggle("", isOn: updateCheckBinding).labelsHidden()
+                    }
+                    SettingsRow(title: "Check for updates now") {
+                        Button("Check now") {
+                            UpdaterService.shared.checkNow()
+                        }
+                        .controlSize(.small)
                     }
                 }
                 SettingsCard(title: "Diagnostics") {
