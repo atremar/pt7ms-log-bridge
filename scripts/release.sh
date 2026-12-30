@@ -144,6 +144,23 @@ sign_path() {
     fi
 }
 
+# Sparkle's SPM distribution ships the framework ad-hoc signed (dev
+# use); notarization requires every nested binary to carry a Developer
+# ID signature with a secure timestamp. Re-sign innermost-first
+# (helpers, then the framework itself) — Sparkle's documented step for
+# SPM integrators. Guarded: a bundle without Sparkle stays untouched.
+sparkle_fw="$app/Contents/Frameworks/Sparkle.framework"
+if [ -d "$sparkle_fw" ]; then
+    echo "== re-sign sparkle framework (developer id, required for notarization) =="
+    codesign --force --options runtime --timestamp --sign "$identity" \
+        "$sparkle_fw/Versions/Current/Autoupdate" \
+        "$sparkle_fw/Versions/Current/Updater.app" \
+        "$sparkle_fw/Versions/Current/XPCServices/Downloader.xpc" \
+        "$sparkle_fw/Versions/Current/XPCServices/Installer.xpc"
+    codesign --force --options runtime --timestamp --sign "$identity" "$sparkle_fw"
+    codesign --verify --strict "$sparkle_fw" || die "sparkle framework signature verification failed."
+fi
+
 echo "== sign app =="
 sign_path "$app" app
 codesign --verify --strict "$app" || die "app signature verification failed."
