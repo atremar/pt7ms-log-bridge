@@ -229,7 +229,8 @@ if [ "$skip_notarize" -eq 0 ]; then
     rm -rf "$appcast_work"
 fi
 
-printf '\nrelease ready:\n  app: %s\n  dmg: %s\n  zip: %s\n' "$app" "$dmg" "$zip_path"
+cfbundle=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$app/Contents/Info.plist")
+printf '\nrelease ready:\n  version: %s (CFBundleVersion %s)\n  app: %s\n  dmg: %s\n  zip: %s\n' "$version" "$cfbundle" "$app" "$dmg" "$zip_path"
 if [ -f "$out_dir/appcast.xml" ]; then
     printf '  appcast: %s\n' "$out_dir/appcast.xml"
 fi

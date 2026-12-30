@@ -1,7 +1,7 @@
 ---
 title: DesignDoc — PT7MS Bridge
-version: '1.95'
-timestamp: '2026-12-30T12:05:00-0300'
+version: '1.96'
+timestamp: '2026-12-30T12:17:09-0300'
 type: design-doc
 created: '2026-12-12'
 author: meno
@@ -848,6 +848,14 @@ Target #3 = ein Registry-Eintrag). Zerlegung:
   Entitlement: `PT7MSBridge/SupportingFiles/PT7MSBridge.entitlements`
   (via `CODE_SIGN_ENTITLEMENTS`), `release.sh` reicht es explizit an
   `codesign --entitlements` weiter.
+- **Sparkle-SPM-Framework wird im Release-Pfad neu signiert**
+  (30.12.2026): die SPM-Distribution liefert Framework + Helper
+  ad-hoc signiert — Notarization verlangt Developer-ID + Timestamp
+  für jede verschachtelte Binary. `release.sh` re-signiert
+  innermost-first (Autoupdate, Updater.app, XPC-Services, Framework)
+  mit der eigenen Identity; ein konstantes `CFBundleVersion` würde
+  Sparkle zudem nie ein Update erkennen lassen (Build-Setting fließt
+  via `CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"` ins Info.plist).
 - **Auto-Update (Sparkle 2, entschieden 30.12.2026, implementiert in
   Release 0.9.2):**
   Sparkle 2.11.1 per SPM (exakt gepinnt) — Framework + XPC-Helfer landen

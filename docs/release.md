@@ -1,7 +1,7 @@
 ---
 title: Release-Runbook — PT7MS Bridge
-version: '1.3'
-timestamp: '2026-12-30T11:44:07-0300'
+version: '1.4'
+timestamp: '2026-12-30T12:17:09-0300'
 type: runbook
 created: '2026-12-24'
 author: meno
@@ -60,6 +60,11 @@ Distribution" — hier steht nur das Wie.
    variants unchanged: `--skip-notarize` (real signature, no notarytool
    run, not Gatekeeper-clean), `--adhoc` (only packaging mechanics
    test, not distributable); both skip the appcast step.
+   **Version-Sanity:** die gebaute App muss die Zielversion tragen —
+   `release.sh` gibt `CFBundleVersion` in der Summary mit aus
+   (hintergrund: `xcodegen` hat einmal ein literal `CFBundleVersion=1`
+   generiert, als der Key in `info.properties` fehlte; Sparkle
+   vergleicht genau diesen Wert).
 6. **Checksum:** `shasum -a 256 build/dist/PT7MSBridge-X.Y.Z.dmg >
    build/dist/PT7MSBridge-X.Y.Z.dmg.sha256`
 7. **Appcast:** the full release path writes `build/dist/appcast.xml`
@@ -98,3 +103,18 @@ Distribution" — hier steht nur das Wie.
   das regenerierte `project.pbxproj` wird mitgecommittet.
 - Live-Test der gebauten App: vorher die alte Instanz beenden (sonst zwei
   Menu-Bar-Items).
+- **Notarization schlägt fehl (Invalid)?** Diagnose per
+  `xcrun notarytool log <submission-id> --keychain-profile PT7MS_NOTARY`
+  — das Log listet pro Datei, was durchgefallen ist.
+  `stapler`-Fehler „Record not found“ heißt fast immer: die Submission
+  war Invalid (kein Ticket existiert), nicht das Stapeln selbst.
+- **Sparkle im Bundle:** das SPM-Framework kommt ad-hoc signiert
+  (Entwickler-Nutzung); Notarization verlangt jede verschachtelte
+  Binary mit Developer-ID + Timestamp. `release.sh` re-signiert
+  innermost-first (Autoupdate, Updater.app, XPC-Services, Framework) —
+  fehlt der Schritt, meldet Notary genau die Sparkle-Bestandteile als
+  „not signed with a valid Developer ID“.
+- **Tag-Move-Fenster:** löschen + neu setzen eines Release-Tags ist
+  sicher, solange nichts konsumierbar ist (kein GitHub Release, kein
+  Appcast-Eintrag, keine DMG verteilt). Nach dem Publish nie — neuer
+  Release statt Tag-Move.
