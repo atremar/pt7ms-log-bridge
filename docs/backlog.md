@@ -1,7 +1,7 @@
 ---
 title: Backlog — PT7MS Bridge
-version: '0.91'
-timestamp: '2026-12-29T07:10:00-0300'
+version: '0.92'
+timestamp: '2026-12-29T18:44:13-0300'
 type: backlog
 created: '2026-12-12'
 author: meno
@@ -11,7 +11,7 @@ status: active
 
 # Backlog — PT7MS Bridge
 
-> Arbeitsliste, priorisiert — **6 offene Items**. Erledigtes wandert in
+> Arbeitsliste, priorisiert — **8 offene Items**. Erledigtes wandert in
 > die Git-Historie (Hygiene: Abgelöstes wird gelöscht, nicht abgehakt).
 > Status: ☐ offen · ◐ in Arbeit · ✔ erledigt (dann löschen)
 >
@@ -42,6 +42,21 @@ status: active
   (TC1, 29.12.2026):* QRZ-Server = WAF-403 ✔, Dedupe-Key ✔ — Details
   in `test-cases.md` Phase 7. *Testweg:* Watchfolder + Ingest-Variante
   des Corpus (`ingest-smoke`-Muster).
+
+## Sonstiges
+
+☐ **Sparkle Autoupdate**
+  Framework via SPM, EdDSA-Keys, Appcast auf GitHub Pages, ZIP als
+  Release-Asset. Research erledigt (29.12.2026): Free-Account reicht.
+
+☐ **README: Installationsanweisung**
+  Download Link, App in Programme kopieren — für Laien.
+
+☐ **README: RUMlogNG-Konfiguration**
+  UDP-Screenshots; farbige QSOs möglich?
+
+☐ **Design-Doc aufräumen**
+  Zu viel Text, unleserlich — straffen/strukturieren.
 
 ## Pflege
 
