@@ -1,9 +1,15 @@
-<?xml version="1.0" encoding="utf-8"?>
-<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" xmlns:dc="http://purl.org/dc/elements/1.1/">
-  <channel>
-    <title>PT7MS Bridge</title>
-    <link>https://github.com/atremar/pt7ms-log-bridge</link>
-    <description>PT7MS Bridge update feed (Sparkle). No releases published yet.</description>
-    <language>en</language>
-  </channel>
+<?xml version="1.0" standalone="yes"?>
+<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
+    <channel>
+        <title>PT7MSBridge</title>
+        <item>
+            <title>0.9.2</title>
+            <pubDate>Wed, 30 Dec 2026 12:12:19 -0300</pubDate>
+            <sparkle:version>2</sparkle:version>
+            <sparkle:shortVersionString>0.9.2</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <enclosure url="https://github.com/atremar/pt7ms-log-bridge/releases/download/v0.9.2/PT7MSBridge-0.9.2.zip" length="3715635" type="application/octet-stream" sparkle:edSignature="XuhnfjYm1x6OAPz7ke+YhntTedanKT+kT9njqCTUHwTlTnlcxiGGpD//S9Kp1bmOhCYAlYKSBo1ezB0C82FWDQ=="/>
+        </item>
+    </channel>
 </rss>
