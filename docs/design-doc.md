@@ -1,7 +1,7 @@
 ---
 title: DesignDoc — PT7MS Bridge
-version: '1.97'
-timestamp: '2026-12-30T22:24:06-0300'
+version: '1.107'
+timestamp: '2026-12-31T00:00:34-0300'
 type: design-doc
 created: '2026-12-12'
 author: meno
@@ -171,7 +171,7 @@ Stand v1.2 nach Live-Feedback:
   | Bedingung | Icon |
   |---|---|
   | RUMlogNG nicht laufend | rot |
-  | fldigi awaitingPermission | rot |
+  | Automation-Permission fehlt (Target) | rot |
   | fldigi error (z. B. Watch-Verzeichnis fehlt) | rot |
   | UDP-Listener failed (z. B. Port-Konflikt) | rot |
   | QRZ enabled, aber Auth-Halt (kein gültiger Key) | rot |
@@ -180,7 +180,8 @@ Stand v1.2 nach Live-Feedback:
   | sonst — mind. ein Kanal aktiv & gesund | grün |
 - **Popover (transient):** Zeilenliste je Channel (Redesign 22.12.2026, ersetzt
   die Ein-Block-Statusanzeige). Aufbau: Header-Zeile (Punkt + „PT7MS Bridge“ +
-  rechts „RUMlog up/down“) — Trennstrich — je eine Zeile pro Channel mit
+  rechts „RUMlog up/down/permission“ — health-getrieben, 30.12.2026:
+  Permission-Hold = rot statt grün) — Trennstrich — je eine Zeile pro Channel mit
   Status-Kurztext und Statistik inline. Deaktivierte Channels zeigen „off“
   grau, ohne Statistik, die Zeile bleibt sichtbar. Danach „Open Bridge…“ +
   Quit. Keine History, keine Settings, keine Import-Aktionen — die leben im
@@ -204,7 +205,7 @@ Stand v1.2 nach Live-Feedback:
   | Dot | Bedeutung | fldigi (Kurztext) | N1MM UDP | qrz.com | clublog |
   |---|---|---|---|---|---|
   | grün | aktiviert und funktioniert | watching · importing · RUMlog down · waiting | receiving | up | up |
-  | rot | Handlungsbedarf | permission · error | error | auth hold | auth hold |
+  | rot | Handlungsbedarf | error | error | auth hold | auth hold |
   | grau | aus | off, ohne Statistik | off, ohne Statistik | off, ohne Statistik | off, ohne Statistik |
 
   Details: fldigi ist auch bei wartender Quelle (`waitingForSource`, die
@@ -226,9 +227,16 @@ Stand v1.2 nach Live-Feedback:
   Header-Zeile) und versorgt nur den Icon-Resolver. Der Status-Tab-Dot
   im Hauptfenster folgt der Strecken-Sprache (24.12.2026 revertiert):
   rot, wenn das Ingest-Ziel down ist — RUMlogNG nicht laufend = rot
-  wie in der Icon-Tabelle; amber nur fürs Warten auf die Quelle. Im
-  Header steht zusätzlich der „RUMlog up/down“-Kurztext (grün/rot),
-  darunter eine Zeile mit dem Watch-Verzeichnis.
+  wie in der Icon-Tabelle; amber nur fürs Warten auf die Quelle;
+  30.12.2026: Permission-Hold = grün („Waiting“, siehe Permission-
+  Attribution oben). Der „RUMlog up/down“-Kurztext im Header entfiel
+  Der „RUMlog up/down“-Kurztext im Header entfiel
+  (30.12.2026) — er war beim Permission-Hold falsch („up“) und der
+  Zielzustand lebt auf der Target-Seite/im Popover-Kopf; das Watch-
+  Verzeichnis sitzt als Caption inline im Header (analog zum Port bei
+  N1MM UDP, 30.12.2026). State-Texte gekürzt/angegeglicht:
+  „Watching fldigi log“ → „Watching“, „Disabled“ → „off“,
+  Permission-Hold → „Watching“ (grün).
   `NSHostingController.sizingOptions(.preferredContentSize)` lässt den
   Popover mit der Zeilenzahl mitwachsen.
 - **Hauptfenster:** `NavigationSplitView`. Sidebar als explizite Button-Zeilen
@@ -266,9 +274,14 @@ Stand v1.2 nach Live-Feedback:
     ein Endpunkt off ist; sonst schlimmste Endpunkt-Severity
     (`ingestEdgeSeverity`/`broadcastEdgeSeverity`/
     `fanoutEdgeSeverity`, gespeist aus den ChannelHealth-Providern —
-    eine Farb-Mapping-Stelle via `ChannelSeverity.dotColor`). Der
-    RUMlogNG-Knoten zeigt up/down direkt (die Provider-off-Mapping-
-    Regel gilt nur für den Icon-Resolver). Visualisierung first —
+    eine Farb-Mapping-Stelle via `ChannelSeverity.dotColor`). Die
+    Ingest-Kanten sind zusätzlich rot beim Permission-Hold
+    (30.12.2026 — die Route ist blockiert, obwohl beide Endpunkte
+    laufen). Der
+    RUMlogNG-Knoten spiegelt die Target-Health (`rumlogHealth`): up
+    grün, down/permission rot — Statetext identisch zum Popover-Kopf
+    (30.12.2026; vorher nur up/down über `rumlogRunning`, der
+    Permission-Hold zeigte fälschlich „up“). Visualisierung first —
     konfigurierbare Routings erst bei realem Bedarf, keine Änderung
     an der Pipeline. Offen für die geplanten Kanäle (23.12.2026
     geklärt): weitere RX-Quellen links (ADIF-Rückimport, Cabrillo,
@@ -278,7 +291,11 @@ Stand v1.2 nach Live-Feedback:
     Knoten-Positionen sind heute statisch — sobald eine Seite mehr
     als ~3 Knoten hat, werden sie spaltenbasiert berechnet
     ((i+0.5)/n) statt fix gesetzt.
-  - *RX* → „fldigi“ (Status immer sichtbar — inkl. Target/Policy —,
+  - *RX* → „fldigi“ (Status immer sichtbar — kompakt, nur Live-Daten;
+    die statischen Target/Policy-Karten wanderten 30.12.2026 auf die
+    Target-RUMlogNG-Seite (Dedupe statt Doppel-Auslage im
+    immer-sichtbaren Statusblock); UI-Text-Fix: Retry-Angabe 60 s →
+    15 s — die 26.12.2026-Änderung war nie ins UI-Text übernommen —,
     darunter zwei Tabs: *History* (Default) und *Settings*
     (Source/Archive/Import); 25.12.2026; History mit „Clear history…“ —
     Entries raus, Dedupe bleibt — und „Reset all…“ — Voll-Reset:
@@ -342,10 +359,20 @@ Stand v1.2 nach Live-Feedback:
     (`docs/test-cases.md` — der NSOpenPanel-Eingang ist der einzige
     nicht fernsteuerbare Schritt) plus praktischer Zweitnutzen
     (ADIF-Datei in den Ordner werfen = verarbeitet).
-  - *TX* → „RUMlogNG“ (informativ: State, Target, Policy), „qrz.com“ und
+  - *TX* → „RUMlogNG“ (State-Kopfzeile direkt auf der Seite — Muster der
+    anderen Kanalseiten, 30.12.2026; Health-getriebener Statetext
+    „RUMlog up“/„RUMlog down“/„RUMlog permission“ — identisch zum
+    Popover-Kopf, 30.12.2026;
+    Cards Settings (Autostart-Toggle + TCC-Permission-Status) **oben**,
+    Target (nur Identity) **darunter** — 30.12.2026 aus der
+    Settings-Seite hierher, die Card „RUMlogNG“ entfiel dort; die
+    Policy-Karte entfiel vollständig — ihre Zeilen lebten 1:1 auch auf
+    dieser Seite), „qrz.com“ und
     „clublog“ je eine Seite ohne Tabs (keine History-Tabelle, die sie
-    verdiente — 23.12.2026): Status oben (Dot, Zähler, Beschreibung),
-    Settings darunter (opt-in-Toggle, Key-/Token-Feld → Keychain) —
+    verdiente — 23.12.2026): Status oben als Kopfzeilen-Block direkt
+    (Dot, Zähler, Beschreibung — 30.12.2026 ohne Card-Chrome, an die
+    anderen Kanalseiten angeglichen), Settings darunter (opt-in-Toggle,
+    Key-/Token-Feld → Keychain) —
     Troubleshooting in einem Scroll (Halt-Status direkt über dem
     Credential-Feld). Die Bridge-Log-Anzeige (`BridgeLogTailView`,
     Auto-Scroll) lebt einmalig als eigener Sidebar-Punkt
@@ -477,7 +504,9 @@ Stand v1.2 nach Live-Feedback:
      nur gegen ein laufendes Ziel TCC-gegate). Die drei
      Kanal-Badges/-Buttons (fldigi, UDP-In-Ingest, File-In-Ingest)
      sind entfallen; die Engine-States (`awaitingPermission`) bleiben
-     als Failure-Klassifikation.
+     als Failure-Klassifikation. (30.12.2026: der Permission-Status zog
+     mit der Autostart-Option auf die Kanalseite „Target: RUMlogNG“ —
+     die Settings-Seite verlor die Card „RUMlogNG“.)
   2. **Backfill-Bestätigung beim Target-Enable** —
      `pendingBackfillCount(for:)` zählt die Upload-fähigen Rückstände
      (Deleted-Guard-Kandidaten zählen nicht); der Toggle fragt vor dem
@@ -1090,6 +1119,23 @@ RX-Channels ──► Normalize ──► Dedupe ──(Ingest: SaveAdif)──�
   Ingest-Listener irrtümlich auch RUMlogNGs Broadcast-Port, fängt die
   Echo-Regel es ab: QSO bereits im eigenen Store → loggen + ignorieren
   statt neu verarbeiten.
+- **Permission-Hold gehört zum Target, nicht zum RX-Kanal (30.12.2026,
+  Befund Hanspeter-Mac):** `channelHealth` mapping `.awaitingPermission`
+  machte fldigi rot „permission“, während `rumlogHealth` die
+  Permission-Dimension gar nicht kannte (Kopf „RUMlog up“ grün, Seiten-
+  Dot grün). Neu: `rumlogHealth` trägt den Hold als
+  `attention`/„permission“ (neben „down“) → Menübelt-Icon, Popover-Kopf
+  („RUMlog permission“, rot) und RUMlogNG-Seiten-Dot sind rot; fldigi
+  bleibt gesund — grün, „watching“ (auch im Routing-Node, der den
+  Provider direkt liest, und in der Popover-Zeile; Hauptfenster-Dot
+  grün, Statetext „Watching“). Der rote Warn-Button
+  im Popover zog von unter der fldigi-Zeile unter den Kopf
+  (Target-Kontext, Deep-Link bleibt). Geteilter Massstab: „Green means
+  nobody has to do anything — the target state lives in
+  `rumlogHealth`“ gilt jetzt auch für den Permission-Hold. Die Probe
+  loggt Deny-/Grant-Übergänge einmal ins Bridge-Log (30.12.2026 —
+  ein Denial war bisher log-Stumm, solange keine Pendings existieren;
+  die 5-s-Cadence spammt nicht, gesunder Start bleibt stumm).
 - **„Aus ist Aus“ für die Ingest-Retries (30.12.2026):** die automatischen
   Retries der geteilten Ingest-Engine (`UdpIngestEngine`, Instanzen UDP
   In + File In) pausieren, solange der Kanal nicht aktiv ist — UDP In:

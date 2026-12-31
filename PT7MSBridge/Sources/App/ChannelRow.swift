@@ -70,12 +70,14 @@ extension StatusModel {
         switch state {
         case .disabled:
             return .off(.fldigiRX)
-        case .awaitingPermission:
-            // The action lives in the pane's badge button below the row
-            // (opens System Settings), so the row itself carries no text.
-            return ChannelHealth(id: .fldigiRX, severity: .attention,
-                                 stateText: "permission", detailText: nil,
-                                 statsText: fldigiStats, statsFailedText: fldigiFailedSuffix)
+        case .watching, .awaitingPermission:
+            // The permission hold is a TARGET problem — it surfaces red on
+            // `rumlogHealth` (popover header, RUMlogNG page, icon), not on
+            // the receive channel: the row reads "watching" like a healthy
+            // stretch, the pendings show in the stats (decision
+            // 30.12.2026).
+            return .healthy(.fldigiRX, stateText: "watching",
+                            statsText: fldigiStats, statsFailedText: fldigiFailedSuffix)
         case .error:
             return ChannelHealth(id: .fldigiRX, severity: .attention,
                                  stateText: "error", detailText: lastError,
@@ -105,16 +107,23 @@ extension StatusModel {
 
     /// RUMlogNG target health. The target is infrastructure, not a channel:
     /// it has no enabled state and never makes the icon green (otherwise the
-    /// icon could never be gray) — it only raises attention while RUMlogNG
-    /// is not running ("start RUMlogNG" is the action).
+    /// icon could never be gray) — it raises attention while RUMlogNG is not
+    /// running ("start RUMlogNG") AND while the Automation permission is
+    /// missing ("allow the Bridge", 30.12.2026 — the hold used to light the
+    /// fldigi row red instead).
     var rumlogHealth: ChannelHealth {
-        if rumlogRunning {
-            return ChannelHealth(id: .rumlogTarget, severity: .off, stateText: "up",
-                                 detailText: nil, statsText: nil, statsFailedText: nil)
+        if !rumlogRunning {
+            return ChannelHealth(id: .rumlogTarget, severity: .attention, stateText: "down",
+                                 detailText: "RUMlogNG is not running — start it to import",
+                                 statsText: nil, statsFailedText: nil)
         }
-        return ChannelHealth(id: .rumlogTarget, severity: .attention, stateText: "down",
-                             detailText: "RUMlogNG is not running — start it to import",
-                             statsText: nil, statsFailedText: nil)
+        if rumlogAutomationGranted == .some(false) {
+            return ChannelHealth(id: .rumlogTarget, severity: .attention, stateText: "permission",
+                                 detailText: "Automation permission missing — allow PT7MS Bridge to control RUMlogNG (Target: RUMlogNG page)",
+                                 statsText: nil, statsFailedText: nil)
+        }
+        return ChannelHealth(id: .rumlogTarget, severity: .off, stateText: "up",
+                             detailText: nil, statsText: nil, statsFailedText: nil)
     }
 }
 

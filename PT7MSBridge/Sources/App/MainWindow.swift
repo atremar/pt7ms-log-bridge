@@ -8,7 +8,8 @@ import AppKit
 /// plus About/Quit. The N1MM UDP page shows Status and Settings
 /// directly (the hub history lives on the History page); the other
 /// channels show tabs (Status / History / Settings); the fixed TX
-/// target RUMlogNG has an informational page.
+/// target RUMlogNG shows state, target identity and its settings
+/// (autostart opt-in + the Automation permission status).
 /// Sidebar destinations (file scope: the Routing page's clickable nodes
 /// navigate via the same selection).
 enum SidebarItem: String, Hashable {
@@ -258,17 +259,9 @@ private struct SidebarRow: View {
 private struct GeneralSettingsView: View {
     @EnvironmentObject private var settings: SettingsStore
     @EnvironmentObject private var legacy: LegacyAgentStatus
-    @EnvironmentObject private var status: StatusModel
     @EnvironmentObject private var hotkey: GlobalHotkeyController
     @State private var logPathText = ""
     @State private var loginItemState: LoginItemService.State = .off
-
-    private var autostartBinding: Binding<Bool> {
-        Binding(
-            get: { settings.settings.rumlogAutostart },
-            set: { settings.update(settings.settings.with(rumlogAutostart: $0)) }
-        )
-    }
 
     private var hotkeyBinding: Binding<Bool> {
         Binding(
@@ -338,49 +331,6 @@ private struct GeneralSettingsView: View {
                         Text(error)
                             .font(.caption)
                             .foregroundStyle(.red)
-                    }
-                }
-                SettingsCard(title: "RUMlogNG") {
-                    SettingsRow(title: "Start RUMlogNG automatically",
-                                subtitle: "Launches RUMlogNG when it is down. Default off.") {
-                        Toggle("", isOn: autostartBinding).labelsHidden()
-                    }
-                    if status.rumlogRunning {
-                        switch status.rumlogAutomationGranted {
-                        case .some(true):
-                            HStack(spacing: 6) {
-                                Circle()
-                                    .fill(.green)
-                                    .frame(width: 8, height: 8)
-                                Text("RUMlogNG control permission: granted")
-                            }
-                        case .some(false):
-                            VStack(alignment: .leading, spacing: 6) {
-                                HStack(spacing: 6) {
-                                    Circle()
-                                        .fill(.red)
-                                        .frame(width: 8, height: 8)
-                                    Text("RUMlogNG control permission: missing")
-                                }
-                                Text("System Settings → Privacy & Security → Automation → PT7MS Bridge → RUMlogNG.")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                Button("Open System Settings") {
-                                    if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation") {
-                                        NSWorkspace.shared.open(url)
-                                    }
-                                }
-                                .controlSize(.small)
-                            }
-                        case .none:
-                            Text("Checking the RUMlogNG control permission…")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    } else {
-                        Text("RUMlogNG is down — QSOs wait until it runs.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
                     }
                 }
                 SettingsCard(title: "Updates") {
@@ -554,7 +504,7 @@ private struct ChannelSettingsView: View {
             VStack(alignment: .leading, spacing: 20) {
                 SettingsCard(title: "Source") {
                     SettingsRow(title: "Import QSOs from fldigi",
-                                subtitle: "Off is off: the bridge stops watching the fldigi log — no new imports, no retries. Pending records keep waiting in the history; re-enabling resumes watching and retries them within 60 s.") {
+                                subtitle: "Off is off: the bridge stops watching the fldigi log — no new imports, no retries. Pending records keep waiting in the history; re-enabling resumes watching and retries them within 15 s.") {
                         Toggle("", isOn: fldigiEnabledBinding).labelsHidden()
                     }
                     PathField(label: "fldigi ADIF log",
@@ -604,8 +554,10 @@ private struct ChannelSettingsView: View {
     }
 }
 
-/// Status tab: live channel state plus the informational Target/Policy
-/// sections (moved here from Settings, 24.12.2026).
+/// Status tab: live channel state only. The static Target/Policy cards
+/// lived here since 24.12.2026 and moved back out on 30.12.2026 — they
+/// duplicated the "Target: RUMlogNG" page and wasted the always-visible
+/// status area on once-read constants.
 private struct StatusTab: View {
     @EnvironmentObject private var status: StatusModel
     @EnvironmentObject private var settings: SettingsStore
@@ -616,56 +568,44 @@ private struct StatusTab: View {
                 Circle()
                     .fill(status.statusDotColor)
                     .frame(width: 10, height: 10)
-                Text(status.state.rawValue)
+                Text(status.state.displayText)
                     .font(.headline)
-                Text(status.rumlogRunning ? "RUMlog up" : "RUMlog down")
+                Text(settings.settings.fldigiLogPath)
                     .font(.caption)
-                    .foregroundStyle(status.rumlogRunning ? Color.green : Color.red)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
             }
-            Text(settings.settings.fldigiLogPath)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .truncationMode(.middle)
             if let err = status.lastError {
                 Text(err)
                     .font(.callout)
                     .foregroundStyle(.red)
             }
-            HStack(spacing: 6) {
-                Text("\(status.pendingCount, format: .number.grouping(.never)) pending · \(status.importedCount, format: .number.grouping(.never)) imported")
-                    .font(.callout)
-                if status.failedCount > 0 {
-                    Text("· \(status.failedCount, format: .number.grouping(.never)) failed")
-                        .font(.callout)
-                        .foregroundStyle(.red)
-                }
-            }
             // Only actionable while something is unsent: pending records from
             // a blocked import, or failed records that only the manual requeue
-            // picks up again (the 60 s timer ignores them).
-            if status.pendingCount > 0 || status.failedCount > 0 {
-                Button(status.failedCount > 0
-                       ? "\(status.failedCount, format: .number.grouping(.never)) failed — Send pending now"
-                       : "Send pending now") {
-                    NotificationCenter.default.post(name: .init("manualImport"), object: nil)
+            // picks up again (the retry timer ignores them). The button sits
+            // inline, trailing the counts line.
+            HStack(spacing: 8) {
+                HStack(spacing: 6) {
+                    Text("\(status.pendingCount, format: .number.grouping(.never)) pending · \(status.importedCount, format: .number.grouping(.never)) imported")
+                        .font(.callout)
+                    if status.failedCount > 0 {
+                        Text("· \(status.failedCount, format: .number.grouping(.never)) failed")
+                            .font(.callout)
+                            .foregroundStyle(.red)
+                    }
+                }
+                Spacer()
+                if status.pendingCount > 0 || status.failedCount > 0 {
+                    Button(status.failedCount > 0
+                           ? "\(status.failedCount, format: .number.grouping(.never)) failed — Send pending now"
+                           : "Send pending now") {
+                        NotificationCenter.default.post(name: .init("manualImport"), object: nil)
+                    }
                 }
             }
             if let at = status.lastImportAt {
                 Text("Last import: \(at.formatted(date: .abbreviated, time: .standard))")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Divider()
-            SettingsCard(title: "Target") {
-                LabeledContent("Application:", value: "RUMlogNG (de.dl2rum.RUMlogNG)")
-                LabeledContent("Import:", value: "AppleScript SaveAdif")
-            }
-            SettingsCard(title: "Policy") {
-                LabeledContent("RUMlogNG launch:", value: "Opt-in — the Bridge starts it when down (Settings → Startup)")
-                LabeledContent("On import failure:", value: "Records stay pending, retried every 15 s")
-                LabeledContent("Missing automation permission:", value: "Shown in Settings → RUMlogNG; records keep waiting")
-                Text("The bridge only talks to an already running RUMlogNG.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -2027,7 +1967,7 @@ private struct QrzStatusSection: View {
     @State private var keyCallsigns: [String] = []
 
     var body: some View {
-        SettingsCard(title: "Status") {
+        VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
                 Circle()
                     .fill(statusColor)
@@ -2348,7 +2288,7 @@ private struct ClublogStatusSection: View {
     @State private var hasToken = false
 
     var body: some View {
-        SettingsCard(title: "Status") {
+        VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
                 Circle()
                     .fill(statusColor)
@@ -2512,20 +2452,33 @@ private struct ClublogSettingsView: View {
 
 // MARK: - TX target (RUMlogNG, informational)
 
-/// The RUMlogNG TX channel page: fixed target, policy and live state. No
-/// editable settings today — the ingest pipeline is AppleScript-based.
+/// The RUMlogNG TX channel page: live state, the fixed target identity
+/// and the channel settings (autostart opt-in + the Automation
+/// permission status — moved here from the Settings page, 30.12.2026).
 private struct RumlogTargetView: View {
     @EnvironmentObject private var status: StatusModel
+    @EnvironmentObject private var settings: SettingsStore
+
+    private var autostartBinding: Binding<Bool> {
+        Binding(
+            get: { settings.settings.rumlogAutostart },
+            set: { settings.update(settings.settings.with(rumlogAutostart: $0)) }
+        )
+    }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                SettingsCard(title: "State") {
+                // The state header sits directly on the page — the same
+                // pattern as the fldigi / N1MM UDP / UDP In status headers
+                // (no card chrome around the dot + state line).
+                VStack(alignment: .leading, spacing: 12) {
                     HStack(spacing: 8) {
                         Circle()
-                            .fill(status.rumlogRunning ? Color.green : Color.red)
+                            .fill(status.rumlogRunning && status.rumlogAutomationGranted != .some(false)
+                                  ? Color.green : Color.red)
                             .frame(width: 10, height: 10)
-                        Text(status.rumlogRunning ? "RUMlogNG is running" : "RUMlogNG is not running")
+                        Text("RUMlog \(status.rumlogHealth.stateText)")
                             .font(.headline)
                     }
                     HStack(spacing: 6) {
@@ -2538,17 +2491,51 @@ private struct RumlogTargetView: View {
                         }
                     }
                 }
+                SettingsCard(title: "Settings") {
+                    SettingsRow(title: "Start RUMlogNG automatically",
+                                subtitle: "Launches RUMlogNG when it is down. Default off.") {
+                        Toggle("", isOn: autostartBinding).labelsHidden()
+                    }
+                    if status.rumlogRunning {
+                        switch status.rumlogAutomationGranted {
+                        case .some(true):
+                            HStack(spacing: 6) {
+                                Circle()
+                                    .fill(.green)
+                                    .frame(width: 8, height: 8)
+                                Text("RUMlogNG control permission: granted")
+                            }
+                        case .some(false):
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack(spacing: 6) {
+                                    Circle()
+                                        .fill(.red)
+                                        .frame(width: 8, height: 8)
+                                    Text("RUMlogNG control permission: missing")
+                                }
+                                Text("System Settings → Privacy & Security → Automation → PT7MS Bridge → RUMlogNG.")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                Button("Open System Settings") {
+                                    if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation") {
+                                        NSWorkspace.shared.open(url)
+                                    }
+                                }
+                                .controlSize(.small)
+                            }
+                        case .none:
+                            Text("Checking the RUMlogNG control permission…")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    } else {
+                        Text("RUMlogNG is down — QSOs wait until it runs.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
                 SettingsCard(title: "Target") {
                     LabeledContent("Application:", value: "RUMlogNG (de.dl2rum.RUMlogNG)")
-                    LabeledContent("Import:", value: "AppleScript SaveAdif")
-                }
-                SettingsCard(title: "Policy") {
-                    LabeledContent("RUMlogNG launch:", value: "Opt-in — the Bridge starts it when down (Settings → Startup)")
-                    LabeledContent("On import failure:", value: "Records stay pending, retried every 15 s")
-                    LabeledContent("Missing automation permission:", value: "Shown in Settings → RUMlogNG; records keep waiting")
-                    Text("The bridge only talks to an already running RUMlogNG.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
                 }
             }
             .padding(20)

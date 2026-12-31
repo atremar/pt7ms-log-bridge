@@ -74,13 +74,17 @@ struct ChannelHealth: Equatable {
 extension ChannelSeverity {
     /// Severity of the ingest edge (fldigi → RUMlogNG, routing page):
     /// gray when the source is off; otherwise the source severity, red
-    /// when RUMlogNG is down. The target's own provider reports "up" as
-    /// `.off` — that mapping serves the menu bar icon resolver, not
-    /// edges.
+    /// when RUMlogNG is down OR the Automation permission is missing
+    /// (30.12.2026 — the hold blocks every ingest route: the edge is red
+    /// even though both endpoints are up). The target's own provider
+    /// reports "up" as `.off` — that mapping serves the menu bar icon
+    /// resolver, not edges.
     static func ingestEdgeSeverity(source: ChannelSeverity,
-                                    targetRunning: Bool) -> ChannelSeverity {
+                                    targetRunning: Bool,
+                                    permissionMissing: Bool = false) -> ChannelSeverity {
         guard source != .off else { return .off }
-        return targetRunning ? source : .attention
+        if !targetRunning || permissionMissing { return .attention }
+        return source
     }
 
     /// Severity of a fan-out edge (N1MM UDP → cloud target, routing

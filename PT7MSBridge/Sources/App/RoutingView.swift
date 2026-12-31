@@ -51,12 +51,17 @@ struct RoutingView: View {
                                             conflict: conflict.isRunning)
                 let clublog = fanout.clublogHealth(enabled: settings.settings.clublogEnabled,
                                                    conflict: conflict.isRunning)
-                // The hub node shows up/down directly — the target
-                // provider's "up = .off" mapping serves the menu bar icon
-                // resolver, not node dots.
+                // The hub node mirrors the target health: up (green dot),
+                // down or missing Automation permission (red dot). stateText
+                // comes from `rumlogHealth` so the wording matches the
+                // popover header ("up = .off" in the provider serves the
+                // icon resolver; the node maps off → healthy for its dot).
+                let rumlogProvider = status.rumlogHealth
+                let permissionMissing = status.rumlogAutomationGranted == .some(false)
                 let rumlog = ChannelHealth(id: .rumlogTarget,
-                                            severity: status.rumlogRunning ? .healthy : .attention,
-                                            stateText: status.rumlogRunning ? "up" : "down",
+                                            severity: rumlogProvider.severity == .attention
+                                                ? .attention : .healthy,
+                                            stateText: rumlogProvider.stateText,
                                             detailText: nil, statsText: nil, statsFailedText: nil)
 
                 ZStack {
@@ -64,7 +69,8 @@ struct RoutingView: View {
                     RoutingEdge(from: fldigiPos, to: rumlogPos,
                                 color: ChannelSeverity.ingestEdgeSeverity(
                                     source: fldigi.severity,
-                                    targetRunning: status.rumlogRunning).dotColor)
+                                    targetRunning: status.rumlogRunning,
+                                    permissionMissing: permissionMissing).dotColor)
                     RoutingEdge(from: rumlogPos, to: udpPos,
                                 color: ChannelSeverity.broadcastEdgeSeverity(
                                     channel: udp.severity,
@@ -83,7 +89,8 @@ struct RoutingView: View {
                         RoutingEdge(from: udpInPos, to: rumlogPos,
                                     color: ChannelSeverity.ingestEdgeSeverity(
                                         source: udpIn.severity,
-                                        targetRunning: status.rumlogRunning).dotColor)
+                                        targetRunning: status.rumlogRunning,
+                                        permissionMissing: permissionMissing).dotColor)
                     }
                     if udpInRole == .routing {
                         RoutingEdge(from: udpInPos, to: qrzPos,
@@ -105,7 +112,8 @@ struct RoutingView: View {
                         RoutingEdge(from: fileInPos, to: rumlogPos,
                                     color: ChannelSeverity.ingestEdgeSeverity(
                                         source: fileIn.severity,
-                                        targetRunning: status.rumlogRunning).dotColor)
+                                        targetRunning: status.rumlogRunning,
+                                        permissionMissing: permissionMissing).dotColor)
                     }
                     if fileInRole == .compare {
                         RoutingEdge(from: fileInPos, to: qrzPos,

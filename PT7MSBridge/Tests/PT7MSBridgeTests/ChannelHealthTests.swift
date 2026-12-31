@@ -57,13 +57,16 @@ final class ChannelHealthTests: XCTestCase {
         XCTAssertEqual(model.channelHealth.severity, .healthy)
     }
 
-    func testFldigiAwaitingPermissionIsAttention() {
+    func testFldigiAwaitingPermissionIsHealthyOnTheChannel() {
         let model = StatusModel()
         model.state = .awaitingPermission
         let health = model.channelHealth
-        XCTAssertEqual(health.stateText, "permission")
-        XCTAssertEqual(health.severity, .attention)
-        // The action lives in the pane's badge button below the row.
+        // The permission hold belongs to the target (rumlogHealth carries
+        // the red); the receive channel is healthy and watching — popover
+        // row, routing node and status tab all read "watching" (decision
+        // 30.12.2026).
+        XCTAssertEqual(health.stateText, "watching")
+        XCTAssertEqual(health.severity, .healthy)
         XCTAssertNil(health.detailText)
     }
 
@@ -95,6 +98,27 @@ final class ChannelHealthTests: XCTestCase {
         XCTAssertEqual(health.severity, .attention)
         XCTAssertEqual(health.stateText, "down")
         XCTAssertNotNil(health.detailText)
+    }
+
+    func testRumlogTargetPermissionMissingIsAttention() {
+        let model = StatusModel()
+        model.rumlogRunning = true
+        model.rumlogAutomationGranted = false
+        let health = model.rumlogHealth
+        XCTAssertEqual(health.severity, .attention)
+        XCTAssertEqual(health.stateText, "permission")
+        XCTAssertNotNil(health.detailText)
+    }
+
+    func testRumlogTargetPermissionGrantedIsOff() {
+        let model = StatusModel()
+        model.rumlogRunning = true
+        model.rumlogAutomationGranted = true
+        XCTAssertEqual(model.rumlogHealth.severity, .off)
+        XCTAssertEqual(model.rumlogHealth.stateText, "up")
+        // Probing (nil) stays off — no red alarm while the probe runs.
+        model.rumlogAutomationGranted = nil
+        XCTAssertEqual(model.rumlogHealth.severity, .off)
     }
 
     // MARK: - N1MM UDP (FanoutStatusModel.udpHealth)
@@ -250,6 +274,12 @@ final class ChannelHealthTests: XCTestCase {
         XCTAssertEqual(ChannelSeverity.ingestEdgeSeverity(source: .attention, targetRunning: true), .attention)
         // RUMlogNG down: the route needs action (red).
         XCTAssertEqual(ChannelSeverity.ingestEdgeSeverity(source: .healthy, targetRunning: false), .attention)
+        // Permission missing: the route is blocked (red) even though both
+        // endpoints are up.
+        XCTAssertEqual(ChannelSeverity.ingestEdgeSeverity(source: .healthy, targetRunning: true, permissionMissing: true), .attention)
+        XCTAssertEqual(ChannelSeverity.ingestEdgeSeverity(source: .attention, targetRunning: true, permissionMissing: true), .attention)
+        // A gray source stays gray regardless of the permission.
+        XCTAssertEqual(ChannelSeverity.ingestEdgeSeverity(source: .off, targetRunning: true, permissionMissing: true), .off)
     }
 
     func testFanoutEdgeSeverity() {

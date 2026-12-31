@@ -7,15 +7,15 @@ import Combine
 final class StatusModel: ObservableObject {
     static let shared = StatusModel()
 
-    enum EngineState: String {
-        case idle = "Idle"
-        case watching = "Watching fldigi log"
-        case importing = "Importing to RUMlogNG"
-        case awaitingPermission = "Awaiting Automation permission"
-        case waitingForSource = "Waiting for fldigi log"
-        case rumlogNotRunning = "RUMlogNG not running"
-        case disabled = "Disabled"
-        case error = "Error"
+    enum EngineState {
+        case idle
+        case watching
+        case importing
+        case awaitingPermission
+        case waitingForSource
+        case rumlogNotRunning
+        case disabled
+        case error
     }
 
     @Published var state: EngineState = .idle
@@ -52,7 +52,11 @@ final class StatusModel: ObservableObject {
     var statusDotColor: Color {
         switch state {
         case .watching, .importing: return rumlogRunning ? .green : .red
-        case .rumlogNotRunning, .awaitingPermission: return .red
+        case .rumlogNotRunning: return .red
+        // Green: the permission hold is a target problem — it surfaces red
+        // on the RUMlogNG target (popover header, target page, icon). The
+        // fldigi stretch itself is healthy and waiting (30.12.2026).
+        case .awaitingPermission: return .green
         case .error: return .orange
         case .idle, .waitingForSource: return Self.amber
         case .disabled: return .gray
@@ -67,16 +71,25 @@ final class StatusModel: ObservableObject {
         probeAutomationPermission()
     }
 
-    /// The one shared TCC probe (General → RUMlogNG shows the result): it
-    /// runs only while RUMlogNG is up — the `name` query is TCC-gated only
-    /// against a running target — and a missing permission re-probes on
-    /// the 5-s cadence so granting heals without a restart.
+    /// The one shared TCC probe (the Target: RUMlogNG page shows the
+    /// result): it runs only while RUMlogNG is up — the `name` query is
+    /// TCC-gated only against a running target — and a missing permission
+    /// re-probes on the 5-s cadence so granting heals without a restart.
+    /// State transitions are logged once (30.12.2026): a denial is silent
+    /// in the engines when no records are pending, and the log should
+    /// carry the event without spamming the 5-s cadence. The healthy
+    /// startup case (nil → granted) stays silent.
     func probeAutomationPermission() {
         guard rumlogRunning, rumlogAutomationGranted != true, !isProbingPermission else { return }
         isProbingPermission = true
         Task { @MainActor in
             let granted = await RumlogImporter.checkAutomationPermission()
             isProbingPermission = false
+            if granted == false, !(rumlogAutomationGranted == false) {
+                BridgeLog.shared.error("Automation permission missing (denied or prompt timed out).")
+            } else if granted == true, rumlogAutomationGranted == .some(false) {
+                BridgeLog.shared.info("Automation permission granted.")
+            }
             rumlogAutomationGranted = granted
         }
     }
@@ -134,6 +147,24 @@ final class StatusModel: ObservableObject {
         case .error(let msg):
             state = .error
             lastError = msg
+        }
+    }
+}
+
+extension StatusModel.EngineState {
+    /// Headline text for the main-window status tabs. The permission hold
+    /// reads like the healthy states ("Watching") — the hold itself
+    /// surfaces red on the RUMlogNG target (30.12.2026).
+    var displayText: String {
+        switch self {
+        case .idle: return "Idle"
+        case .watching: return "Watching"
+        case .importing: return "Importing to RUMlogNG"
+        case .awaitingPermission: return "Watching"
+        case .waitingForSource: return "Waiting for fldigi log"
+        case .rumlogNotRunning: return "RUMlogNG not running"
+        case .disabled: return "off"
+        case .error: return "Error"
         }
     }
 }
@@ -211,20 +242,21 @@ struct MenuBarView: View {
     var body: some View {
         VStack(spacing: 8) {
             HStack(spacing: 6) {
+                let target = status.rumlogHealth
                 Circle()
-                    .fill(status.rumlogRunning ? Color.green : Color.red)
+                    .fill(target.severity == .attention ? Color.red : Color.green)
                     .frame(width: 10, height: 10)
                     .help("Import target status (RUMlogNG)")
                 Text("PT7MS Bridge")
                     .font(.headline)
                 Spacer()
-                Text(status.rumlogRunning ? "RUMlog up" : "RUMlog down")
+                Text("RUMlog \(target.stateText)")
                     .font(.caption2.weight(.semibold))
-                    .foregroundStyle(status.rumlogRunning ? Color.green : Color.red)
+                    .foregroundStyle(target.severity == .attention ? Color.red : Color.green)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 2)
                     .background(
-                        Capsule().fill((status.rumlogRunning ? Color.green : Color.red).opacity(0.15))
+                        Capsule().fill((target.severity == .attention ? Color.red : Color.green).opacity(0.15))
                     )
             }
             Divider()
@@ -264,15 +296,11 @@ private struct ChannelListPane: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            ChannelRow(data: status.channelHealth)
-            if let err = status.lastError, status.state != .error {
-                Text(err)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            if status.state == .awaitingPermission {
-                // Prominent warning row: a missing TCC permission silently
-                // blocks all imports — the whole row opens System Settings.
+            if status.rumlogRunning && status.rumlogAutomationGranted == .some(false) {
+                // Target warning row: the missing Automation permission
+                // blocks every ingest — the whole row opens System Settings.
+                // Moved here from under the fldigi row (30.12.2026): the
+                // hold belongs to the target, not the receive channel.
                 Button {
                     if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation") {
                         NSWorkspace.shared.open(url)
@@ -287,6 +315,12 @@ private struct ChannelListPane: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+            }
+            ChannelRow(data: status.channelHealth)
+            if let err = status.lastError, status.state != .error {
+                Text(err)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
             if let at = status.lastImportAt {
                 // Compact stamp for the narrow popover row: time-only when
