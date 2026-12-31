@@ -1,7 +1,7 @@
 ---
 title: Backlog — PT7MS Bridge
-version: '1.01'
-timestamp: '2026-12-31T17:03:00-0300'
+version: '1.02'
+timestamp: '2026-12-31T16:24:17-0300'
 type: backlog
 created: '2026-12-12'
 author: meno
@@ -11,7 +11,7 @@ status: active
 
 # Backlog — PT7MS Bridge
 
-> Arbeitsliste, priorisiert — **15 offene Items**. Erledigtes wandert in
+> Arbeitsliste, priorisiert — **13 offene Items**. Erledigtes wandert in
 > die Git-Historie (Hygiene: Abgelöstes wird gelöscht, nicht abgehakt).
 > Status: ☐ offen · ◐ in Arbeit · ✔ erledigt (dann löschen)
 >
@@ -59,16 +59,6 @@ status: active
   `allowLocalEndpointReuse` lässt einen doppelten Bind u. U. still-
   schweigend zu — zwei grüne „listening“-Listener, Datagramme landen
   nur bei einem.
-
-☐ **qrz.com: ERROR loggen bei falschem API-Key** — ein abgelehnter Key
-  soll eine ERROR-Zeile ins Bridge-Log schreiben.
-
-☐ **qrz.com/clublog: Status-Sprache vereinfachen** — grün „Uploading“,
-  rot „Off“ (statt „Enabled — waiting for broadcasts“/„Upload
-  disabled“).
-
-☐ **qrz.com: API-Key sichtbar machen (Eye-Button)** — Reveal-Toggle am
-  Key-Feld.
 
 ☐ **STATION_CALLSIGN fehlt in RUMlogNG — Verhalten klären** — der
   QRZ-Upload wählt Key/Log per STATION_CALLSIGN; fehlt das Feld im

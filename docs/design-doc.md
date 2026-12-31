@@ -1,7 +1,7 @@
 ---
 title: DesignDoc — PT7MS Bridge
-version: '1.108'
-timestamp: '2026-12-31T16:00:36-0300'
+version: '1.109'
+timestamp: '2026-12-31T16:24:17-0300'
 type: design-doc
 created: '2026-12-12'
 author: meno
@@ -207,7 +207,8 @@ siehe „UDP-Listener-Rollen“) und der Ingest für UDP-Quellen läuft über
   versorgt nur den Icon-Resolver. Der Status-Tab-Dot im Hauptfenster
   folgt der Strecken-Sprache: rot, wenn das Ingest-Ziel down ist; amber
   nur fürs Warten auf die Quelle; Permission-Hold = grün „Watching“
-  (30.12.2026). Der „RUMlog up/down“-Kurztext im fldigi-Header entfiel
+  (30.12.2026); Fehler = rot (Orange als Statusfarbe entfällt,
+  31.12.2026). Der „RUMlog up/down“-Kurztext im fldigi-Header entfiel
   (30.12.2026) — er war beim Hold falsch („up“); das Watch-Verzeichnis
   sitzt als Caption inline im Header (analog zum Port bei N1MM UDP).
   State-Texte gekürzt: „Watching“, „off“, Permission-Hold = „Watching“.
@@ -319,7 +320,10 @@ siehe „UDP-Listener-Rollen“) und der Ingest für UDP-Quellen läuft über
     entfiel), „qrz.com“ und „clublog“ je eine Seite ohne Tabs
     (23.12.2026): Status oben als Kopfzeilen-Block direkt (Dot, Zähler,
     Beschreibung — 30.12.2026 ohne Card-Chrome, an die anderen
-    Kanalseiten angeglichen), Settings darunter (opt-in-Toggle,
+    Kanalseiten angeglichen; Status-Sprache vereinfacht 31.12.2026:
+    grün „Uploading“, rot „Off“ — **Orange als Statusfarbe entfällt
+    31.12.2026**, Konflikt/Auth-Halt/Fehler = rot; qrz.com: API-Key per
+    Eye-Button ein-/ausblendbar), Settings darunter (opt-in-Toggle,
     Key-/Token-Feld → Keychain) — Troubleshooting in einem Scroll
     (Halt-Status direkt über dem Credential-Feld). Die Bridge-Log-
     Anzeige (`BridgeLogTailView`, Auto-Scroll) lebt einmalig als

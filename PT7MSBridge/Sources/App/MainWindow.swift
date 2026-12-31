@@ -1999,19 +1999,19 @@ private struct QrzStatusSection: View {
     }
 
     private var statusColor: Color {
-        if !settings.settings.qrzEnabled { return Color(red: 1.0, green: 0.72, blue: 0.0) }
+        if !settings.settings.qrzEnabled { return .red }
         if keyCallsigns.isEmpty { return .red }
-        if conflict.isRunning { return .orange }
-        return fanout.qrzAuthHalted ? .orange : .green
+        if conflict.isRunning { return .red }
+        return fanout.qrzAuthHalted ? .red : .green
     }
 
     private var statusText: String {
-        if !settings.settings.qrzEnabled { return "Upload disabled" }
+        if !settings.settings.qrzEnabled { return "Off" }
         if keyCallsigns.isEmpty { return "API key missing" }
         if conflict.isRunning { return "Uploads waiting \u{2014} QSO Upload Utility is running" }
         return fanout.qrzAuthHalted
             ? "Uploads halted \u{2014} check the API key"
-            : "Enabled \u{2014} waiting for broadcasts"
+            : "Uploading"
     }
 }
 
@@ -2023,6 +2023,8 @@ private struct QrzSettingsView: View {
     @State private var keyText = ""
     @State private var keyCallsigns: [String] = []
     @State private var backfillConfirm: Int?
+    @State private var showKey = false
+    @State private var revealedKeys: Set<String> = []
 
     private var qrzEnabledBinding: Binding<Bool> {
         Binding(
@@ -2093,8 +2095,20 @@ private struct QrzSettingsView: View {
                     TextField("Callsign", text: $callText)
                         .textFieldStyle(.roundedBorder)
                         .frame(maxWidth: 160)
-                    SecureField("API key", text: $keyText)
-                        .textFieldStyle(.roundedBorder)
+                    if showKey {
+                        TextField("API key", text: $keyText)
+                            .textFieldStyle(.roundedBorder)
+                    } else {
+                        SecureField("API key", text: $keyText)
+                            .textFieldStyle(.roundedBorder)
+                    }
+                    Button {
+                        showKey.toggle()
+                    } label: {
+                        Image(systemName: showKey ? "eye.slash" : "eye")
+                    }
+                    .buttonStyle(.plain)
+                    .help(showKey ? "Hide API key" : "Show API key")
                     Button("Save") { saveKey() }
                         .disabled(!inputIsValid)
                 }
@@ -2108,6 +2122,22 @@ private struct QrzSettingsView: View {
                         Label(callsign, systemImage: "lock.checkmark")
                             .font(.callout)
                         Spacer()
+                        if revealedKeys.contains(callsign) {
+                            Text(KeychainStore.loadQRZAPIKey(for: callsign) ?? "—")
+                                .font(.callout)
+                                .textSelection(.enabled)
+                        }
+                        Button {
+                            if revealedKeys.contains(callsign) {
+                                revealedKeys.remove(callsign)
+                            } else {
+                                revealedKeys.insert(callsign)
+                            }
+                        } label: {
+                            Image(systemName: revealedKeys.contains(callsign) ? "eye.slash" : "eye")
+                        }
+                        .buttonStyle(.plain)
+                        .help(revealedKeys.contains(callsign) ? "Hide key" : "Show key")
                         Button("Delete", role: .destructive) {
                             deleteKey(for: callsign)
                         }
@@ -2315,19 +2345,19 @@ private struct ClublogStatusSection: View {
     }
 
     private var statusColor: Color {
-        if !settings.settings.clublogEnabled { return Color(red: 1.0, green: 0.72, blue: 0.0) }
+        if !settings.settings.clublogEnabled { return .red }
         if !hasToken { return .red }
-        if conflict.isRunning { return .orange }
-        return fanout.clublogAuthHalted ? .orange : .green
+        if conflict.isRunning { return .red }
+        return fanout.clublogAuthHalted ? .red : .green
     }
 
     private var statusText: String {
-        if !settings.settings.clublogEnabled { return "Upload disabled" }
+        if !settings.settings.clublogEnabled { return "Off" }
         if !hasToken { return "API token missing" }
         if conflict.isRunning { return "Uploads waiting \u{2014} QSO Upload Utility is running" }
         return fanout.clublogAuthHalted
             ? "Uploads halted \u{2014} check the token"
-            : "Enabled \u{2014} waiting for broadcasts"
+            : "Uploading"
     }
 }
 
@@ -2338,6 +2368,9 @@ private struct ClublogSettingsView: View {
     @State private var tokenText = ""
     @State private var hasToken = false
     @State private var backfillConfirm: Int?
+    @State private var showToken = false
+    @State private var revealStoredToken = false
+    @State private var storedTokenText: String?
 
     private var clublogEnabledBinding: Binding<Bool> {
         Binding(
@@ -2401,18 +2434,57 @@ private struct ClublogSettingsView: View {
             SettingsCard(title: "API token") {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 8) {
-                        SecureField("API token (cl_\u{2026})", text: $tokenText)
-                            .textFieldStyle(.roundedBorder)
+                        if showToken {
+                            TextField("API token (cl_\u{2026})", text: $tokenText)
+                                .textFieldStyle(.roundedBorder)
+                        } else {
+                            SecureField("API token (cl_\u{2026})", text: $tokenText)
+                                .textFieldStyle(.roundedBorder)
+                        }
+                        Button {
+                            showToken.toggle()
+                        } label: {
+                            Image(systemName: showToken ? "eye.slash" : "eye")
+                        }
+                        .buttonStyle(.plain)
+                        .help(showToken ? "Hide API token" : "Show API token")
                         Button("Save") { saveToken() }
                             .disabled(tokenText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
-                    Text(hasToken ? "A token is stored in the Keychain." : "No API token stored.")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                    Button("Delete token", role: .destructive) {
-                        deleteToken()
+                    if hasToken {
+                        HStack(spacing: 8) {
+                            if revealStoredToken, let stored = storedTokenText {
+                                Text(stored)
+                                    .font(.callout)
+                                    .textSelection(.enabled)
+                            } else {
+                                Text("\u{2026}\u{2026}\u{2026}\u{2026}\u{2026}\u{2026}\u{2026}\u{2026}")
+                                    .font(.callout)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Button {
+                                if revealStoredToken {
+                                    revealStoredToken = false
+                                    storedTokenText = nil
+                                } else {
+                                    storedTokenText = KeychainStore.loadClubLogToken()
+                                    revealStoredToken = true
+                                }
+                            } label: {
+                                Image(systemName: revealStoredToken ? "eye.slash" : "eye")
+                            }
+                            .buttonStyle(.plain)
+                            .help(revealStoredToken ? "Hide stored token" : "Show stored token")
+                            Button("Delete token", role: .destructive) {
+                                deleteToken()
+                            }
+                        }
+                    } else {
+                        Text("No API token stored.")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
                     }
-                    .disabled(!hasToken)
                     Text("Create the token on clublog.org under Settings \u{2192} API (a test-mode token works for trying it out: it passes all checks but stores nothing). The token serves every callsign on the account; the QSO's STATION_CALLSIGN selects the log. Tokens live in the macOS Keychain and never in plaintext settings.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -2424,6 +2496,8 @@ private struct ClublogSettingsView: View {
 
     private func refreshToken() {
         hasToken = KeychainStore.hasClubLogToken()
+        revealStoredToken = false
+        storedTokenText = nil
     }
 
     private func saveToken() {

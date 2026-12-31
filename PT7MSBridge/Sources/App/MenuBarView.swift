@@ -57,7 +57,7 @@ final class StatusModel: ObservableObject {
         // on the RUMlogNG target (popover header, target page, icon). The
         // fldigi stretch itself is healthy and waiting (30.12.2026).
         case .awaitingPermission: return .green
-        case .error: return .orange
+        case .error: return .red
         case .idle, .waitingForSource: return Self.amber
         case .disabled: return .gray
         }
