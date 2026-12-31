@@ -63,6 +63,7 @@
 		D6F5F0111A1010A9DC493A38 /* AdifRecord.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79AD25A675591A70640C5BAE /* AdifRecord.swift */; };
 		D994CFBBC101698AF6F17EAA /* FileInChannelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BEFA7456A6EA9EDF28CD4B3 /* FileInChannelTests.swift */; };
 		DE02CC7627A0BA22A8BE147E /* BridgeLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F2115AA8D86BE53005F51DA /* BridgeLog.swift */; };
+		E077B0D457CA5FFF349A6FF8 /* RumlogNGIngestTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C2E304DD043506CBAB69BAC /* RumlogNGIngestTests.swift */; };
 		E5E56C156BADB30F756814B1 /* AdifFormatParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE6BF3CEFC3E1764C1EE7205 /* AdifFormatParser.swift */; };
 		E8407C8274702A772D9CB892 /* FldigiChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10FB7634733C61B54D92E839 /* FldigiChannel.swift */; };
 		F0293DDC9ED5F7A910730443 /* FanoutStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 03B8492E6E9F8C54C89C374F /* FanoutStore.swift */; };
@@ -107,6 +108,7 @@
 		35DDC20381B648EBF0CF116A /* MainWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainWindow.swift; sourceTree = "<group>"; };
 		389E26D6CE225E21A554174A /* SequencedTXQueueTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SequencedTXQueueTests.swift; sourceTree = "<group>"; };
 		4726A64EC8EEE11D425FAEEB /* Store.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Store.swift; sourceTree = "<group>"; };
+		4C2E304DD043506CBAB69BAC /* RumlogNGIngestTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RumlogNGIngestTests.swift; sourceTree = "<group>"; };
 		50A3A3D9570CDA5DC5D39741 /* SettingsStoreWatcherTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsStoreWatcherTests.swift; sourceTree = "<group>"; };
 		55C39D5D6133BA2C780E4F7B /* FileInWatchfolderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileInWatchfolderTests.swift; sourceTree = "<group>"; };
 		572F59EA60FFDB4AB38F2B3C /* SettingsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsStore.swift; sourceTree = "<group>"; };
@@ -227,6 +229,7 @@
 				FAC38FEB63A984AE29C5E6DA /* QrzLogbookTXTests.swift */,
 				CBF611C191ACEE91E3BEE5E6 /* QrzResponseParserTests.swift */,
 				D22F9BC720B59D59939DECBF /* QsoUploadUtilityMonitorTests.swift */,
+				4C2E304DD043506CBAB69BAC /* RumlogNGIngestTests.swift */,
 				389E26D6CE225E21A554174A /* SequencedTXQueueTests.swift */,
 				50A3A3D9570CDA5DC5D39741 /* SettingsStoreWatcherTests.swift */,
 				FEE2587DBA8DF9026112A6D6 /* StoreTests.swift */,
@@ -457,6 +460,7 @@
 				083D15D00E7CBF65E9D16520 /* QrzLogbookTXTests.swift in Sources */,
 				114457EC0B2A8E613F445BD1 /* QrzResponseParserTests.swift in Sources */,
 				FB18C736FC2A27C272DCFA65 /* QsoUploadUtilityMonitorTests.swift in Sources */,
+				E077B0D457CA5FFF349A6FF8 /* RumlogNGIngestTests.swift in Sources */,
 				122B74DACE1F89E0FF53EF94 /* SequencedTXQueueTests.swift in Sources */,
 				3F687B80B1C4EC424940C123 /* SettingsStoreWatcherTests.swift in Sources */,
 				B77FD32D73F2A69D952FC21B /* StoreTests.swift in Sources */,

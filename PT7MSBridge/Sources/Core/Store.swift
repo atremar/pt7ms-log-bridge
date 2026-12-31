@@ -100,6 +100,13 @@ struct AppSettings: Codable, Equatable {
     /// the toggle is the only configuration. On by default (the feature
     /// is the point); switch it off if another tool owns ⌃⌥B.
     var hotkeyEnabled: Bool
+    /// RUMlogNG colorcode for SaveAdif-imported QSOs (design doc
+    /// "Colorcode", 31.12.2026): 0 = off (no field sent — RL's default
+    /// rendering), 1–9 = one of RL's nine QSO colors. The rows for
+    /// Bridge-imported QSOs are then visible at a glance in RL's log
+    /// table. Global for all ingest paths (fldigi, File In, UDP In) —
+    /// the semantic is "imported via the Bridge", not the source channel.
+    var rumlogColorcode: Int
     /// Auto-update check (design doc "Auto-Update (Sparkle 2)",
     /// 30.12.2026): when on, the Bridge checks the Sparkle appcast about
     /// once a day and offers the download. Off by default — the only new
@@ -129,6 +136,7 @@ struct AppSettings: Codable, Equatable {
         fileInWatchfolderEnabled: false,
         hotkeyEnabled: true,
         updateCheckEnabled: false,
+        rumlogColorcode: 0,
         adifUdpEnabled: false,
         adifUdpPort: 2333,
         adifUdpArchiveEnabled: false,
@@ -148,6 +156,7 @@ struct AppSettings: Codable, Equatable {
          fileInWatchfolderEnabled: Bool = false,
          hotkeyEnabled: Bool = true,
          updateCheckEnabled: Bool = false,
+         rumlogColorcode: Int = 0,
          adifUdpEnabled: Bool = false, adifUdpPort: Int = 2333,
          adifUdpArchiveEnabled: Bool = false,
          adifUdpArchivePath: String = "~/Documents/PT7MSbridge/archive/udp-in",
@@ -177,6 +186,7 @@ struct AppSettings: Codable, Equatable {
         self.fileInWatchfolderEnabled = fileInWatchfolderEnabled
         self.hotkeyEnabled = hotkeyEnabled
         self.updateCheckEnabled = updateCheckEnabled
+        self.rumlogColorcode = rumlogColorcode
     }
 
     /// Legacy archive-directory defaults from before the 24.12.2026 rename
@@ -260,6 +270,8 @@ struct AppSettings: Codable, Equatable {
             ?? AppSettings.default.hotkeyEnabled
         updateCheckEnabled = try container.decodeIfPresent(Bool.self, forKey: .updateCheckEnabled)
             ?? AppSettings.default.updateCheckEnabled
+        rumlogColorcode = try container.decodeIfPresent(Int.self, forKey: .rumlogColorcode)
+            ?? AppSettings.default.rumlogColorcode
     }
 
     func with(archiveIngest: Bool? = nil, udpArchiveEnabled: Bool? = nil,
@@ -279,7 +291,8 @@ struct AppSettings: Codable, Equatable {
               fileInCompareTargets: Set<String>? = nil,
               fileInWatchfolderEnabled: Bool? = nil,
               hotkeyEnabled: Bool? = nil,
-              updateCheckEnabled: Bool? = nil) -> AppSettings {
+              updateCheckEnabled: Bool? = nil,
+              rumlogColorcode: Int? = nil) -> AppSettings {
         AppSettings(
             archiveIngest: archiveIngest ?? self.archiveIngest,
             udpArchiveEnabled: udpArchiveEnabled ?? self.udpArchiveEnabled,
@@ -301,6 +314,7 @@ struct AppSettings: Codable, Equatable {
             fileInWatchfolderEnabled: fileInWatchfolderEnabled ?? self.fileInWatchfolderEnabled,
             hotkeyEnabled: hotkeyEnabled ?? self.hotkeyEnabled,
             updateCheckEnabled: updateCheckEnabled ?? self.updateCheckEnabled,
+            rumlogColorcode: rumlogColorcode ?? self.rumlogColorcode,
             adifUdpEnabled: adifUdpEnabled ?? self.adifUdpEnabled,
             adifUdpPort: adifUdpPort ?? self.adifUdpPort,
             adifUdpArchiveEnabled: adifUdpArchiveEnabled ?? self.adifUdpArchiveEnabled,
@@ -361,6 +375,7 @@ struct AppSettings: Codable, Equatable {
         if fileInWatchfolderEnabled != other.fileInWatchfolderEnabled { keys.append("fileInWatchfolderEnabled") }
         if hotkeyEnabled != other.hotkeyEnabled { keys.append("hotkeyEnabled") }
         if updateCheckEnabled != other.updateCheckEnabled { keys.append("updateCheckEnabled") }
+        if rumlogColorcode != other.rumlogColorcode { keys.append("rumlogColorcode") }
         return keys
     }
 }

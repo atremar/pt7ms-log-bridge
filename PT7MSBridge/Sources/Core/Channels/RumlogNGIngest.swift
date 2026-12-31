@@ -3,9 +3,25 @@ import Foundation
 /// Ingest TX: pushes records into RUMlogNG via the official SaveAdif scripting
 /// command. The AppleScript executes off the main actor (WP-3 / C-03); errors
 /// bubble to the hub, which decides on pending/failed marking and TCC handling.
+@MainActor
 struct RumlogNGIngest {
     func send(_ records: [AdifRecord]) async throws {
-        try await RumlogImporter.saveAdif(records.map(\.adifText).joined())
+        let colorcode = SettingsStore.shared.settings.rumlogColorcode
+        let adif = Self.injectColorcode(records.map(\.adifText).joined(), colorcode)
+        try await RumlogImporter.saveAdif(adif)
+    }
+
+    /// Appends the RUMlogNG colorcode field inside every record (before
+    /// `<EOR>`) when a color is configured (1–9); 0 leaves the ADIF
+    /// untouched (RL's default rendering). The adifText uses uppercase
+    /// `<EOR>` — the injection targets that exact spelling. Live-verified
+    /// round-trip 31.12.2026 (research/rumlogng-readadif-fields.md,
+    /// Abschnitt Colorcode).
+    static func injectColorcode(_ adif: String, _ colorcode: Int) -> String {
+        guard colorcode != 0 else { return adif }
+        return adif.replacingOccurrences(
+            of: "<EOR>",
+            with: "<app_rumlog_colorcode:1>\(colorcode) <EOR>")
     }
 }
 

@@ -2539,6 +2539,50 @@ private struct ClublogSettingsView: View {
 /// The RUMlogNG TX channel page: live state, the fixed target identity
 /// and the channel settings (autostart opt-in + the Automation
 /// permission status — moved here from the Settings page, 30.12.2026).
+/// RL's colorcode → row color, as measured on meno's display
+/// (research/rumlogng-readadif-fields.md, 31.12.2026). The picker
+/// swatches render through the same display pipeline as RL's rows, so
+/// the picked color matches what RL shows. Keys are sRGB hex values
+/// (0xRRGGBB) — the swatch builder takes them directly.
+private let rumlogColorcodeHex: [Int: Int] = [
+    1: 0x4c3e35,
+    2: 0x2a486d,
+    3: 0x532559,
+    4: 0x6b286a,
+    5: 0x296262,
+    6: 0x325838,
+    7: 0x625222,
+    8: 0x6a472c,
+    9: 0x632828,
+]
+
+/// A 12×12 solid-color swatch bitmap — Images render reliably in macOS
+/// menu items, shapes don't (the colorcode picker needed this). The
+/// hex values are sRGB definitions (measured on meno's display), so
+/// the components go straight into sRGB — routing them through
+/// NSColor(Color) would reinterpret them as linear RGB and darken
+/// everything (the "kackbraun bis schwarz" finding, 31.12.2026).
+private func colorSwatchNSImage(_ hex: Int) -> NSImage {
+    let size = NSSize(width: 12, height: 12)
+    // Explicit sRGB CGImage: lockFocus/NSBitmapImageRep default to a
+    // generic colorspace and the menu render pipeline then misinterprets
+    // the values (the "dunkle Quadrate mit Nuancen" finding — a gamma
+    // mismatch, dark values collapse toward black).
+    let r = CGFloat((hex >> 16) & 0xFF) / 255.0
+    let g = CGFloat((hex >> 8) & 0xFF) / 255.0
+    let b = CGFloat(hex & 0xFF) / 255.0
+    let cs = CGColorSpace(name: CGColorSpace.sRGB)!
+    let ctx = CGContext(data: nil, width: 12, height: 12, bitsPerComponent: 8,
+                        bytesPerRow: 0, space: cs,
+                        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    ctx.setFillColor(CGColor(colorSpace: cs, components: [r, g, b, 1])!)
+    ctx.fill(CGRect(x: 0, y: 0, width: 12, height: 12))
+    let cg = ctx.makeImage()!
+    let image = NSImage(cgImage: cg, size: size)
+    image.isTemplate = false
+    return image
+}
+
 private struct RumlogTargetView: View {
     @EnvironmentObject private var status: StatusModel
     @EnvironmentObject private var settings: SettingsStore
@@ -2547,6 +2591,13 @@ private struct RumlogTargetView: View {
         Binding(
             get: { settings.settings.rumlogAutostart },
             set: { settings.update(settings.settings.with(rumlogAutostart: $0)) }
+        )
+    }
+
+    private var colorcodeBinding: Binding<Int> {
+        Binding(
+            get: { settings.settings.rumlogColorcode },
+            set: { settings.update(settings.settings.with(rumlogColorcode: $0)) }
         )
     }
 
@@ -2579,6 +2630,21 @@ private struct RumlogTargetView: View {
                     SettingsRow(title: "Start RUMlogNG automatically",
                                 subtitle: "Launches RUMlogNG when it is down. Default off.") {
                         Toggle("", isOn: autostartBinding).labelsHidden()
+                    }
+                    SettingsRow(title: "Colorcode for imported QSOs",
+                                subtitle: "RL colors QSO rows by their color code — the Bridge adds the code to every QSO it imports. Default off.") {
+                        Picker("", selection: colorcodeBinding) {
+                            Text("Off").tag(0)
+                            ForEach(1...9, id: \.self) { code in
+                                Label {
+                                    Text("Color \(code)")
+                                } icon: {
+                                    Image(nsImage: colorSwatchNSImage(rumlogColorcodeHex[code] ?? 0x888888))
+                                }
+                                .tag(code)
+                            }
+                        }
+                        .labelsHidden()
                     }
                     if status.rumlogRunning {
                         switch status.rumlogAutomationGranted {

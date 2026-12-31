@@ -1,7 +1,7 @@
 ---
 title: Backlog — PT7MS Bridge
-version: '1.05'
-timestamp: '2026-12-31T17:08:57-0300'
+version: '1.06'
+timestamp: '2026-12-31T18:34:47-0300'
 type: backlog
 created: '2026-12-12'
 author: meno
@@ -11,7 +11,7 @@ status: active
 
 # Backlog — PT7MS Bridge
 
-> Arbeitsliste, priorisiert — **10 offene Items**. Erledigtes wandert in
+> Arbeitsliste, priorisiert — **11 offene Items**. Erledigtes wandert in
 > die Git-Historie (Hygiene: Abgelöstes wird gelöscht, nicht abgehakt).
 > Status: ☐ offen · ◐ in Arbeit · ✔ erledigt (dann löschen)
 >
@@ -28,7 +28,7 @@ status: active
   RUMlogNG-ADIF-Export als Fan-out-Quelle: Re-Upload des Bestands an
   die aktivierten Cloud-TX — Server-Dedupe macht es idempotent, die
   Antworten sind der Report. Club Log via Batch (live), QRZ via
-  INSERT-Schleife. *Offen:* UI-Ort (File-In-Rolle vs. eigener
+  INSERT-Schleife.   *Offen:* UI-Ort (File-In-Rolle vs. eigener
   Abgleich-Eingang). Kein freies RX→Cloud-Routing (design-doc
   „ADIF-Rollen“).
 
@@ -49,13 +49,26 @@ status: active
   Download Link, App in Programme kopieren — für Laien.
 
 ☐ **README: RUMlogNG-Konfiguration**
-  UDP-Screenshots; farbige QSOs möglich? **STATION_CALLSIGN-Pflicht**:
+  UDP-Screenshots; farbige QSOs möglich? 
+
+  **README: STATION_CALLSIGN-Pflicht**:
   taucht „NO STATION_CALLSIGN“ auf, ist „My callsign“ in RL
   (Preferences → General) nicht konfiguriert — eintragen + **RL-
   Neustart**, dann tragen neue Broadcasts das Feld; README-Abschnitt
   mit Screenshot der RL-Preferences (im UDP-In-Kapitel).
-  
-  
+
+☐ **Colorcode: Swatch-Picker zeigt Farben falsch** — ◐-Stand: die
+  Funktionalität ist fertig und getestet (Settings-Feld
+  `rumlogColorcode`, SaveAdif-Injektion vor jedem `<EOR>`,
+  Round-Trip live bestätigt, 2 Tests; Picker „Off/Color 1–9“ auf der
+  Target: RUMlogNG-Seite). **Offen: die farbigen Rechtecke im Menü
+  rendern abgedunkelt** („kackbraun bis schwarz, Nuancen sichtbar“) —
+  drei Versuche ohne Erfolg: NSColor(Color)-Brücke (linear/sRGB-
+  Missverständnis), isTemplate=false (Menü-Tint), explizites sRGB-
+  CGImage. Vermutung: die macOS-Menü-Renderpipeline tintet Menü-Icons
+  selbst. Auswege: Text-only-Picker mit Hex im Label, oder Swatches
+  außerhalb des Menüs (Farbfeld-Reihe in der Settings-Row). Der
+  Colorcode selbst funktioniert — nur die Picker-Darstellung hakt.
 
 ☐ **UI: Bridge-Icon zur Geltung bringen** — (Klärung: App-Icon oder
   Menübelt-Icon?)

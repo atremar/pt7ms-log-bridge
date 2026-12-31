@@ -1,7 +1,7 @@
 ---
 title: DesignDoc — PT7MS Bridge
-version: '1.111'
-timestamp: '2026-12-31T17:17:11-0300'
+version: '1.112'
+timestamp: '2026-12-31T18:07:48-0300'
 type: design-doc
 created: '2026-12-12'
 author: meno
@@ -323,7 +323,11 @@ siehe „UDP-Listener-Rollen“) und der Ingest für UDP-Quellen läuft über
   - *TX* → „RUMlogNG“ (State-Kopfzeile direkt auf der Seite — Muster
     der anderen Kanalseiten; Health-getriebener Statetext „RUMlog
     up“/„RUMlog down“/„RUMlog permission“ — identisch zum Popover-Kopf;
-    Cards Settings (Autostart-Toggle + TCC-Permission-Status) oben,
+    Cards Settings (Autostart-Toggle + TCC-Permission-Status +
+    Colorcode-Picker für importierte QSOs — 31.12.2026: 0 = aus,
+    1–9 = eine der neun RL-Zeilenfarben, SaveAdif hängt
+    `<app_rumlog_colorcode:n>` an jeden Record; SaveAdif-Round-Trip
+    und Farbtabelle: research/rumlogng-readadif-fields.md) oben,
     Target (nur Identity) darunter; 30.12.2026 aus der Settings-Seite
     hierher, die Card „RUMlogNG“ entfiel dort; die Policy-Karte
     entfiel), „qrz.com“ und „clublog“ je eine Seite ohne Tabs
