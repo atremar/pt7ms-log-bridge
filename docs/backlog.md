@@ -1,7 +1,7 @@
 ---
 title: Backlog — PT7MS Bridge
-version: '0.94'
-timestamp: '2026-12-30T12:05:00-0300'
+version: '0.95'
+timestamp: '2026-12-31T00:53:10-0300'
 type: backlog
 created: '2026-12-12'
 author: meno
@@ -11,7 +11,7 @@ status: active
 
 # Backlog — PT7MS Bridge
 
-> Arbeitsliste, priorisiert — **7 offene Items**. Erledigtes wandert in
+> Arbeitsliste, priorisiert — **8 offene Items**. Erledigtes wandert in
 > die Git-Historie (Hygiene: Abgelöstes wird gelöscht, nicht abgehakt).
 > Status: ☐ offen · ◐ in Arbeit · ✔ erledigt (dann löschen)
 >
@@ -50,6 +50,10 @@ status: active
 
 ☐ **README: RUMlogNG-Konfiguration**
   UDP-Screenshots; farbige QSOs möglich?
+
+☐ **About-Seite: Sponsor-Link**
+  GitHub-Sponsorship neben dem GitHub-Link (Sponsors-Profil ist
+  aktiv, FUNDING.yml liegt auf main).
 
 ☐ **Design-Doc aufräumen**
   Zu viel Text, unleserlich — straffen/strukturieren.
