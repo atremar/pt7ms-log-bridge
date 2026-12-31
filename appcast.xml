@@ -3,13 +3,13 @@
     <channel>
         <title>PT7MSBridge</title>
         <item>
-            <title>0.9.2</title>
-            <pubDate>Wed, 30 Dec 2026 12:12:19 -0300</pubDate>
-            <sparkle:version>2</sparkle:version>
-            <sparkle:shortVersionString>0.9.2</sparkle:shortVersionString>
+            <title>0.9.3</title>
+            <pubDate>Thu, 31 Dec 2026 00:15:05 -0300</pubDate>
+            <sparkle:version>3</sparkle:version>
+            <sparkle:shortVersionString>0.9.3</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <enclosure url="https://github.com/atremar/pt7ms-log-bridge/releases/download/v0.9.2/PT7MSBridge-0.9.2.zip" length="3715635" type="application/octet-stream" sparkle:edSignature="XuhnfjYm1x6OAPz7ke+YhntTedanKT+kT9njqCTUHwTlTnlcxiGGpD//S9Kp1bmOhCYAlYKSBo1ezB0C82FWDQ=="/>
+            <enclosure url="https://github.com/atremar/pt7ms-log-bridge/releases/download/v0.9.3/PT7MSBridge-0.9.3.zip" length="3717143" type="application/octet-stream" sparkle:edSignature="ofcV2tapBgqcXRJIszoKwlAGeHYEinn4fjPakdl+y9+MmVfDjO5iwg0t17yIx9FLoKbGJfiH9T4UZdFJfGH5CQ=="/>
         </item>
     </channel>
 </rss>
