@@ -1050,6 +1050,11 @@ private struct UdpSettingsView: View {
                     Text("Applied on Return. Default \(AppSettings.default.udpPort, format: .number.grouping(.never)) (N1MM convention) — RUMlogNG and MacLoggerDX share it.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                    if settings.settings.udpPort == settings.settings.adifUdpPort {
+                        Text("Port conflict: UDP In (the second listener) uses the same port — only one listener can own a port. Change one of the two.")
+                            .font(.caption)
+                            .foregroundStyle(.red)
+                    }
                 }
             }
             SettingsCard(title: "Archive") {
@@ -1409,6 +1414,11 @@ private struct AdifUdpSettingsView: View {
                     Text("Applied on Return. Default \(AppSettings.default.adifUdpPort, format: .number.grouping(.never)) (WSJT-X Secondary UDP Server convention) — set your logger's UDP output to this port.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                    if settings.settings.udpPort == settings.settings.adifUdpPort {
+                        Text("Port conflict: the N1MM UDP listener uses the same port — only one listener can own a port. Change one of the two.")
+                            .font(.caption)
+                            .foregroundStyle(.red)
+                    }
                 }
             }
             SettingsCard(title: "Archive") {

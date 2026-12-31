@@ -1,7 +1,7 @@
 ---
 title: Backlog — PT7MS Bridge
-version: '1.02'
-timestamp: '2026-12-31T16:24:17-0300'
+version: '1.04'
+timestamp: '2026-12-31T17:03:02-0300'
 type: backlog
 created: '2026-12-12'
 author: meno
@@ -11,7 +11,7 @@ status: active
 
 # Backlog — PT7MS Bridge
 
-> Arbeitsliste, priorisiert — **13 offene Items**. Erledigtes wandert in
+> Arbeitsliste, priorisiert — **10 offene Items**. Erledigtes wandert in
 > die Git-Historie (Hygiene: Abgelöstes wird gelöscht, nicht abgehakt).
 > Status: ☐ offen · ◐ in Arbeit · ✔ erledigt (dann löschen)
 >
@@ -52,18 +52,6 @@ status: active
   UDP-Settings-Screenshots; farbige QSOs möglich?
   
   
-
-☐ **Settings: Port-Kollision verhindern** — gleiche Port-Konfiguration
-  für N1MM UDP und UDP In in den Settings abfangen (rote Caption bei
-  Gleichheit, Muster: Hotkey-Konflikt-Anzeige). Hintergrund:
-  `allowLocalEndpointReuse` lässt einen doppelten Bind u. U. still-
-  schweigend zu — zwei grüne „listening“-Listener, Datagramme landen
-  nur bei einem.
-
-☐ **STATION_CALLSIGN fehlt in RUMlogNG — Verhalten klären** — der
-  QRZ-Upload wählt Key/Log per STATION_CALLSIGN; fehlt das Feld im
-  Broadcast, hält die Queue (design-doc „Credentials“). Klären:
-  sichtbarer Hinweis in der UI? Verhalten live verifizieren?
 
 ☐ **UI: Bridge-Icon zur Geltung bringen** — (Klärung: App-Icon oder
   Menübelt-Icon?)

@@ -1,7 +1,7 @@
 ---
 title: DesignDoc — PT7MS Bridge
-version: '1.109'
-timestamp: '2026-12-31T16:24:17-0300'
+version: '1.110'
+timestamp: '2026-12-31T16:40:20-0300'
 type: design-doc
 created: '2026-12-12'
 author: meno
@@ -150,7 +150,10 @@ siehe „UDP-Listener-Rollen“) und der Ingest für UDP-Quellen läuft über
   Settings-Card. Der Window-Content capturiert `openWindow` in den
   Controller (ein geschlossenes Fenster braucht `openWindow` zur
   Rückkehr). Doku: README „Also included“ + Popover-Hint am
-  Open-Bridge-Button.
+  Open-Bridge-Button. Der Open-Button zeigt den Hotkey als native
+  SwiftUI-KeyboardShortcut-Kapsel am trailing Edge (31.12.2026 —
+  vorher handgeschriebener Präfix „⌃⌥B Open…“; konditionell über das
+  optionale Overload, nur bei aktiviertem Hotkey).
 - **Menu-Bar-Icon:** nur Farbzustand — glanceable. Gesamtzustand über
   alle Channels (22.12.2026): dreifarbig — rot = Fehler mit
   Handlungsbedarf, grün = mind. ein Kanal aktiv und gesund, grau =
@@ -280,7 +283,10 @@ siehe „UDP-Listener-Rollen“) und der Ingest für UDP-Quellen läuft über
     Datagramm-Liste (Zeit, Größe, Format, Call bzw. Counts —
     in-memory, Tail 50; 26.12.2026)) und *Settings* mit Mode-Picker
     (Beobachtung/Ingest/Routing, wirksam ohne Neustart), Listener-
-    Toggle, Port und Raw-Archive; und „File In“ (**eine Seite ohne
+    Toggle, Port und Raw-Archive; beide Port-Settings zeigen eine rote
+    Kollisions-Caption, wenn N1MM UDP und UDP In denselben Port
+    konfiguriert haben (31.12.2026 — `allowLocalEndpointReuse` lässt
+    einen doppelten Bind stillschweigend zu); und „File In“ (**eine Seite ohne
     Tabs, 26.12.2026** — Status, Mode-Picker, Logbuch-Auswahl und
     Ergebnisse untereinander): Status (Mode, Datei, Record-Count,
     Check- bzw. Ingest-Zähler, File-Picker („Import ADIF file…“) oben

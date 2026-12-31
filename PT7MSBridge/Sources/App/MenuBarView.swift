@@ -263,14 +263,16 @@ struct MenuBarView: View {
             ChannelListPane()
             Divider()
             HStack {
-                Button(settings.settings.hotkeyEnabled ? "⌃⌥B Open…" : "Open…") {
-                    NSApp.activate(ignoringOtherApps: true)
-                    openWindow(id: "main")
+                if settings.settings.hotkeyEnabled {
+                    Button("Open…", action: openMain)
+                        .buttonStyle(.borderedProminent)
+                        .keyboardShortcut("b", modifiers: [.control, .option])
+                        .help("Global hotkey: ⌃⌥B (toggle in Settings)")
+                } else {
+                    Button("Open…", action: openMain)
+                        .buttonStyle(.borderedProminent)
+                        .help("The global hotkey is off (toggle in Settings)")
                 }
-                .buttonStyle(.borderedProminent)
-                .help(settings.settings.hotkeyEnabled
-                      ? "Global hotkey: ⌃⌥B (toggle in Settings)"
-                      : "The global hotkey is off (toggle in Settings)")
                 Spacer()
                 Button("Quit") { NSApplication.shared.terminate(nil) }
                     .keyboardShortcut("q")
@@ -280,6 +282,11 @@ struct MenuBarView: View {
         .padding(12)
         .frame(width: 300)
         .onAppear { status.refreshTargetStatus() }
+    }
+
+    private func openMain() {
+        NSApp.activate(ignoringOtherApps: true)
+        openWindow(id: "main")
     }
 }
 
