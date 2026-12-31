@@ -1,7 +1,7 @@
 ---
 title: DesignDoc — PT7MS Bridge
-version: '1.107'
-timestamp: '2026-12-31T00:00:34-0300'
+version: '1.108'
+timestamp: '2026-12-31T16:00:36-0300'
 type: design-doc
 created: '2026-12-12'
 author: meno
@@ -117,56 +117,46 @@ siehe „UDP-Listener-Rollen“) und der Ingest für UDP-Quellen läuft über
 
 ### UI-Architektur
 
-Entscheidung vom 13.12.2026 (Vorbereitung auf Multi-Routing, WSJT-X/UDP);
-Stand v1.2 nach Live-Feedback:
-
-- **Design-Sprache „System Settings“ für Settings-Seiten und Sidebar (28.12.2026):**
-  die Settings-Seiten im Hauptfenster erhalten die macOS-System-Settings-Anatomie:
-  Gruppen als Section-Cards (14 pt-Ecken, subtile Füllung — dark 3,5 % weiß /
-  light 2,5 % schwarz —, 0,5 pt Hairline-Border, Hairline-Divider zwischen den
-  Zeilen) und Zeilen als „Titel + Subtitle links, Accessory (Toggle/Picker/
-  Button) rechts“ — die bisherigen Captions unter den Controls wandern in die
-  Subtitles. Bausteine in `SettingsUI.swift` (`SettingsCard`, `SettingsRow`);
-  migriert werden alle `settingsSection`-Aufrufstellen (Settings, fldigi,
-  N1MM UDP, UDP In, File In, qrz.com, Clublog, Status-Tab Target/Policy,
-  RUMlogNG-Target). Die Sidebar bekommt Gradient-Icon-Badges (weißes SF Symbol
-  auf abgerundetem Verlaufsquadrat, Farbmapping je Eintrag: Routing blau,
-  Settings grau, Log slate, History orange, fldigi grün, N1MM UDP türkis,
-  UDP In violett, File In indigo, RUMlogNG braun, qrz.com blau, Clublog amber,
-  About weiß mit dunklem Symbol) plus abgerundetes Selection-Highlight und
-  Hover-Feedback. Bewusst nicht übernommen: die Settings-Suche (12 Sidebar-
-  Einträge — Overkill). Gruppen-Header bleiben wie beschlossen (27.12.2026:
-  RX/TX ja, erster Block ohne). Provenienz: Design-Sprache inspiriert von
-  BetterCmdTab (GPL-3.0) — Nachbau in eigenem SwiftUI-Code, keine
-  Code-Übernahme.
-- **Lifecycle (29.12.2026):** LSUIElement — Fensteröffnung aus dem
-  Popover mit `NSApp.activate` + `openWindow`; **das rote X und ⌘Q
-  beenden die Bridge nicht** — sie lebt im Menu Belt weiter
+- **Design-Sprache „System Settings“ (28.12.2026):** die Settings-Seiten
+  im Hauptfenster nutzen die macOS-System-Settings-Anatomie — Gruppen
+  als Section-Cards (14 pt-Ecken, subtile Füllung — dark 3,5 % weiß /
+  light 2,5 % schwarz —, 0,5 pt Hairline-Border, Hairline-Divider
+  zwischen den Zeilen), Zeilen als „Titel + Subtitle links, Accessory
+  (Toggle/Picker/Button) rechts“; Captions leben in den Subtitles.
+  Bausteine in `SettingsUI.swift` (`SettingsCard`, `SettingsRow`);
+  alle Settings-/Channel-Seiten migriert. Die Sidebar trägt
+  Gradient-Icon-Badges (weißes SF-Symbol auf Verlaufsquadrat — Routing
+  blau, Settings grau, Log slate, History orange, fldigi grün, N1MM
+  UDP türkis, UDP In violett, File In indigo, RUMlogNG braun, qrz.com
+  blau, Clublog amber, About weiß) plus Selection-Highlight und
+  Hover-Feedback. Bewusst nicht übernommen: die Settings-Suche (12
+  Sidebar-Einträge — Overkill). Gruppen-Header: RX/TX ja, erster Block
+  ohne (27.12.2026). Provenienz: inspiriert von BetterCmdTab
+  (GPL-3.0) — Nachbau in eigenem SwiftUI-Code, keine Code-Übernahme.
+- **Lifecycle:** LSUIElement — Fensteröffnung aus dem Popover mit
+  `NSApp.activate(ignoringOtherApps: true)` + `openWindow` (sonst
+  erscheint das Fenster hinter der aktiven App). Das rote X und ⌘Q
+  beenden die Bridge nicht — sie lebt im Menu Belt weiter
   (`applicationShouldTerminateAfterLastWindowClosed` = false,
-  `.appTermination`-Command-Gruppe ersetzt). Der explizite Quit
-  (Sidebar / Popover) ist der einzige Ausgang.
+  `.appTermination`-Command-Gruppe ersetzt); der explizite Quit
+  (Sidebar/Popover) ist der einzige Ausgang.
 - **Globaler Hotkey (29.12.2026):** ⌃⌥B öffnet das Bridge-Fenster aus
   jedem Programm — Carbon `RegisterEventHotKey` + `InstallEventHandler`
   (keine Dependency; der C-Handler postet eine statische Notification,
-  der Controller beobachtet sie — kein Kontext-Capture). **Feste
-  Kombination, kein Recorder** (Entscheidung 29.12.2026: die
-  Konfiguration reduziert sich auf den An/Aus-Toggle in Settings →
-  Global Hotkey; ein Recorder wäre erst bei realen Konfliktfällen
-  gerechtfertigt). Default **an** — das Feature ist der Punkt; wer
-  ⌃⌥B braucht, schaltet es aus. Konflikt sichtbar:
-  `eventHotKeyExistsErr` erscheint als rote Meldung in der Settings-
-  Card. Fensteröffnung: der Window-Content capturiert `openWindow` in
-  den Controller (die Window-Scene wird beim Launch präsentiert, ein
-  geschlossenes Fenster braucht `openWindow` zur Rückkehr). Doku:
-  README „Also included“ + Popover-Hint am Open-Bridge-Button.
+  der Controller beobachtet sie — kein Kontext-Capture). Feste
+  Kombination, kein Recorder — die Konfiguration ist der An/Aus-Toggle
+  in Settings → Global Hotkey; Default **an**. Konflikt sichtbar:
+  `eventHotKeyExistsErr` erscheint als rote Meldung in der
+  Settings-Card. Der Window-Content capturiert `openWindow` in den
+  Controller (ein geschlossenes Fenster braucht `openWindow` zur
+  Rückkehr). Doku: README „Also included“ + Popover-Hint am
+  Open-Bridge-Button.
 - **Menu-Bar-Icon:** nur Farbzustand — glanceable. Gesamtzustand über
-  alle Channels (22.12.2026, ersetzt die fldigi-Strecken-Sprache):
-  dreifarbig wie die Popover-Dots — rot = Fehler mit Handlungsbedarf,
-  grün = mind. ein Kanal aktiv und gesund (fldigi-warten
-  eingeschlossen), grau = alle Kanäle aus. Record-Zähler (pending /
-  Hauptfenster. **Resolver (22.12.2026):** `MenuBarSignal.resolve` =
-  `max()` über die `ChannelSeverity` aller Health-Provider (inkl.
-  `rumlogTarget`, der nie grün beiträgt — sonst bliebe grau unmöglich).
+  alle Channels (22.12.2026): dreifarbig — rot = Fehler mit
+  Handlungsbedarf, grün = mind. ein Kanal aktiv und gesund, grau =
+  alle Kanäle aus. Resolver: `MenuBarSignal.resolve` = `max()` über
+  die `ChannelSeverity` aller Health-Provider (inkl. `rumlogTarget`,
+  der nie grün beiträgt — sonst bliebe grau unmöglich).
 
   | Bedingung | Icon |
   |---|---|
@@ -178,29 +168,26 @@ Stand v1.2 nach Live-Feedback:
   | clublog enabled, aber Auth-Halt (kein gültiger Token) | rot |
   | alle Kanäle disabled, RUMlog up | grau |
   | sonst — mind. ein Kanal aktiv & gesund | grün |
-- **Popover (transient):** Zeilenliste je Channel (Redesign 22.12.2026, ersetzt
-  die Ein-Block-Statusanzeige). Aufbau: Header-Zeile (Punkt + „PT7MS Bridge“ +
-  rechts „RUMlog up/down/permission“ — health-getrieben, 30.12.2026:
-  Permission-Hold = rot statt grün) — Trennstrich — je eine Zeile pro Channel mit
-  Status-Kurztext und Statistik inline. Deaktivierte Channels zeigen „off“
-  grau, ohne Statistik, die Zeile bleibt sichtbar. Danach „Open Bridge…“ +
-  Quit. Keine History, keine Settings, keine Import-Aktionen — die leben im
-  Hauptfenster (Status-Tab).
-- **Channel-Health-Renderer (22.12.2026, ersetzt das Factory-Pattern):**
-  `ChannelHealth.swift` definiert `ChannelID` (fldigiRX, n1mmUDP, qrzTX,
-  clublogTX, rumlogTarget), `ChannelSeverity` (off < healthy < attention) und
+- **Popover (transient):** Zeilenliste je Channel. Header-Zeile (Punkt
+  + „PT7MS Bridge“ + rechts „RUMlog up/down/permission“ —
+  health-getrieben, Permission-Hold = rot) — Trennstrich — je eine
+  Zeile pro Channel mit Status-Kurztext und Statistik inline.
+  Deaktivierte Channels zeigen „off“ grau, ohne Statistik, die Zeile
+  bleibt sichtbar. Danach „Open Bridge…“ + Quit. Keine History, keine
+  Settings, keine Import-Aktionen — die leben im Hauptfenster.
+- **Channel-Health-Renderer (22.12.2026):** `ChannelHealth.swift`
+  definiert `ChannelID` (fldigiRX, n1mmUDP, qrzTX, clublogTX,
+  rumlogTarget), `ChannelSeverity` (off < healthy < attention) und
   `ChannelHealth` (id, severity, stateText, detailText, statsText,
-  statsFailedText). `ChannelRow` rendert einen `ChannelHealth`: Severity →
-  Farbe (off=grau, healthy=grün, attention=rot), Statistik inline, rote
-  Detailzeile nur bei attention. Die Status-Modelle liefern Provider:
+  statsFailedText). `ChannelRow` rendert einen `ChannelHealth`:
+  Severity → Farbe (off=grau, healthy=grün, attention=rot), Statistik
+  inline, rote Detailzeile nur bei attention. Provider:
   `StatusModel.channelHealth` (fldigi), `StatusModel.rumlogHealth`,
   `FanoutStatusModel.udpHealth(clublogEnabled:)`,
   `FanoutStatusModel.qrzHealth(enabled:)`,
-  `FanoutStatusModel.clublogHealth(enabled:)`. Neue Channels binden nur
+  `FanoutStatusModel.clublogHealth(enabled:)`. Neue Channels binden
   einen Provider + eine Zeile im Popover-Builder an — keine kopierte
-  View-Logik. **Dotsprache im Popover (dreifarbig, alle Zeilen,
-  22.12.2026):** Dot = Kanal-Gesundheit, grün heißt „keiner muss etwas
-  tun“; der Target-Zustand steht in der Header-Zeile.
+  View-Logik.
 
   | Dot | Bedeutung | fldigi (Kurztext) | N1MM UDP | qrz.com | clublog |
   |---|---|---|---|---|---|
@@ -208,183 +195,140 @@ Stand v1.2 nach Live-Feedback:
   | rot | Handlungsbedarf | error | error | auth hold | auth hold |
   | grau | aus | off, ohne Statistik | off, ohne Statistik | off, ohne Statistik | off, ohne Statistik |
 
-  Details: fldigi ist auch bei wartender Quelle (`waitingForSource`, die
-  Datei entsteht mit dem ersten QSO) und bei „RUMlog down“ grün; UDP
-  zeigt `receiving`, solange der Listener läuft — die frühere
-  Waiting/Receiving-Nuance (22.12.2026) ist eingestellt (29.12.2026):
-  ob der Logger aktuell sendet, ist nicht der Zustand der Bridge („noch
-  kein Broadcast“ ist ambiguent), und die Status-Seiten verwendeten das
-  Wort ohnehin bedingungslos; der Diagnose-Hinweis steht
-  im UDP-Status-Tab, kein roter Fehlalarm. Auth-Halte
-  der TX-Kanäle sind rot im Popover, mit Handlungstext (Entscheidung
-  22.12.2026: rot unter rotem Icon ist ehrlicher als grün; zuvor nur im
-  Hauptfenster). UDP-„uploaded“ aggregiert über die aktiven TX-Targets
-  (qrz.com immer, clublog wenn enabled) — die Per-Target-Zähler stehen
-  in den TX-Zeilen. Die Nuance trägt der State-Kurztext; Hauptfenster
-  behält die Strecken-Sprache (Amber für Warten); das Icon teilt die
-  Dreifarb-Sprache als Gesamtzustand über alle Channels (s.
-  Menu-Bar-Icon). `rumlogTarget` ist kein Popover-Row (steht in der
-  Header-Zeile) und versorgt nur den Icon-Resolver. Der Status-Tab-Dot
-  im Hauptfenster folgt der Strecken-Sprache (24.12.2026 revertiert):
-  rot, wenn das Ingest-Ziel down ist — RUMlogNG nicht laufend = rot
-  wie in der Icon-Tabelle; amber nur fürs Warten auf die Quelle;
-  30.12.2026: Permission-Hold = grün („Waiting“, siehe Permission-
-  Attribution oben). Der „RUMlog up/down“-Kurztext im Header entfiel
-  Der „RUMlog up/down“-Kurztext im Header entfiel
-  (30.12.2026) — er war beim Permission-Hold falsch („up“) und der
-  Zielzustand lebt auf der Target-Seite/im Popover-Kopf; das Watch-
-  Verzeichnis sitzt als Caption inline im Header (analog zum Port bei
-  N1MM UDP, 30.12.2026). State-Texte gekürzt/angegeglicht:
-  „Watching fldigi log“ → „Watching“, „Disabled“ → „off“,
-  Permission-Hold → „Watching“ (grün).
+  Regeln: fldigi ist grün bei wartender Quelle (`waitingForSource`) und
+  bei „RUMlog down“ — der Zielzustand steht im Popover-Kopf und in
+  `rumlogHealth`; der Permission-Hold liest sich als „Watching“ (grün,
+  30.12.2026). UDP zeigt `receiving`, solange der Listener läuft — ob
+  der Logger aktuell sendet, ist nicht der Zustand der Bridge; der
+  Diagnose-Hinweis steht im UDP-Status-Tab. Auth-Halte der TX-Kanäle
+  sind rot mit Handlungstext. UDP-„uploaded“ aggregiert über die
+  aktiven TX-Targets — die Per-Target-Zähler stehen in den TX-Zeilen.
+  `rumlogTarget` ist keine Popover-Zeile (steht im Popover-Kopf) und
+  versorgt nur den Icon-Resolver. Der Status-Tab-Dot im Hauptfenster
+  folgt der Strecken-Sprache: rot, wenn das Ingest-Ziel down ist; amber
+  nur fürs Warten auf die Quelle; Permission-Hold = grün „Watching“
+  (30.12.2026). Der „RUMlog up/down“-Kurztext im fldigi-Header entfiel
+  (30.12.2026) — er war beim Hold falsch („up“); das Watch-Verzeichnis
+  sitzt als Caption inline im Header (analog zum Port bei N1MM UDP).
+  State-Texte gekürzt: „Watching“, „off“, Permission-Hold = „Watching“.
   `NSHostingController.sizingOptions(.preferredContentSize)` lässt den
   Popover mit der Zeilenzahl mitwachsen.
-- **Hauptfenster:** `NavigationSplitView`. Sidebar als explizite Button-Zeilen
-  (kein `List(selection:)` — Selection-API reagierte im Live-Test nicht zuverlässig):
-  - *General*-Gruppe (Header entfallen 27.12.2026 — Routing ist nicht
-    General; *General* heißt jetzt *Settings*; die Kanal-Tabs sind
-    aufgelöst — die UDP-In-Seite zeigt Status, den Mode-Inhalt und
-    Settings in einem Scroll) → vier Punkte: *Routing* (Default-Selection
-    beim Fensteröffnen — Beschreibung unten), *Settings* (Startup:
-    SMAppService-Autostart-Toggle, implementiert 24.12.2026 — launchd
-    ist die einzige Wahrheit, kein settings.json-Feld; Approval-Hinweis
-    + Installationsort-Warnung; Legacy-Agent-Eintrag bei Fund, siehe
-    Rollout; Diagnostics: Bridge-Log-Pfad, UTC-Toggle) und
-    *Log* (Live-Log-Tail, `BridgeLogTailView`, volle Fensterhöhe,
-    Pfad-Caption — der eine Log-Ort, 23.12.2026 aus den
-    TX-Status-Tabs konsolidiert; das Log ist ein Monitor, keine
-    Setting, deshalb eigener Punkt unter Settings).
+- **Hauptfenster:** `NavigationSplitView`. Sidebar als explizite
+  Button-Zeilen (kein `List(selection:)` — Selection-API reagierte im
+  Live-Test nicht zuverlässig), Reihenfolge: Routing (Default-Selection
+  beim Fensteröffnen), Settings, Log, History — dann die RX-Channels
+  (fldigi, N1MM UDP, UDP In, File In), die TX-Channels (RUMlogNG,
+  qrz.com, Clublog) und About/Quit.
+  - *Settings* (die frühere „General“-Gruppe — Header entfallen
+    27.12.2026, die Kanal-Tabs sind aufgelöst): Startup
+    (SMAppService-Autostart-Toggle — launchd/SMAppService ist die
+    einzige Wahrheit, kein settings.json-Feld; Approval-Hinweis +
+    Installationsort-Warnung; Legacy-Agent-Eintrag bei Fund, siehe
+    Rollout) und Diagnostics (Bridge-Log-Pfad, UTC-Toggle). Das Log
+    (Live-Log-Tail, `BridgeLogTailView`, volle Fensterhöhe,
+    Pfad-Caption) ist eigener Sidebar-Punkt — Monitor, keine Setting
+    (23.12.2026 konsolidiert, ein Log-Ort).
   - *History* → die Hub-History (27.12.2026, aus den Kanalseiten
     konsolidiert): der Fan-out-Store als eine Tabelle — die
-    N1MM-Broadcasts, das UDP-In-Routing, die File-In-Importe; die
-    Spalten Date/Time, Call, Band·Mode, Format, Channel, qrz, Clublog +
-    Retry failed / Reset all… (die Buttons wanderten mit; die
-    Channel-Spalte zeigt den Empfangsweg — N1MM UDP / UDP In / File In —
-    das Format allein ist mehrdeutig). Die
-    N1MM-UDP-Seite zeigt Status + Settings direkt (die Tabs sind
-    aufgelöst); das UDP-In-Routing verweist auf die Sidebar.
-  - *Routing* → erster Punkt in der Sidebar (24.12.2026; zuvor eigene
-    Sidebar-Section, 23.12.2026 implementiert):
-    die volle Strecke als Z-Fluss-Diagramm — die UDP-Listener links
-    (fldigi, UDP In, N1MM UDP — alle Eingänge zur Bridge), RUMlogNG
-    als SSOT-Hub Mitte (Dual-Rolle: TX-Ziel des Ingest, Quelle des
-    Broadcasts), TX-Ziele rechts: fldigi ─▶ RUMlogNG; UDP In ─▶
-    RUMlogNG (Ingest) bzw. ─▶ Clouds (Routing); RUMlogNG ─▶
-    (UDP-Broadcast) ─▶ N1MM UDP ─▶ qrz.com/clublog. Kante = Dreisprache: grau, wenn
-    ein Endpunkt off ist; sonst schlimmste Endpunkt-Severity
-    (`ingestEdgeSeverity`/`broadcastEdgeSeverity`/
-    `fanoutEdgeSeverity`, gespeist aus den ChannelHealth-Providern —
-    eine Farb-Mapping-Stelle via `ChannelSeverity.dotColor`). Die
-    Ingest-Kanten sind zusätzlich rot beim Permission-Hold
-    (30.12.2026 — die Route ist blockiert, obwohl beide Endpunkte
-    laufen). Der
-    RUMlogNG-Knoten spiegelt die Target-Health (`rumlogHealth`): up
-    grün, down/permission rot — Statetext identisch zum Popover-Kopf
-    (30.12.2026; vorher nur up/down über `rumlogRunning`, der
-    Permission-Hold zeigte fälschlich „up“). Visualisierung first —
-    konfigurierbare Routings erst bei realem Bedarf, keine Änderung
-    an der Pipeline. Offen für die geplanten Kanäle (23.12.2026
-    geklärt): weitere RX-Quellen links (ADIF-Rückimport, Cabrillo,
-    WSJT-X), weitere TX-Ziele rechts (hamqth & Co, ADIF/Cabrillo-
-    Export); der ADIF-Abgleich wäre ein zweiter Kanal unter dem Hub
-    (statischer Broadcast-Ersatz parallel zu N1MM UDP). Die
-    Knoten-Positionen sind heute statisch — sobald eine Seite mehr
-    als ~3 Knoten hat, werden sie spaltenbasiert berechnet
-    ((i+0.5)/n) statt fix gesetzt.
-  - *RX* → „fldigi“ (Status immer sichtbar — kompakt, nur Live-Daten;
-    die statischen Target/Policy-Karten wanderten 30.12.2026 auf die
-    Target-RUMlogNG-Seite (Dedupe statt Doppel-Auslage im
-    immer-sichtbaren Statusblock); UI-Text-Fix: Retry-Angabe 60 s →
-    15 s — die 26.12.2026-Änderung war nie ins UI-Text übernommen —,
-    darunter zwei Tabs: *History* (Default) und *Settings*
-    (Source/Archive/Import); 25.12.2026; History mit „Clear history…“ —
-    Entries raus, Dedupe bleibt — und „Reset all…“ — Voll-Reset:
+    N1MM-Broadcasts, das UDP-In-Routing, die File-In-Importe; Spalten
+    Date/Time, Call, Band·Mode, Format, Channel, qrz, Clublog +
+    „Retry failed“/„Reset all…“ (die Channel-Spalte zeigt den
+    Empfangsweg — das Format allein ist mehrdeutig). Die N1MM-UDP-Seite
+    zeigt Status + Settings direkt (Tabs aufgelöst); das UDP-In-Routing
+    verweist auf die Sidebar.
+  - *Routing* → die volle Strecke als Z-Fluss-Diagramm — die UDP-
+    Listener links (fldigi, UDP In, N1MM UDP), RUMlogNG als SSOT-Hub
+    Mitte (Dual-Rolle: TX-Ziel des Ingest, Quelle des Broadcasts),
+    TX-Ziele rechts: fldigi ─▶ RUMlogNG; UDP In ─▶ RUMlogNG (Ingest)
+    bzw. ─▶ Clouds (Routing); RUMlogNG ─▶ (UDP-Broadcast) ─▶ N1MM UDP
+    ─▶ qrz.com/clublog. Kante = Dreisprache: grau, wenn ein Endpunkt
+    off ist; sonst schlimmste Endpunkt-Severity
+    (`ingestEdgeSeverity`/`broadcastEdgeSeverity`/`fanoutEdgeSeverity`,
+    gespeist aus den ChannelHealth-Providern — eine Farb-Mapping-Stelle
+    via `ChannelSeverity.dotColor`); die Ingest-Kanten sind zusätzlich
+    rot beim Permission-Hold (30.12.2026 — die Route ist blockiert,
+    obwohl beide Endpunkte laufen). Der RUMlogNG-Knoten spiegelt die
+    Target-Health (`rumlogHealth`): up grün, down/permission rot —
+    Statetext identisch zum Popover-Kopf (30.12.2026). Visualisierung
+    first — konfigurierbare Routings erst bei realem Bedarf, keine
+    Änderung an der Pipeline. Offen für geplante Kanäle (23.12.2026
+    geklärt): weitere RX-Quellen links (Cabrillo, WSJT-X), weitere
+    TX-Ziele rechts (hamqth & Co, ADIF/Cabrillo-Export); der
+    ADIF-Abgleich wäre ein zweiter Kanal unter dem Hub. Die
+    Knoten-Positionen sind statisch — sobald eine Seite mehr als ~3
+    Knoten hat, werden sie spaltenbasiert berechnet ((i+0.5)/n).
+  - *RX* → „fldigi“ (Status kompakt — Dot + State + Watch-Pfad-Caption
+    inline, Zähler + „Send pending now“ inline; die statischen
+    Target/Policy-Karten leben auf der Target-RUMlogNG-Seite,
+    30.12.2026; darunter zwei Tabs: *History* (Default) und *Settings*
+    (Source/Archive/Import); 25.12.2026; History mit „Clear history…“
+    (Entries raus, Dedupe bleibt) und „Reset all…“ (Voll-Reset:
     Dedupe-Memory + komplette History, Bestätigungsdialog mit
-    Re-Import-Warnung, Inhalt in log.adif wird neu importiert),
-    „N1MM UDP“ (Status immer sichtbar —
-    Listener-Health, Queue-Counters —, darunter zwei Tabs: *History*
-    (Default) mit dem Upload-State pro QSO und *Settings*;
-    „Reset all…“ = kompletter Reset inkl. Dedupe-Memory — ein
-    Re-Broadcast führt den QSO neu zu) und „UDP In“ (gleiches Muster:
-    *Status* immer sichtbar — Listener-Health, Port, Zähler, je nach
-    Rolle der Ingest-Block (Counters, TCC-Badge, „Send pending now“)
-    oder der Observation-Hinweis —, darunter zwei Tabs: *History*
-    (Default; je Mode eine eigene Tabelle: Ingest — die udp-ingest-
-    Einträge mit Call, Date/Time, **Format** (das gesniffte Drahtformat:
-    N1MM / Envelope / ADIF) und Status, Header mit „Reset all…“
-    (Entries + Dedupe-Memory); Routing — die Fan-out-Tabelle
-    wiederverwendet (geteilter Store); Beobachtung — die Datagramm-Liste
-    (Zeit, Größe, Format, Call bzw. Counts — in-memory, Tail 50;
-    26.12.2026))
-    und *Settings* mit Mode-Picker (Beobachtung/Ingest/Routing,
-    wirksam ohne Neustart), Listener-Toggle, Port und Raw-Archive;
-    und „File In“ (**eine Seite ohne Tabs, 26.12.2026** — Status, Mode-
-    Picker und Logbuch-Auswahl und Ergebnisse untereinander): Status
-    (Mode, Datei, Record-Count, die Check-Zähler bzw. die Ingest-Zähler,
-    der File-Picker („Import ADIF file…“) oben rechts neben dem Mode-
-    Headline, der Start-Button), Settings (Mode-Picker Compare/RUMlogNG
-    Ingest; im Compare-Mode die Logbuch-Auswahl — Toggle je TX-Provider,
-    effektiv nur wenn global aktiviert UND hier ausgewählt; Club Log
-    ausgegraut mit Hinweis, bis der Query-Endpoint existiert) und die
-    Ergebnis-Liste (eine Liste: die Check-Zeilen, deren Dots von
-    Check-Ergebnissen in Live-Sendezustände morphen, sobald der
-    bestätigte Import läuft).
-    Drei-Schritt-Flow (26.12.2026, der Upload-Picker ist entfallen —
-    Dry Run ist obligatorisch): das Parsen erkennt nur — der Status
-    meldet „N QSOs detected“ und der Start-Button („Check logbooks for
-    missing QSOs“) löst den Lauf aus; das Datei-Wählen allein importiert
-    nichts. 1. Der Check läuft immer zuerst (Read-only, kein Upload,
-    keine Dedupe-Writes). 2. Der Report landet in der Ergebnis-Liste.
-    3. Bei fehlenden QSOs bietet der Report den Import-Button („Import N
-    missing QSO(s)“) — sichtbar, solange der Report steht und der Import
-    noch nicht lief; der Klick startet den Delta-Import (nur die QSOs,
-    die dem Ziel nachweislich fehlen). Der auto-präsente
-    Bestätigungsdialog (26.12. vormittags) kam nur 1x, war bei
-    Fokusverlust leer und hing nicht am Report — durch den Button
-    ersetzt. Die Records
-    bleiben geladen, bis eine neue Datei gewählt wird; ein wiederholter
-    Start ist ungefährlich (die Dedupe-Ebenen überspringen Bekanntes).
-    Disabled-Targets werden auf der Seite benannt.
-    **File-In-Watchfolder (Entscheidung 29.12.2026, Backlog):** zusätzlich
-    zum Datei-Picker watcht File In einen Inbox-Ordner
-    (`~/Documents/PT7MSbridge/file-in-inbox/`, neben Log/Archive) — neue
-    `.adif`-Dateien laufen automatisch durch denselben Flow wie eine
-    Picker-Auswahl (Parse → „N QSOs detected“ → rolleabhängig
-    Compare-Check bzw. Ingest; die Rolle folgt dem Mode-Picker).
-    Opt-in-Toggle auf der File-In-Seite, Default aus — ein stiller
-    Ingest von hineingeworfenen Dateien darf nicht überraschen.
-    Verarbeitete Dateien wandern nach `file-in-inbox/processed/`
-    (keine Re-Processing-Schleife, die Ablage ist der Nachweis).
-    Motivation: autonome Test-Ausführung durch den Agent
+    Re-Import-Warnung, log.adif wird neu importiert)), „N1MM UDP“
+    (Status immer sichtbar — Listener-Health, Queue-Counters; zwei
+    Tabs: *History* (Default) mit dem Upload-State pro QSO und
+    *Settings*; „Reset all…“ = kompletter Reset inkl. Dedupe-Memory —
+    ein Re-Broadcast führt den QSO neu zu) und „UDP In“ (gleiches
+    Muster: Status immer sichtbar — Listener-Health, Port, Zähler, je
+    nach Rolle der Ingest-Block (Counters, TCC-Badge, „Send pending
+    now“) oder der Observation-Hinweis; zwei Tabs: *History* (Default;
+    je Mode eine eigene Tabelle: Ingest — udp-ingest-Einträge mit Call,
+    Date/Time, **Format** (N1MM / Envelope / ADIF) und Status,
+    „Reset all…“ (Entries + Dedupe-Memory); Routing — die Fan-out-
+    Tabelle wiederverwendet (geteilter Store); Beobachtung — die
+    Datagramm-Liste (Zeit, Größe, Format, Call bzw. Counts —
+    in-memory, Tail 50; 26.12.2026)) und *Settings* mit Mode-Picker
+    (Beobachtung/Ingest/Routing, wirksam ohne Neustart), Listener-
+    Toggle, Port und Raw-Archive; und „File In“ (**eine Seite ohne
+    Tabs, 26.12.2026** — Status, Mode-Picker, Logbuch-Auswahl und
+    Ergebnisse untereinander): Status (Mode, Datei, Record-Count,
+    Check- bzw. Ingest-Zähler, File-Picker („Import ADIF file…“) oben
+    rechts, Start-Button), Settings (Mode-Picker Compare/RUMlogNG
+    Ingest; im Compare-Mode die Logbuch-Auswahl — Toggle je
+    TX-Provider, effektiv nur wenn global aktiviert UND hier
+    ausgewählt; Club Log ausgegraut mit Hinweis, bis der Query-
+    Endpoint existiert) und die Ergebnis-Liste (Check-Zeilen, deren
+    Dots von Check-Ergebnissen in Live-Sendezustände morphen, sobald
+    der bestätigte Import läuft).
+    Drei-Schritt-Flow (26.12.2026 — Dry Run obligatorisch): das Parsen
+    erkennt nur, der Start-Button („Check logbooks for missing QSOs“)
+    löst den Lauf aus; das Datei-Wählen allein importiert nichts.
+    1. Der Check läuft immer zuerst (read-only, kein Upload, keine
+       Dedupe-Writes). 2. Der Report landet in der Ergebnis-Liste.
+    3. Bei fehlenden QSOs bietet der Report den Import-Button („Import
+       N missing QSO(s)“) — der Klick startet den Delta-Import (nur
+       nachweislich fehlende QSOs). Die Records bleiben geladen, bis
+       eine neue Datei gewählt wird; ein wiederholter Start ist
+       ungefährlich (die Dedupe-Ebenen überspringen Bekanntes).
+       Disabled-Targets werden auf der Seite benannt.
+    **File-In-Watchfolder (Entscheidung 29.12.2026, Backlog):**
+    zusätzlich zum Datei-Picker watcht File In einen Inbox-Ordner
+    (`~/Documents/PT7MSbridge/file-in-inbox/`) — neue `.adif`-Dateien
+    laufen durch denselben Flow wie eine Picker-Auswahl;
+    Opt-in-Toggle, Default aus; verarbeitete Dateien wandern nach
+    `file-in-inbox/processed/`. Motivation: autonome Test-Ausführung
     (`docs/test-cases.md` — der NSOpenPanel-Eingang ist der einzige
-    nicht fernsteuerbare Schritt) plus praktischer Zweitnutzen
-    (ADIF-Datei in den Ordner werfen = verarbeitet).
-  - *TX* → „RUMlogNG“ (State-Kopfzeile direkt auf der Seite — Muster der
-    anderen Kanalseiten, 30.12.2026; Health-getriebener Statetext
-    „RUMlog up“/„RUMlog down“/„RUMlog permission“ — identisch zum
-    Popover-Kopf, 30.12.2026;
-    Cards Settings (Autostart-Toggle + TCC-Permission-Status) **oben**,
-    Target (nur Identity) **darunter** — 30.12.2026 aus der
-    Settings-Seite hierher, die Card „RUMlogNG“ entfiel dort; die
-    Policy-Karte entfiel vollständig — ihre Zeilen lebten 1:1 auch auf
-    dieser Seite), „qrz.com“ und
-    „clublog“ je eine Seite ohne Tabs (keine History-Tabelle, die sie
-    verdiente — 23.12.2026): Status oben als Kopfzeilen-Block direkt
-    (Dot, Zähler, Beschreibung — 30.12.2026 ohne Card-Chrome, an die
-    anderen Kanalseiten angeglichen), Settings darunter (opt-in-Toggle,
-    Key-/Token-Feld → Keychain) —
-    Troubleshooting in einem Scroll (Halt-Status direkt über dem
-    Credential-Feld). Die Bridge-Log-Anzeige (`BridgeLogTailView`,
-    Auto-Scroll) lebt einmalig als eigener Sidebar-Punkt
-    (General → Log).
-  - *About* → Detail-View im Fenster (kein Standard-Popup): Version (Bundle),
-    Autor, GitHub-Link (derzeit Dummy).
+    nicht fernsteuerbare Schritt) plus Zweitnutzen (ADIF reinwerfen =
+    verarbeitet).
+  - *TX* → „RUMlogNG“ (State-Kopfzeile direkt auf der Seite — Muster
+    der anderen Kanalseiten; Health-getriebener Statetext „RUMlog
+    up“/„RUMlog down“/„RUMlog permission“ — identisch zum Popover-Kopf;
+    Cards Settings (Autostart-Toggle + TCC-Permission-Status) oben,
+    Target (nur Identity) darunter; 30.12.2026 aus der Settings-Seite
+    hierher, die Card „RUMlogNG“ entfiel dort; die Policy-Karte
+    entfiel), „qrz.com“ und „clublog“ je eine Seite ohne Tabs
+    (23.12.2026): Status oben als Kopfzeilen-Block direkt (Dot, Zähler,
+    Beschreibung — 30.12.2026 ohne Card-Chrome, an die anderen
+    Kanalseiten angeglichen), Settings darunter (opt-in-Toggle,
+    Key-/Token-Feld → Keychain) — Troubleshooting in einem Scroll
+    (Halt-Status direkt über dem Credential-Feld). Die Bridge-Log-
+    Anzeige (`BridgeLogTailView`, Auto-Scroll) lebt einmalig als
+    eigener Sidebar-Punkt (Settings → Log).
+  - *About* → Detail-View im Fenster (kein Standard-Popup): Version
+    (Bundle), Autor, GitHub-Link.
   - *Quit* → beendet die App.
-- **Settings-Scene (⌘,) entfallen** — General lebt in der Sidebar (Hygiene: kein
-  zweiter Ort für dieselben Settings).
-- Lifecycle: LSUIElement — Fensteröffnung aus dem Popover mit
-  `NSApp.activate(ignoringOtherApps: true)`, sonst erscheint das Fenster hinter
-  der aktiven App.
+- **Settings-Scene (⌘,) entfallen** — Settings lebt in der Sidebar
+  (Hygiene: kein zweiter Ort für dieselben Settings).
 
 ### Datenfluss
 
@@ -844,6 +788,14 @@ Target #3 = ein Registry-Eintrag). Zerlegung:
      [TIME_ON, TIME_OFF]-Fensters (`AdifRecord.isSameQso(as:)`). Der
      Store-DedupeKey (fldigi-seitig) bleibt unverändert — fldigis TIME_ON ist
      stabil (Minuten-auflösend, Sekunden 00).
+     **31.12.2026 geklärt (RL 6.7):** das Mapping war kein Bug, sondern die
+     RL-Zeiteinstellung — RL loggt pro QSO wahlweise Start-, End- oder
+     manuelle Zeit („Log QSO start/end time“/„Enter time manually“); der
+     Export spiegelt die gewählte QSO-Zeit in `time_on` und führt
+     `time_off == time_on` (keine Dauer im Export). Live bestätigt per
+     Setting-Experiment (research/rumlogng-readadif-fields.md). Der
+     tolerante Fenster-Match deckt beide Einstellungen ab — kein
+     Code-Change.
 - **Referenz-Tool (nur Entwicklung):** `~/DATA/exec/adifmt` (adif-multitool,
   ADIF 3.1.7) als unabhängiger Parser zum Gegenprüfen von fldigi-Log und
   RUMlogNG-Export. Wird **nicht** mit der App ausgeliefert (kein Nutzen zur
@@ -965,7 +917,21 @@ RX-Channels ──► Normalize ──► Dedupe ──(Ingest: SaveAdif)──�
     je Ingest-Store) fangen jedes Echo**; UX vollständig seit
     26.12.2026 — TCC-Badge, RUMlogNG-not-running-Hinweis, Fehleranzeige
     und „Send pending now“ wie UDP In). Drag&Drop und Cabrillo-Parser:
-    offen (Backlog).
+    offen (Backlog). **Delta-Check gegen RL (31.12.2026 beschlossen,
+    research/file-in-compare-rumlogng.md):** der Ingest-Mode wird
+    erweitert — vor dem Import prüft die Bridge die Datei-QSOs **gegen
+    RL selbst** (ReadAdif-Pull; Anker = das `qso_date` des letzten
+    File-In-Imports aus dem Store, editierbar — der Blick in RL liefert
+    den realen Stand) und importiert **nur Fehlende** nach Bestätigung
+    (Muster des Compare: Check → Report → bestätigter Delta-Import).
+    Motivation (VarAC-Use-Case): VarAC (Windows-Laptop) und die Macs
+    laufen nie gleichzeitig — das komplette VarAC-ADIF kommt per
+    USB-Stick; die Bridge-Dedupe kennt nur Bridge-Importe, der Check
+    gegen RL deckt auch direkt-geloggte QSOs ab (generisch für jede
+    ADIF-Datei). Der Export führt keine Dauer (`time_off == time_on`,
+    RL-6.7-Zeiteinstellung) — der tolerante Fenster-Match bleibt der
+    Vergleich. Direkter DB-Zugriff auf RUMlogNGs Core-Data-Store:
+    verworfen (versiegelter Container, TCC, Core-Data-Internals).
   - *Cabrillo-Datei* — Contest-Log-Import, Parser wandelt in Records.
   - *UDP N1MM* — ContactInfo (XML), Port konfigurierbar (N1MM-Default
     12060), Quelle: RUMlogNG-Broadcast — **implementiert
