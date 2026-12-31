@@ -135,6 +135,12 @@ public — the bridge log and the raw archive contain them unredacted.
 The app is deliberately **not** sandboxed (it needs file-system events
 and Apple Events) — see the design doc for the reasoning.
 
+## Support
+
+If the Bridge makes shack life easier, a [GitHub
+Sponsorship](https://github.com/sponsors/atremar) is appreciated — one-time
+or monthly, no strings attached. The app stays free and fully featured.
+
 ## License
 
 [MIT](LICENSE)
