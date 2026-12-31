@@ -59,17 +59,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// into the fan-out hub yet.
     private lazy var adifUdpChannel = UdpBroadcastChannel.udpInListener()
     /// Ingest pipeline for the UDP In listener in role Ingest (design doc
-    /// "Rollen-Konfiguration und Ingest-Infrastruktur").
-    private lazy var udpIngestEngine = UdpIngestEngine()
+    /// "Rollen-Konfiguration und Ingest-Infrastruktur"). "Aus ist Aus"
+    /// gate (decision 30.12.2026): the automatic retries pause while the
+    /// listener is off or the role is not Ingest — pendings wait, the
+    /// next 15 s tick after re-activation sends them.
+    private lazy var udpIngestEngine = UdpIngestEngine(isChannelActive: {
+        let settings = SettingsStore.shared.settings
+        return settings.adifUdpEnabled && settings.adifUdpRole == .ingest
+    })
     /// Ingest pipeline for the File In channel in role RUMlogNG Ingest —
-    /// the channel's own store (`file-ingest.json`), no mixing.
+    /// the channel's own store (`file-ingest.json`), no mixing. Same
+    /// gate: the ingest retries pause while the file-in role is not
+    /// Ingest (Compare = the ingest stretch is off).
     private lazy var fileInIngestEngine = UdpIngestEngine(
         store: Store(fileURL: FileManager.default
             .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("PT7MS Bridge", isDirectory: true)
             .appendingPathComponent("file-ingest.json")),
         manualRetryNotification: .fileIngestManualRetry,
-        resetNotification: .fileIngestReset)
+        resetNotification: .fileIngestReset,
+        logPrefix: "File In ingest",
+        isChannelActive: { SettingsStore.shared.settings.fileInRole == .ingest })
     /// File In channel: pick-and-process (design doc "ADIF-Rollen").
     private lazy var fileInChannel = FileInChannel()
     /// File-In watchfolder (design doc "File-In-Watchfolder"): the inbox

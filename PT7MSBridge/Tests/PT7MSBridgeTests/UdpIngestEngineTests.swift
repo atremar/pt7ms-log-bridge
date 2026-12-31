@@ -260,4 +260,53 @@ final class UdpIngestEngineTests: XCTestCase {
         let settings = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
         XCTAssertFalse(settings.rumlogAutostart)
     }
+
+    // MARK: - Channel gate ("Aus ist Aus", 30.12.2026)
+
+    func testChannelGateBlocksRetryAndResumesWhenActive() async throws {
+        var channelActive = false
+        let engine = UdpIngestEngine(store: Store(fileURL: tempFile),
+                                     sender: { _ in },
+                                     isRumlogRunning: { true },
+                                     isChannelActive: { channelActive })
+        engine.start()
+        // Seed a pending record through the store: with the channel off,
+        // arrivals would not reach the engine anyway — the automatic retry
+        // is what must stay quiet.
+        engine.store.add([record("HB9ABC")], sourceFormat: "ADIF")
+        XCTAssertEqual(engine.store.pendingCount, 1)
+        // Gate closed: the retry tick must not send.
+        engine.retryPending()
+        XCTAssertEqual(engine.store.pendingCount, 1)
+        // Gate open: the next tick sends the pending record.
+        channelActive = true
+        let imported = expectation(description: "imported after gate opens")
+        engine.onCountsChange = { _, importedCount, _, _ in
+            if importedCount == 1 { imported.fulfill() }
+        }
+        engine.retryPending()
+        await fulfillment(of: [imported], timeout: 2)
+        XCTAssertEqual(engine.store.importedCount, 1)
+        XCTAssertEqual(engine.store.pendingCount, 0)
+        engine.stop()
+    }
+
+    func testManualRetriggerBypassesTheGate() async throws {
+        var channelActive = false
+        let engine = UdpIngestEngine(store: Store(fileURL: tempFile),
+                                     sender: { _ in },
+                                     isRumlogRunning: { true },
+                                     isChannelActive: { channelActive })
+        engine.start()
+        engine.store.add([record("HB9ABC")], sourceFormat: "ADIF")
+        let imported = expectation(description: "manual retrigger sends")
+        engine.onCountsChange = { _, importedCount, _, _ in
+            if importedCount == 1 { imported.fulfill() }
+        }
+        // Explicit user action ("Send pending now") is not gated.
+        engine.retryAll()
+        await fulfillment(of: [imported], timeout: 2)
+        XCTAssertEqual(engine.store.importedCount, 1)
+        engine.stop()
+    }
 }

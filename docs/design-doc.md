@@ -1,7 +1,7 @@
 ---
 title: DesignDoc — PT7MS Bridge
-version: '1.96'
-timestamp: '2026-12-30T12:17:09-0300'
+version: '1.97'
+timestamp: '2026-12-30T22:24:06-0300'
 type: design-doc
 created: '2026-12-12'
 author: meno
@@ -1090,6 +1090,17 @@ RX-Channels ──► Normalize ──► Dedupe ──(Ingest: SaveAdif)──�
   Ingest-Listener irrtümlich auch RUMlogNGs Broadcast-Port, fängt die
   Echo-Regel es ab: QSO bereits im eigenen Store → loggen + ignorieren
   statt neu verarbeiten.
+- **„Aus ist Aus“ für die Ingest-Retries (30.12.2026):** die automatischen
+  Retries der geteilten Ingest-Engine (`UdpIngestEngine`, Instanzen UDP
+  In + File In) pausieren, solange der Kanal nicht aktiv ist — UDP In:
+  Listener-Toggle **und** Rolle = Ingest; File In: Rolle = Ingest.
+  Pendings warten (nichts geht verloren), der nächste 15-s-Tick nach
+  Re-Aktivierung sendet sie; der manuelle „Send pending now“ bleibt
+  ungegate (expliziter User-Wille). Gleiche Philosophie wie der
+  fldigi-Kanal und die Cloud-TX-Opt-ins. Nebenbefund desselben Laufs:
+  der Log-Präfix der Engine ist je Instanz injiziert („UDP In ingest“ /
+  „File In ingest“) — der File-In-Pfad loggte vorher unter
+  „UDP In ingest“ (Fehlzuordnung im Bridge-Log).
 - **Rollen-Konfiguration und Ingest-Infrastruktur (Entscheidung
   24.12.2026):** zwei feste Listener (12060, 2333), je ein Role-Feld in
   den Settings (12060: Fan-out fest; 2333: Beobachtung / Ingest /
