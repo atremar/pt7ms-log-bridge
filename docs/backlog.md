@@ -1,7 +1,7 @@
 ---
 title: Backlog — PT7MS Bridge
-version: '1.04'
-timestamp: '2026-12-31T17:03:02-0300'
+version: '1.05'
+timestamp: '2026-12-31T17:08:57-0300'
 type: backlog
 created: '2026-12-12'
 author: meno
@@ -49,7 +49,11 @@ status: active
   Download Link, App in Programme kopieren — für Laien.
 
 ☐ **README: RUMlogNG-Konfiguration**
-  UDP-Settings-Screenshots; farbige QSOs möglich?
+  UDP-Screenshots; farbige QSOs möglich? **STATION_CALLSIGN-Pflicht**:
+  taucht „NO STATION_CALLSIGN“ auf, ist „My callsign“ in RL
+  (Preferences → General) nicht konfiguriert — eintragen + **RL-
+  Neustart**, dann tragen neue Broadcasts das Feld; README-Abschnitt
+  mit Screenshot der RL-Preferences (im UDP-In-Kapitel).
   
   
 

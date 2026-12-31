@@ -551,14 +551,20 @@ final class FanoutEngine {
 
     /// Clears the complete fan-out history (UI "Reset all…"): entries of
     /// every upload state and the dedupe memory. A re-broadcast re-adds.
+    /// Also clears the per-target halt latches: the auth hold was about
+    /// the queued work — clearing the queue clears the hold (the red
+    /// channel dots recovered without a restart; finding 31.12.2026).
     func clearHistory() {
         let removed = store.clearAll()
         for target in targets {
             target.pendingDeletes.removeAll()
             target.pendingDeleteKeys.removeAll()
             target.tx.reset()
+            setAuthHalted(false, for: target)
+            target.lastGateMessage = nil
+            target.nextRetryAt = nil
         }
-        BridgeLog.shared.info("Fan-out history cleared: \(removed) entr\(removed == 1 ? "y" : "ies") removed; dedupe memory cleared.")
+        BridgeLog.shared.info("Fan-out history cleared: \(removed) entr\(removed == 1 ? "y" : "ies") removed; dedupe memory cleared; auth holds released.")
         emitCounts()
     }
 

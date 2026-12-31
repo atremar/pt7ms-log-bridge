@@ -1,7 +1,7 @@
 ---
 title: DesignDoc — PT7MS Bridge
-version: '1.110'
-timestamp: '2026-12-31T16:40:20-0300'
+version: '1.111'
+timestamp: '2026-12-31T17:17:11-0300'
 type: design-doc
 created: '2026-12-12'
 author: meno
@@ -237,7 +237,10 @@ siehe „UDP-Listener-Rollen“) und der Ingest für UDP-Quellen läuft über
     N1MM-Broadcasts, das UDP-In-Routing, die File-In-Importe; Spalten
     Date/Time, Call, Band·Mode, Format, Channel, qrz, Clublog +
     „Retry failed“/„Reset all…“ (die Channel-Spalte zeigt den
-    Empfangsweg — das Format allein ist mehrdeutig). Die N1MM-UDP-Seite
+    Empfangsweg — das Format allein ist mehrdeutig). Der Reset löst
+    auch die Auth-Halte (31.12.2026 — der Latch betraf die queuierte
+    Arbeit; vorher blieben die Kanäle rot bis zum Neustart). Die
+    N1MM-UDP-Seite
     zeigt Status + Settings direkt (Tabs aufgelöst); das UDP-In-Routing
     verweist auf die Sidebar.
   - *Routing* → die volle Strecke als Z-Fluss-Diagramm — die UDP-
