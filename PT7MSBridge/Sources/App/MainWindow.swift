@@ -2536,53 +2536,100 @@ private struct ClublogSettingsView: View {
 
 // MARK: - TX target (RUMlogNG, informational)
 
+/// RL colorcode → picker tone. RL renders its row colors theme-dependent
+/// (dark palette in the dark theme, pastel palette in the light theme —
+/// both measured on meno's display, 01.01.2027). The Bridge is always
+/// light and does not track RL's theme (rejected as too complex,
+/// 01.01.2027), so the picker shows a 3:1 per-channel mix of the dark
+/// and light palettes (50/50 and 2:1 rendered too light — live checks,
+/// 01.01.2027). Keys are sRGB hex values (0xRRGGBB) — the swatch row
+/// takes them directly.
+private let rumlogColorcodeHex: [Int: Int] = [
+    1: 0x72655b,
+    2: 0x4d6b90,
+    3: 0x7b4c80,
+    4: 0x8f4c8e,
+    5: 0x528989,
+    6: 0x567c5c,
+    7: 0x89794a,
+    8: 0x8e6b50,
+    9: 0x8a504f,
+]
+
+/// sRGB hex (0xRRGGBB) → SwiftUI Color. Explicit .sRGB: the values are
+/// sRGB definitions, and any detour through NSColor reinterprets them
+/// as linear RGB and darkens everything (the "kackbraun bis schwarz"
+/// finding, 31.12.2026).
+private func rumlogSwatchColor(_ hex: Int) -> Color {
+    Color(.sRGB,
+          red: Double((hex >> 16) & 0xFF) / 255.0,
+          green: Double((hex >> 8) & 0xFF) / 255.0,
+          blue: Double(hex & 0xFF) / 255.0)
+}
+
+/// The colorcode picker as a plain field row — "Off" plus the nine
+/// picker tones, the active code ringed. Deliberately not a menu
+/// Picker: the macOS menu renderer tints NSMenuItem images and darkened
+/// every swatch attempt (31.12.2026); plain SwiftUI shapes render
+/// through the page pipeline and hit the sRGB values exactly.
+private struct ColorcodePickerRow: View {
+    @EnvironmentObject private var settings: SettingsStore
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(0...9, id: \.self) { code in
+                ColorcodeSwatch(
+                    code: code,
+                    isSelected: settings.settings.rumlogColorcode == code
+                ) {
+                    settings.update(settings.settings.with(rumlogColorcode: code))
+                }
+            }
+        }
+    }
+}
+
+/// One colorcode field: "Off" (code 0) or a filled swatch in the code's
+/// picker tone. The active field carries the accent ring — it replaces
+/// the Picker selection checkmark.
+private struct ColorcodeSwatch: View {
+    let code: Int
+    let isSelected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Group {
+                if code == 0 {
+                    Text("Off")
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                } else {
+                    RoundedRectangle(cornerRadius: 3)
+                        .fill(rumlogSwatchColor(rumlogColorcodeHex[code] ?? 0x888888))
+                        .frame(width: 14, height: 14)
+                }
+            }
+            // Horizontal padding keeps the ring clear of the swatch fill —
+            // a capsule hugging the fill hides the stroke behind it (only
+            // top/bottom arcs stayed visible, live check 01.01.2027).
+            .padding(.horizontal, code == 0 ? 6 : 3)
+            .frame(height: 20)
+            .background(
+                Capsule()
+                    .strokeBorder(isSelected ? Color.accentColor : Color.secondary.opacity(0.35),
+                                  lineWidth: isSelected ? 2 : 1)
+            )
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(code == 0 ? "Off" : "Color \(code)")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
 /// The RUMlogNG TX channel page: live state, the fixed target identity
 /// and the channel settings (autostart opt-in + the Automation
 /// permission status — moved here from the Settings page, 30.12.2026).
-/// RL's colorcode → row color, as measured on meno's display
-/// (research/rumlogng-readadif-fields.md, 31.12.2026). The picker
-/// swatches render through the same display pipeline as RL's rows, so
-/// the picked color matches what RL shows. Keys are sRGB hex values
-/// (0xRRGGBB) — the swatch builder takes them directly.
-private let rumlogColorcodeHex: [Int: Int] = [
-    1: 0x4c3e35,
-    2: 0x2a486d,
-    3: 0x532559,
-    4: 0x6b286a,
-    5: 0x296262,
-    6: 0x325838,
-    7: 0x625222,
-    8: 0x6a472c,
-    9: 0x632828,
-]
-
-/// A 12×12 solid-color swatch bitmap — Images render reliably in macOS
-/// menu items, shapes don't (the colorcode picker needed this). The
-/// hex values are sRGB definitions (measured on meno's display), so
-/// the components go straight into sRGB — routing them through
-/// NSColor(Color) would reinterpret them as linear RGB and darken
-/// everything (the "kackbraun bis schwarz" finding, 31.12.2026).
-private func colorSwatchNSImage(_ hex: Int) -> NSImage {
-    let size = NSSize(width: 12, height: 12)
-    // Explicit sRGB CGImage: lockFocus/NSBitmapImageRep default to a
-    // generic colorspace and the menu render pipeline then misinterprets
-    // the values (the "dunkle Quadrate mit Nuancen" finding — a gamma
-    // mismatch, dark values collapse toward black).
-    let r = CGFloat((hex >> 16) & 0xFF) / 255.0
-    let g = CGFloat((hex >> 8) & 0xFF) / 255.0
-    let b = CGFloat(hex & 0xFF) / 255.0
-    let cs = CGColorSpace(name: CGColorSpace.sRGB)!
-    let ctx = CGContext(data: nil, width: 12, height: 12, bitsPerComponent: 8,
-                        bytesPerRow: 0, space: cs,
-                        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-    ctx.setFillColor(CGColor(colorSpace: cs, components: [r, g, b, 1])!)
-    ctx.fill(CGRect(x: 0, y: 0, width: 12, height: 12))
-    let cg = ctx.makeImage()!
-    let image = NSImage(cgImage: cg, size: size)
-    image.isTemplate = false
-    return image
-}
-
 private struct RumlogTargetView: View {
     @EnvironmentObject private var status: StatusModel
     @EnvironmentObject private var settings: SettingsStore
@@ -2591,13 +2638,6 @@ private struct RumlogTargetView: View {
         Binding(
             get: { settings.settings.rumlogAutostart },
             set: { settings.update(settings.settings.with(rumlogAutostart: $0)) }
-        )
-    }
-
-    private var colorcodeBinding: Binding<Int> {
-        Binding(
-            get: { settings.settings.rumlogColorcode },
-            set: { settings.update(settings.settings.with(rumlogColorcode: $0)) }
         )
     }
 
@@ -2627,24 +2667,13 @@ private struct RumlogTargetView: View {
                     }
                 }
                 SettingsCard(title: "Settings") {
-                    SettingsRow(title: "Start RUMlogNG automatically",
-                                subtitle: "Launches RUMlogNG when it is down. Default off.") {
+                    SettingsRow(title: "Keep RUMlogNG always active",
+                                subtitle: "Automatically restarts RUMlogNG. Default off.") {
                         Toggle("", isOn: autostartBinding).labelsHidden()
                     }
-                    SettingsRow(title: "Colorcode for imported QSOs",
-                                subtitle: "RL colors QSO rows by their color code — the Bridge adds the code to every QSO it imports. Default off.") {
-                        Picker("", selection: colorcodeBinding) {
-                            Text("Off").tag(0)
-                            ForEach(1...9, id: \.self) { code in
-                                Label {
-                                    Text("Color \(code)")
-                                } icon: {
-                                    Image(nsImage: colorSwatchNSImage(rumlogColorcodeHex[code] ?? 0x888888))
-                                }
-                                .tag(code)
-                            }
-                        }
-                        .labelsHidden()
+                    SettingsRow(title: "Row color for imported QSOs",
+                                subtitle: "Default off.") {
+                        ColorcodePickerRow()
                     }
                     if status.rumlogRunning {
                         switch status.rumlogAutomationGranted {

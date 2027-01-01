@@ -1,7 +1,7 @@
 ---
 title: DesignDoc — PT7MS Bridge
-version: '1.113'
-timestamp: '2027-01-01T15:44:06-0300'
+version: '1.117'
+timestamp: '2027-01-01T17:08:58-0300'
 type: design-doc
 created: '2026-12-12'
 author: meno
@@ -324,10 +324,17 @@ siehe „UDP-Listener-Rollen“) und der Ingest für UDP-Quellen läuft über
     der anderen Kanalseiten; Health-getriebener Statetext „RUMlog
     up“/„RUMlog down“/„RUMlog permission“ — identisch zum Popover-Kopf;
     Cards Settings (Autostart-Toggle + TCC-Permission-Status +
-    Colorcode-Picker für importierte QSOs — 31.12.2026: 0 = aus,
+    Colorcode-Swatch-Reihe für importierte QSOs — 31.12.2026: 0 = aus,
     1–9 = eine der neun RL-Zeilenfarben, SaveAdif hängt
-    `<app_rumlog_colorcode:n>` an jeden Record; SaveAdif-Round-Trip
-    und Farbtabelle: research/rumlogng-readadif-fields.md) oben,
+    `<app_rumlog_colorcode:n>` an jeden Record, Round-Trip live
+    bestätigt; 01.01.2027 Farbfeld-Reihe statt Menü-Picker (der
+    macOS-Menü-Renderer tintet NSMenuItem-Icons); 01.01.2027 Messung:
+    RL rendert die Zeilenfarben theme-abhängig (Dark-/Pastell-Palette,
+    beide per Screenshot auf Menos Display gemessen) — die Bridge ist
+    immer hell, Theme-Tracking abgelehnt (zu aufwändig), Picker-Töne =
+    3:1-Mix (Dark:Light) beider Paletten (50/50 und 2:1 zu hell,
+    Live-Check 01.01.2027); Auswahlring 2 pt mit Freiraum um den Swatch
+    — ohne horizontales Padding versteckt die Füllung den Stroke) oben,
     Target (nur Identity) darunter; 30.12.2026 aus der Settings-Seite
     hierher, die Card „RUMlogNG“ entfiel dort; die Policy-Karte
     entfiel), „qrz.com“ und „clublog“ je eine Seite ohne Tabs
