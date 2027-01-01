@@ -1,7 +1,7 @@
 ---
 title: Backlog — PT7MS Bridge
-version: '1.15'
-timestamp: '2027-01-01T17:44:17-0300'
+version: '1.16'
+timestamp: '2027-01-01T17:55:28-0300'
 type: backlog
 created: '2026-12-12'
 author: meno
@@ -11,7 +11,7 @@ status: active
 
 # Backlog — PT7MS Bridge
 
-> Arbeitsliste, priorisiert — **7 offene Items**. Erledigtes wandert in
+> Arbeitsliste, priorisiert — **8 offene Items**. Erledigtes wandert in
 > die Git-Historie (Hygiene: Abgelöstes wird gelöscht, nicht abgehakt).
 > Status: ☐ offen · ◐ in Arbeit · ✔ erledigt (dann löschen)
 >
@@ -44,6 +44,12 @@ status: active
   des Corpus (`ingest-smoke`-Muster).
 
 ## Sonstiges
+
+☐ **Colorcode: Bereichs-Validierung** — `injectColorcode` validiert
+  den Int nicht gegen 1–9 (Review 01.01.2027, Low): eine handeditierte
+  settings.json (z. B. 42) erzeugt `<app_rumlog_colorcode:1>42` —
+  Length-Specifier passt nicht, RLs Parser kann den Record misslesen.
+  UI bietet nur 0–9; Fix: clamp in `injectColorcode`.
 
 ☐ **UI: Bridge-Icon zur Geltung bringen** — (Klärung: App-Icon oder
   Menübelt-Icon?)
