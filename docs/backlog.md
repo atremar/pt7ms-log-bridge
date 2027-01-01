@@ -1,7 +1,7 @@
 ---
 title: Backlog — PT7MS Bridge
-version: '1.11'
-timestamp: '2027-01-01T17:25:45-0300'
+version: '1.15'
+timestamp: '2027-01-01T17:44:17-0300'
 type: backlog
 created: '2026-12-12'
 author: meno
@@ -11,7 +11,7 @@ status: active
 
 # Backlog — PT7MS Bridge
 
-> Arbeitsliste, priorisiert — **10 offene Items**. Erledigtes wandert in
+> Arbeitsliste, priorisiert — **7 offene Items**. Erledigtes wandert in
 > die Git-Historie (Hygiene: Abgelöstes wird gelöscht, nicht abgehakt).
 > Status: ☐ offen · ◐ in Arbeit · ✔ erledigt (dann löschen)
 >
@@ -45,18 +45,6 @@ status: active
 
 ## Sonstiges
 
-☐ **README: Installationsanweisung**
-  Download Link, App in Programme kopieren — für Laien.
-
-☐ **README: RUMlogNG-Konfiguration**
-  UDP-Screenshots; farbige QSOs möglich? 
-
-  **README: STATION_CALLSIGN-Pflicht**:
-  taucht „NO STATION_CALLSIGN“ auf, ist „My callsign“ in RL
-  (Preferences → General) nicht konfiguriert — eintragen + **RL-
-  Neustart**, dann tragen neue Broadcasts das Feld; README-Abschnitt
-  mit Screenshot der RL-Preferences (im UDP-In-Kapitel).
-
 ☐ **UI: Bridge-Icon zur Geltung bringen** — (Klärung: App-Icon oder
   Menübelt-Icon?)
 
@@ -66,19 +54,17 @@ status: active
   Blocker gelöst (ReadAdif ist qso_date-anchored, offenes Fenster →
   Anker = frühestes Datei-qso_date), offen: Seed-Semantik + UI.
 
-☐ **About-Seite: Sponsor-Link**
-  GitHub-Sponsorship neben dem GitHub-Link (Sponsors-Profil ist
-  aktiv, FUNDING.yml liegt auf main).
-
 ◐ **Design-Doc aufräumen** — Straffung in 4 Pässen (je GO):
   ~~1. UI-Architektur 271→~130~~ → **Pass 1 erledigt (31.12.):
   271→215** — die IST-Dichte ist höher als geschätzt, Gesamtziel
-  realistisch ~1000–1050 (vorher 1351). **Nächster Pass: 2 (Zielbild
-  308→~180)**, dann 3 (Datenfluss + Datenmodell) und 4 (Offene Punkte
-  + Rest). Prinzip: IST-Zustand + datierte Entscheidungen bleiben;
-  Akkretions-Ketten, Historie und Cross-Section-Duplikate fliegen
-  (Git/Worklog tragen sie); Research-Details → docs/research/. Review
-  per git diff (uncommitted bis GO commit).
+  realistisch ~1000–1050 (vorher 1351). ~~2. Zielbild 308→~180~~ →
+  **Pass 2 erledigt (31.12., Commit 06ec015): 308→~194** —
+  Kanal-Katalog-Tabelle und Delta-Check-gegen-RL wiedereingehängt.
+  **Nächster Pass: 3 (Datenfluss + Datenmodell)**, dann 4 (Offene
+  Punkte + Rest). Prinzip: IST-Zustand + datierte Entscheidungen
+  bleiben; Akkretions-Ketten, Historie und Cross-Section-Duplikate
+  fliegen (Git/Worklog tragen sie); Research-Details →
+  docs/research/. Review per git diff (uncommitted bis GO commit).
 
 ## Pflege
 

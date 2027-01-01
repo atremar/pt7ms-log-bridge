@@ -58,7 +58,7 @@ colored by health.](docs/design/routing-screenshot.png)
 ## RUMlogNG setup
 
 The Bridge only listens — it never polls. Point RUMlogNG's UDP broadcast
-at it (RUMlogNG → Settings → UDP):
+at it (**RUMlogNG → Settings → UDP**):
 
 - **"contact info N1MM"** → `127.0.0.1`, port **12060** — the standard
   RUMlogNG → Bridge path: every logged, edited or deleted QSO is
@@ -72,7 +72,13 @@ at it (RUMlogNG → Settings → UDP):
 Without the N1MM line the Bridge receives nothing from RUMlogNG — set
 it once and forget it.
 
-## Cloud logbooks (opt-in per target)
+**"no STATION_CALLSIGN" in the bridge log?** RUMlogNG does not know
+your callsign yet. Enter it under **RUMlogNG → Preferences → General →
+My callsign** and restart RUMlogNG — new broadcasts then carry the
+field, which the Bridge uses to pick the qrz.com key and the Clublog
+log per QSO.
+
+## Cloud logbooks
 
 - [qrz.com](https://www.qrz.com) Logbook API — insert, edit and delete
   mirroring, API key per callsign
@@ -103,13 +109,29 @@ it once and forget it.
 
 ## Install
 
-Download the latest DMG from
-[Releases](https://github.com/atremar/pt7ms-log-bridge/releases), open it
-and drag **PT7MS Bridge** to `/Applications`. Builds are signed with
-Developer ID and notarized with Apple.
+1. Download the latest DMG:
+   [github.com/atremar/pt7ms-log-bridge/releases/latest](https://github.com/atremar/pt7ms-log-bridge/releases/latest)
+2. Double-click the downloaded `.dmg` file.
+3. Drag **PT7MS Bridge** onto the `Applications` folder in the window
+   that opens.
+4. Eject the DMG (drag its icon to the Eject area) — the downloaded
+   file can be deleted.
+5. Start **PT7MS Bridge** from Launchpad or `/Applications`.
 
-On first import the app asks macOS for permission to control RUMlogNG;
-the menu bar shows the permission state at any time.
+- macOS may ask whether to open an app "downloaded from the
+  internet" — click **Open**. Builds are signed with Developer ID
+  and notarized with Apple.
+- The Bridge has no Dock icon: it lives in the **menu bar**. Click
+  its icon there for status and settings.
+- On first import the app asks for permission to control RUMlogNG —
+  click **OK**. The menu bar shows the permission state at any time.
+- Updates: turn on **Automatically check for updates** in the
+  Bridge's settings and it will let you know when a new version is
+  out (about once a day, GitHub only — the check stays off until
+  you allow it).
+
+To remove the Bridge: quit it from the menu bar, then drag it from
+`/Applications` to the Trash.
 
 ## Build from source
 
@@ -137,7 +159,7 @@ and Apple Events) — see the design doc for the reasoning.
 
 ## Support
 
-If the Bridge makes shack life easier, a [GitHub
+If the Bridge makes Mac shack life easier, a [GitHub
 Sponsorship](https://github.com/sponsors/atremar) is appreciated — one-time
 or monthly, no strings attached. The app stays free and fully featured.
 
