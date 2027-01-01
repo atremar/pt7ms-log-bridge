@@ -71,7 +71,7 @@ final class GlobalHotkeyController: ObservableObject {
     }
 
     private func register() {
-        var hotKeyID = EventHotKeyID(signature: Self.hotKeySignature, id: 1)
+        let hotKeyID = EventHotKeyID(signature: Self.hotKeySignature, id: 1)
         var ref: EventHotKeyRef?
         let status = RegisterEventHotKey(Self.keyCode, Self.modifiers, hotKeyID,
                                          GetApplicationEventTarget(), 0, &ref)

@@ -218,8 +218,11 @@ final class FanoutEngine {
     func importFileInDelta(records: [AdifRecord], report: FileInDryRunEngine.Report,
                            sourceFormat: String?) {
         guard !records.isEmpty else { return }
-        store.add(records, txTargets: [], sourceFormat: sourceFormat,
-                  sourceChannel: "File In")
+        // The fresh-records result is deliberately unused here: the delta
+        // import seeds per-target states from the dry-run verdicts below,
+        // not from the add's blanket pending initialization.
+        _ = store.add(records, txTargets: [], sourceFormat: sourceFormat,
+                      sourceChannel: "File In")
         var verdicts: [String: [String: Presence]] = [:]
         for entry in report.entries {
             verdicts[entry.targetID, default: [:]][entry.record.dedupeKey] = entry.presence
