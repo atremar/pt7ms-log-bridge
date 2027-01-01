@@ -1,7 +1,7 @@
 ---
 title: DesignDoc — PT7MS Bridge
-version: '1.112'
-timestamp: '2026-12-31T18:07:48-0300'
+version: '1.113'
+timestamp: '2027-01-01T15:44:06-0300'
 type: design-doc
 created: '2026-12-12'
 author: meno
@@ -915,107 +915,45 @@ RX-Channels ──► Normalize ──► Dedupe ──(Ingest: SaveAdif)──�
                               ADIF-Datei · Cabrillo-Datei (Export)
 ```
 
-- **RX-Channels (Input, Spokes):** liefern QSOs *in* den Hub.
-  - *fldigi* — File-Watch log.adif (ADIF), implementiert.
-  - *ADIF-Datei* — der Kanal „File In“ (**implementiert 25.12.2026,
-    Delta-Import 26.12.2026**): Datei wählen (Open-Panel) → parsen →
-    Role-Dispatch. Zwei Modes (Mode-Picker, wirksam ohne Neustart):
-    *Compare* — feste Dreier-Sequenz (Check → Report → bestätigter
-    Delta-Import; siehe Upload-Invariante; nur mit einem
-    RUMlogNG-ADIF-Export nutzen, die Caption warnt).
-    *RUMlogNG Ingest* — die Datei-QSOs → eigener Store
-    (`file-ingest.json`) → SaveAdif nach RUMlogNG (der Rückimport für
-    fremde Logs; **der Loop schließt sich wie bei UDP-In über den
-    Broadcast: RUMlogNG sendet die importierten QSOs zurück, der
-    Fan-out-Listener routet sie in die Clouds — kein Kanal muss dafür
-    deaktiviert werden; wer den Upload nicht will, schaltet die
-    Cloud-Logbücher aus (die QSOs bleiben dann pending), die
-    Dedupe-Schichten (Fan-out-Store, RUMlogNG „No Dupes“, Echo-Regeln
-    je Ingest-Store) fangen jedes Echo**; UX vollständig seit
-    26.12.2026 — TCC-Badge, RUMlogNG-not-running-Hinweis, Fehleranzeige
-    und „Send pending now“ wie UDP In). Drag&Drop und Cabrillo-Parser:
-    offen (Backlog). **Delta-Check gegen RL (31.12.2026 beschlossen,
-    research/file-in-compare-rumlogng.md):** der Ingest-Mode wird
-    erweitert — vor dem Import prüft die Bridge die Datei-QSOs **gegen
-    RL selbst** (ReadAdif-Pull; Anker = das `qso_date` des letzten
-    File-In-Imports aus dem Store, editierbar — der Blick in RL liefert
-    den realen Stand) und importiert **nur Fehlende** nach Bestätigung
-    (Muster des Compare: Check → Report → bestätigter Delta-Import).
-    Motivation (VarAC-Use-Case): VarAC (Windows-Laptop) und die Macs
-    laufen nie gleichzeitig — das komplette VarAC-ADIF kommt per
-    USB-Stick; die Bridge-Dedupe kennt nur Bridge-Importe, der Check
-    gegen RL deckt auch direkt-geloggte QSOs ab (generisch für jede
-    ADIF-Datei). Der Export führt keine Dauer (`time_off == time_on`,
-    RL-6.7-Zeiteinstellung) — der tolerante Fenster-Match bleibt der
-    Vergleich. Direkter DB-Zugriff auf RUMlogNGs Core-Data-Store:
-    verworfen (versiegelter Container, TCC, Core-Data-Internals).
-  - *Cabrillo-Datei* — Contest-Log-Import, Parser wandelt in Records.
-  - *UDP N1MM* — ContactInfo (XML), Port konfigurierbar (N1MM-Default
-    12060), Quelle: RUMlogNG-Broadcast — **implementiert
-    13./14.12.2026** (Phase 1, live getestet).
-  - *UDP In* — zweiter UDP-Eingang, Default-Port 2333 (WSJT-X
-    „Secondary UDP Server – logged contact ADIF broadcast“; die
-    De-facto-Referenz für fldigi/GridTracker/CQRLog/Winlog32 — kein
-    ADIF-Standard, die Spec definiert keinen Transport).
-    **Beobachtungsphase (Entscheidung 24.12.2026):** der Kanal
-    empfängt und loggt (bridge.log: Roh-Datagramm + geparste Felder),
-    aber KEIN Routing — kein Dedupe, kein Store, keine Fan-out-Offers,
-    bis geklärt ist, was ankommt. **Beobachtet (24.12.2026,
-    RUMlogNG 6.6.2, BEIDES):** beide Formate landen im selben Ziel —
-    N1MM-`<contactinfo>`-XML UND `QsoLoggedInfoAdif`-Envelope (XML mit
-    HTML-escaped ADIF, Felder leerzeichengetrennt, lowercase `<eor>`,
-    FREQ in MHz ADIF-konform); Content-Sniffing ist also Pflicht. Der
-    Kanal ist daher **universell** (`UdpBroadcastChannel`): sniffed
-    alle drei Formate (contactinfo via N1MMContactInfoParser, Envelope
-    via Extract+Unescape, rohes ADIF direkt — WSJT-X-Stil bleibt
-    kompatibel) und loggt das Format-Etikett mit. Dedupe-Äquivalenz
-    über Formate verifiziert (capturiertes Paar HB9HID/M): contactinfo
-    und Envelope desselben QSO ergeben denselben `dedupeKey`
-    (FREQ-Präzision weicht — „7.13300“ vs „7.133000“ —, fließt aber
-    nicht in den Key). Edit/Delete existiert nur im N1MM-Protokoll —
-    die Kopplung des Delete-Mirrorings an N1MM wird mit der
-    Routing-Entscheidung festgelegt. Der N1MM-Listener („UDP N1MM“,
-    12060) läuft seit 24.12.2026 ebenfalls auf der universellen Klasse
-    (Phase 2) — Envelopes auf 12060 sind jetzt Records, der Hub-Dedupe
-    kollabiert Doppelte (Äquivalenz getestet). **Zielbild:** die
-    Bridge als universeller UDP-Hub — mehrere Quellen (WSJT-X, VarAC,
-    Contest-Logger, Windows); die Rollen-Policy ist entschieden
-    (24.12.2026, siehe Zielbild „UDP-Listener-Rollen“), die
-    Implementierung (Phase 2) folgt. Port-Landschaft:
-    2333 ADIF-Broadcast, 2237 WSJT-X Primary (binär/Status, nicht
-    ADIF), 12060 N1MM (XML; oft auch ADIF von VarAC/Log4OM —
-    Sniffing-Thema für später), 2234/2241 Log4OM/JTAlert.
-  - *UDP WSJT-X* — Port konfigurierbar (default 2237; Meno: 2222).
-    Offen: Quelle RUMlogNG oder WSJT-X direkt — vor Implementierung
-    klären. (24.12.2026: der ADIF-UDP-Kanal ist das Vehikel —
-    WSJT-X „logged contact ADIF broadcast“ landet auf 2333; die
-    Routing-Entscheidung folgt nach der Beobachtungsphase.)
-- **TX-Channels (Output, Spokes):** empfangen QSOs *aus* dem Hub.
-  - *RUMlogNG* — SaveAdif (implementiert).
-  - *qrz.com Logbook* — HTTPS-API, Auth: API-Key allein (der Key
-    identifiziert das Logbook); **Achtung Live-Befund 14.12.2026:**
-    `STATION_CALLSIGN` im ADIF muss zum Logbook-Callsign passen, sonst
-    FAIL „wrong station_callsign for this logbook“. Upload implementiert
-    (Phase 2a, 14.12.2026): INSERT-only, keine LOGID-Persistenz (siehe
-    Datenmodell); Edit/Delete-Mirroring implementiert und live bestätigt
-    (Phase 2b, 14.12.2026 — Protokoll-Fakten siehe Datenfluss 8);
-    API-Key-Auswahl pro Rufzeichen (15.12.2026) live bestätigt
-    (23.12.2026, Upload/Edit/Delete als PT7MS/M); UA
-    `PT7MSBridge/<version>` ohne Callsign (Doku-Format für verteilte
-    Apps, 23.12.2026, live bestätigt — Club Log verlangt dagegen den
-    Operator-Callsign).
-  - *clublog.org* — REST API v1, Auth: Bearer-Token (22.12.2026
-    implementiert, Phase 1 = INSERT-only — die Bridge, nicht die API:
-    Edits laufen über `updated`, Delete per qsoid (Phase 2 implementiert
-    und live bestätigt 23.12.2026 — QSO angelegt und wieder gelöscht);
-    live bestätigt 23.12.2026 —
-    Test-Mode-Token (Pipeline-Check) und prod-Upload; Details siehe
-    „Cloud-TX: Club Log“).
-  - *hamqth.com* — HTTPS-API, Auth: Callsign + Password.
-  - *hrdlog.net* — HTTPS-Upload, Auth: Callsign + Code.
-  - *eqsl.cc* — HTTPS-Upload, Auth: Callsign + Password.
-  - *ADIF-Datei* — Datei-Export (Backup/Zweitlogger).
-  - *Cabrillo-Datei* — Contest-Report-Export.
+**Kanal-Katalog** (RX-Spokes liefern QSOs *in* den Hub, TX-Spokes *aus*
+ihm — Details am operativen Ort):
+
+| Kanal | Richtung | Status | Details |
+|---|---|---|---|
+| fldigi | RX | implementiert | Datenfluss 1–3, UI „fldigi“ |
+| ADIF-Datei („File In“) | RX: RUMlogNG-Ingest / Compare | implementiert 25.12.2026, Delta 26.12.2026; Drag&Drop + Cabrillo offen (Backlog) | UI „File In“, „Upload-Invariante“, „Delta-Check gegen RL“ |
+| Cabrillo-Datei | RX | offen (Backlog) | — |
+| UDP N1MM (12060) | RX/Fan-out | implementiert 13./14.12.2026 | „UDP-Listener-Rollen“, Datenfluss 7 |
+| UDP In (2333) | RX: Beobachtung / Ingest / Routing | implementiert | „UDP-Listener-Rollen“, Datenfluss 9 |
+| UDP WSJT-X (2237) | RX | offen — WSJT-X-ADIF-Broadcast landet auf UDP In (2333); Port konfigurierbar (Default 2237) | — |
+| RUMlogNG | TX: Ingest-Ziel | implementiert | Datenfluss 4 |
+| qrz.com | TX: Fan-out | implementiert 14.12.2026 (Phase 2a); Edit/Delete-Mirroring live (2b) | Datenfluss 8, Datenmodell (Credentials) |
+| clublog.org | TX: Fan-out | implementiert 22.12.2026 (Upload, Delete) | „Cloud-TX: Club Log“ |
+| hamqth.com / hrdlog.net / eqsl.cc | TX | offen (Backlog) | „Gemeinsame Cloud-TX-Bausteine“ |
+| ADIF-Datei / Cabrillo-Datei | TX: Export | offen (Backlog) | — |
+
+UDP-In-Formate (Beobachtung 24.12.2026, RUMlogNG 6.6.2): beide Drahtformate
+landen im selben Ziel — N1MM-`<contactinfo>`-XML UND `QsoLoggedInfoAdif`-Envelope
+(XML mit HTML-escaped ADIF, Felder leerzeichengetrennt, FREQ in MHz
+ADIF-konform); Content-Sniffing ist Pflicht, das Log trägt das
+Format-Etikett. Dedupe-Äquivalenz über Formate verifiziert (Paar HB9HID/M:
+contactinfo und Envelope desselben QSO; FREQ-Präzision weicht — „7.13300“
+vs „7.133000“ —, fließt aber nicht in den Key). UDP In ist WSJT-X'
+„Secondary UDP Server – logged contact ADIF broadcast“ (kein ADIF-Standard —
+die De-facto-Referenz für fldigi/GridTracker/CQRLog/Winlog32).
+Port-Landschaft: 2333 ADIF-Broadcast, 2237 WSJT-X Primary (binär/Status,
+nicht ADIF), 12060 N1MM (XML; oft auch ADIF von VarAC/Log4OM —
+Sniffing-Thema für später), 2234/2241 Log4OM/JTAlert. File-In-Ingest
+schließt den Loop wie UDP-In über den Broadcast (RUMlogNG sendet die
+importierten QSOs zurück, der Fan-out-Listener routet sie in die Clouds);
+die Dedupe-Schichten (Fan-out-Store, RUMlogNG „No Dupes“, Echo-Regeln je
+Ingest-Store) fangen jedes Echo — wer den Upload nicht will, schaltet die
+Cloud-Logbücher aus (die QSOs bleiben dann pending).
+qrz.com: `STATION_CALLSIGN` im ADIF muss zum Logbook-Callsign passen —
+sonst FAIL „wrong station_callsign for this logbook“ (Live-Befund
+14.12.2026); UA `PT7MSBridge/<version>` ohne Callsign (Doku-Format für
+verteilte Apps, live bestätigt — Club Log verlangt dagegen den
+Operator-Callsign); API-Key-Auswahl pro Rufzeichen (15.12.2026).
 
 **Feste Topologie, erweiterbare Kanäle** (Entscheidung 13.12.2026):
 
@@ -1055,7 +993,21 @@ RX-Channels ──► Normalize ──► Dedupe ──(Ingest: SaveAdif)──�
   26.12.2026 live:** `ClubLogTX` implementiert
   `PresenceCheckingTX` über den Query-Endpoint (siehe „Cloud-TX:
   Club Log“), Default-Auswahl ist qrz+clublog; das Response-Shape
-  ist live zu verifizieren (Decoder-Log-Fallback ist eingebaut).
+  ist live verifiziert (26.12.2026, Details siehe Offene Punkte).
+- **Delta-Check gegen RL (31.12.2026 beschlossen, Research-Doku
+  `research/file-in-compare-rumlogng.md`):** der Ingest-Mode wird
+  erweitert — vor dem Import prüft die Bridge die Datei-QSOs **gegen
+  RL selbst** (ReadAdif-Pull; Anker = `qso_date` des letzten
+  File-In-Imports aus dem Store, editierbar — der Blick in RL liefert
+  den realen Stand) und importiert nur Fehlende nach Bestätigung
+  (Muster des Compare). Motivation (VarAC-Use-Case): VarAC
+  (Windows-Laptop) und die Macs laufen nie gleichzeitig — das
+  komplette ADIF kommt per USB-Stick; der Check gegen RL deckt auch
+  direkt-geloggte QSOs ab (generisch für jede Datei). Der RL-Export
+  führt keine Dauer (`time_off == time_on`, RL-6.7-Zeiteinstellung)
+  — der Vergleich bleibt der tolerante Fenster-Match. Direkter
+  DB-Zugriff auf RUMlogNGs Core-Data-Store: verworfen (versiegelter
+  Container, TCC, Core-Data-Internals).
 - **ADIF-Rollen statt universellem Routing (Entscheidung 23.12.2026):**
   Die Bridge ist strukturell eine Routing Engine (Channel-Protokolle,
   Hub-and-Spoke), aber bewusst KEIN freies n:n-Routing — RUMlogNG
@@ -1076,32 +1028,27 @@ RX-Channels ──► Normalize ──► Dedupe ──(Ingest: SaveAdif)──�
   RUMlogNG als Primärquelle, nicht als einzige.
 - **UDP-Listener-Rollen (Entscheidung 24.12.2026, Routing-Rolle
   25.12.2026):** die Bridge bedient mehrere Logging-Quellen per UDP —
-  jeder Listener (Port) hat eine feste **Rolle**, die bestimmt, was mit
-  dem Empfangenen passiert. *Fan-out* (12060: der Broadcast **belegt**,
-  dass der QSO im sendenden Logger — der SSOT — steht: Empfang →
-  Dedupe → Upload zu den aktivierten Cloud-TX; Edit/Delete-Mirroring
-  aktiv, nur der contactinfo-Pfad trägt Delete-Semantik). Die UDP-In-
-  Modes (2333, je Mode ein eigener Datenfluss): *Beobachtung*
-  (Empfang → bridge.log + opt-in Raw-Archive, kein Store, kein
-  Routing), *Ingest* (der QSO ist **noch nicht** im SSOT: Empfang →
-  eigener Dedupe/History → SaveAdif nach RUMlogNG — der Loop schließt
-  sich durch den SSOT) und *Routing* (der QSO soll **direkt in die
-  Clouds** — RUMlogNG ausgespart: Empfang → FanoutStore (geteilt mit
-  dem Fan-out, der Dedupe kollabiert Doppelte) → Upload zu den
-  aktivierten Cloud-TX; die SSOT ist der sendende Logger). Kein
+  jeder Listener (Port) hat eine feste **Rolle**. *Fan-out* (12060,
+  fest): der Broadcast **belegt**, dass der QSO im sendenden Logger —
+  dem SSOT — steht: Empfang → Dedupe → Upload zu den aktivierten
+  Cloud-TX; Edit/Delete-Mirroring aktiv, nur der contactinfo-Pfad
+  trägt Delete-Semantik. Die UDP-In-Modes (2333, Mode-Picker):
+  *Beobachtung* (Empfang → bridge.log + opt-in Raw-Archiv, kein
+  Store, kein Routing), *Ingest* (der QSO ist **noch nicht** im SSOT:
+  Empfang → eigener Dedupe/History → SaveAdif nach RUMlogNG) und
+  *Routing* (der QSO geht **direkt in die Clouds** — RUMlogNG
+  ausgespart: Empfang → FanoutStore, geteilt mit dem Fan-out) — der
+  Loop schließt sich durch den SSOT bzw. die Echo-Regel. Kein
   Format-Toggle in den Settings — die Listener sniffen alle Formate
-  selbst (die Zielgruppe kennt die Drahtformate nicht), das Log trägt
-  das Format-Etikett.
-- **Ingest-Rolle und die Loop-Falle (24.12.2026):** die Ingest-Rolle
-  routet UDP bewusst zurück an RUMlogNG — die Rückimport-Rolle, der
-  Loop schließt sich durch den SSOT. Loop-Schutz dreistufig: eigener
-  Dedupe/History pro Channel (keine Vermischung — jeder Channel hat
-  eine eigene History; der Ingest-Strang bekommt `udp-ingest.json`
-  neben `store.json` und `fanout.json`), RUMlogNGs „No Dupes“ als
-  zweiter Gurt, und die Rollen-Trennung per Port — bedient der
-  Ingest-Listener irrtümlich auch RUMlogNGs Broadcast-Port, fängt die
-  Echo-Regel es ab: QSO bereits im eigenen Store → loggen + ignorieren
-  statt neu verarbeiten.
+  selbst, das Log trägt das Format-Etikett; die Zielgruppe kennt die
+  Drahtformate nicht. Rollen-Wechsel wirksam ohne Neustart; eine
+  dynamische Listener-Liste ist bewusst vertagt (2 Ports decken den
+  Bedarf). Loop-Schutz der Ingest-Rolle dreistufig: eigener
+  Dedupe/History pro Channel (`udp-ingest.json` neben `store.json`
+  und `fanout.json`), RUMlogNGs „No Dupes“ als zweiter Gurt,
+  Rollen-Trennung per Port — bedient der Ingest-Listener irrtümlich
+  auch RUMlogNGs Broadcast-Port, fängt die Echo-Regel es ab (QSO
+  bereits im Store → loggen + ignorieren statt neu verarbeiten).
 - **Permission-Hold gehört zum Target, nicht zum RX-Kanal (30.12.2026,
   Befund Hanspeter-Mac):** `channelHealth` mapping `.awaitingPermission`
   machte fldigi rot „permission“, während `rumlogHealth` die
@@ -1126,51 +1073,17 @@ RX-Channels ──► Normalize ──► Dedupe ──(Ingest: SaveAdif)──�
   Pendings warten (nichts geht verloren), der nächste 15-s-Tick nach
   Re-Aktivierung sendet sie; der manuelle „Send pending now“ bleibt
   ungegate (expliziter User-Wille). Gleiche Philosophie wie der
-  fldigi-Kanal und die Cloud-TX-Opt-ins. Nebenbefund desselben Laufs:
-  der Log-Präfix der Engine ist je Instanz injiziert („UDP In ingest“ /
-  „File In ingest“) — der File-In-Pfad loggte vorher unter
-  „UDP In ingest“ (Fehlzuordnung im Bridge-Log).
-- **Rollen-Konfiguration und Ingest-Infrastruktur (Entscheidung
-  24.12.2026):** zwei feste Listener (12060, 2333), je ein Role-Feld in
-  den Settings (12060: Fan-out fest; 2333: Beobachtung / Ingest /
-  Routing als Mode-Picker) — eine dynamische
-  Listener-Liste (Ports hinzufügen/entfernen) ist bewusst vertagt, der
-  Bedarf ist mit 2 Ports gedeckt. Role-Wechsel sind wirksam ohne
-  Neustart: der Dispatch liest die Rolle je QSO live, die Listener
-  laufen weiter. Die Ingest-Rolle braucht vor ihrer Aktivierung die
-  Infrastruktur: eigener Store `udp-ingest.json` (Dedupe-Keys +
-  History-Einträge — eigene History pro Channel, keine Vermischung),
-  SaveAdif-Pfad (RumlogImporter wiederverwendet), Echo-Regel (QSO
-  bereits im Store → loggen + ignorieren), TCC-Policy und das
-  RUMlogNG-Running-Gate geerbt (Autostart Opt-in, 25.12.2026). Reihenfolge: 1. Ingest-Infrastruktur
-  (**implementiert 24.12.2026** — `UdpIngestEngine` + Store-Instanz
-  `udp-ingest.json` + Role-Feld `adifUdpRole` mit Live-Dispatch,
-  202 Tests grün), 2. Role-Picker in den Settings (**implementiert
-  24.12.2026**), 3. Routing-Visualisierung (**implementiert 26.12.2026**
-  — der Z-Flow zeigt alle Kanäle und die live konfigurierten Rollen:
-  RX-Spalte links (fldigi, File In, N1MM UDP, UDP In — File In direkt
-  unter fldigi, grau/„no file“ bis eine Datei geladen ist, dann grün
-  mit QSO-Zahl), RUMlogNG als Hub center, Clouds rechts; UDP-In-Kanten
-  je Mode (Observe: keine, Ingest: ─▶ RUMlogNG, Routing: ─▶ Clouds),
-  File-In-Kanten je Rolle (Ingest: ─▶ RUMlogNG; Compare: ─▶ qrz.com
+  fldigi-Kanal und die Cloud-TX-Opt-ins.
+- **Routing-Visualisierung (implementiert 26.12.2026):** der Z-Flow
+  spiegelt die live konfigurierten Rollen — UDP-In-Kanten je Mode
+  (Beobachtung: keine, Ingest: ─▶ RUMlogNG, Editor: ─▶ Clouds),
+  File-In-Kanten je Rolle (Ingest: ─▶ RUMlogNG; Editor: ─▶ qrz.com
   allein — Clublog folgt mit dem Query-Endpoint —, als Bogen unter dem
-  Hub-Knoten vorbei, der Bypass ist das Design); Kantenfarben aus den
-  ChannelHealth-Severities (grau = Endpunkt aus, sonst die schlechtere
-  Severity), Knoten klickbar zur Kanalseite, Mode-Badges an UDP In und
-  File In).
-- **Phase 2 — UDP-Listener universalisieren (implementiert
-  24.12.2026):** der bewährte N1MM-Listener (12060) läuft auf der
-  universellen Klasse — `UdpBroadcastChannel` ist pro Instanz
-  parametrisiert (Log-Präfix, Archive-Settings, id, Fallback-Port),
-  `FanoutEngine` führt den Channel-Typ `UdpBroadcastChannel`,
-  `UdpContactInfoChannel` ist entfernt (Hygiene). Gate war die
-  Dedupe-Äquivalenz über Formate (verifiziert, capturiertes Paar
-  HB9HID/M: contactinfo und Envelope → identischer `dedupeKey`;
-  FREQ-Präzision weicht — „7.13300“ vs „7.133000“ —, fließt aber
-  nicht in den Key). Beobachtet dabei (RUMlogNG 6.6.2, BEIDES): beide
-  Formate landen im selben Ziel — Sniffing ist Pflicht. Die Rollen-
-  Verdrahtung (Beobachtung/Ingest) ist implementiert; der Routing-Mode
-  ist offen (siehe Offene Punkte).
+  Hub-Knoten vorbei; der Umweg ist das Design), File In grau/„no file“
+  bis eine Datei geladen ist, dann grün mit QSO-Zahl; Knoten klickbar
+  zur Kanalseite, Mode-Badges an UDP In und File In.
+  Rendering-Details (Kantenfarben aus den ChannelHealth-Severities,
+  Permission-Hold, Knotenpositionen): siehe UI-Architektur.
 - **Rival-Uploader-Gate (Entscheidung 24.12.2026):** QSO Upload Utility
   (`de.dl2rum.QSO-Upload-Utility`, das Companion-Tool des RUMlogNG-Autors)
   lauscht auf demselben UDP-Broadcast und lädt in dieselben Clouds —
@@ -1182,24 +1095,11 @@ RX-Channels ──► Normalize ──► Dedupe ──(Ingest: SaveAdif)──�
   Tool läuft, inkl. Quit-Button) und Auto-Reoffer nach Beenden
   (`conflictCleared`). Der Menu-Bar-Icon zeigt Attention, solange TX
   scharf + Konflikt aktiv.
-- **Erweiterbarkeit:** Jeder Kanal implementiert ein schmales
-  Channel-Protokoll (RX: `receive → AdifRecord`-artiges Normalisat;
-  TX: `send(record)` mit eigenem Status/Retry) — **implementiert 13.12.2026**
-  (`RXChannel`/`TXChannel`/`QSOFormatParser`, siehe Komponenten). Neue Kanäle =
-  Protokoll implementieren + registrieren — Hub und Pipeline-Kern bleiben
-  unangetastet. Konfigurierbar pro Kanal: aktiv/inaktiv, kanalspezifische
-  Settings (Pfade, Ports), pro Cloud-TX zusätzlich Credentials.
 - **Die zwei Stränge teilen den Record-Typ, aber nicht den State:**
   `AdifRecord` ist das gemeinsame Normalisat (macht Kanäle interoperabel),
   aber Dedupe/Store sind pro Strecke. Lektion vom 13.12.2026 (RUMlogNG
   mappt TIME_OFF in sein exportiertes `time_on`): RUMlogNG-Verifikation
   gehört in die Ingest-Strecke, nie in die Fan-out-Strecke.
-- **Credentials:** API-Keys/Passwörter ausschließlich im macOS Keychain —
-  nie im Repo, nie im Klartext in store.json/settings.json. Cloud-TX sind
-  opt-in (Toggle pro Target). Datei-basierte TX (ADIF/Cabrillo) brauchen
-  weder Netz noch Keychain — gute erste Protokoll-Erprobung nach Ingest.
-- **UI-Folge:** Sidebar-RX/TX-Gruppierung implementiert 13./14.12.2026
-  (RX: fldigi, N1MM UDP; TX: RUMlogNG, qrz.com; clublog 22.12.2026).
 
 ## Risiken & Security
 
