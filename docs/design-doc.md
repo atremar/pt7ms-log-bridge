@@ -1,7 +1,7 @@
 ---
 title: DesignDoc — PT7MS Bridge
-version: '1.117'
-timestamp: '2027-01-01T17:08:58-0300'
+version: '1.118'
+timestamp: '2027-01-01T17:31:32-0300'
 type: design-doc
 created: '2026-12-12'
 author: meno
@@ -349,7 +349,7 @@ siehe „UDP-Listener-Rollen“) und der Ingest für UDP-Quellen läuft über
     Anzeige (`BridgeLogTailView`, Auto-Scroll) lebt einmalig als
     eigener Sidebar-Punkt (Settings → Log).
   - *About* → Detail-View im Fenster (kein Standard-Popup): Version
-    (Bundle), Autor, GitHub-Link.
+    (Bundle), Autor, GitHub- und Sponsor-Link (01.01.2027).
   - *Quit* → beendet die App.
 - **Settings-Scene (⌘,) entfallen** — Settings lebt in der Sidebar
   (Hygiene: kein zweiter Ort für dieselben Settings).

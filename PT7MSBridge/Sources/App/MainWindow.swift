@@ -619,6 +619,7 @@ private struct StatusTab: View {
 
 private struct AboutView: View {
     private static let githubURL = URL(string: "https://github.com/atremar/pt7ms-log-bridge")!
+    private static let sponsorsURL = URL(string: "https://github.com/sponsors/atremar")!
 
     private var version: String {
         let info = Bundle.main.infoDictionary
@@ -644,6 +645,9 @@ private struct AboutView: View {
                 LabeledContent("Special thanks to:", value: "Hanspeter (HB9BFM)")
                 LabeledContent("Source:") {
                     Link("github.com/atremar/pt7ms-log-bridge", destination: Self.githubURL)
+                }
+                LabeledContent("Sponsor me:") {
+                    Link("github.com/sponsors/atremar", destination: Self.sponsorsURL)
                 }
             }
             .frame(maxWidth: 320)
