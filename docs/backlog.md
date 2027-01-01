@@ -1,7 +1,7 @@
 ---
 title: Backlog — PT7MS Bridge
-version: '1.10'
-timestamp: '2027-01-01T17:08:58-0300'
+version: '1.11'
+timestamp: '2027-01-01T17:25:45-0300'
 type: backlog
 created: '2026-12-12'
 author: meno
@@ -11,7 +11,7 @@ status: active
 
 # Backlog — PT7MS Bridge
 
-> Arbeitsliste, priorisiert — **11 offene Items**. Erledigtes wandert in
+> Arbeitsliste, priorisiert — **10 offene Items**. Erledigtes wandert in
 > die Git-Historie (Hygiene: Abgelöstes wird gelöscht, nicht abgehakt).
 > Status: ☐ offen · ◐ in Arbeit · ✔ erledigt (dann löschen)
 >
@@ -56,21 +56,6 @@ status: active
   (Preferences → General) nicht konfiguriert — eintragen + **RL-
   Neustart**, dann tragen neue Broadcasts das Feld; README-Abschnitt
   mit Screenshot der RL-Preferences (im UDP-In-Kapitel).
-
-◐ **Colorcode: Swatch-Darstellung** — Funktionalität fertig und
-  getestet (Settings-Feld `rumlogColorcode`, SaveAdif-Injektion vor
-  jedem `<EOR>`, Round-Trip live bestätigt, 2 Tests). 01.01.2027
-  aufgeklärt: RL rendert die Zeilenfarben theme-abhängig (Dark-Palette
-  vs. Pastell-Palette, beide per Screenshot gemessen) — die Tabelle
-  trug die Dark-Palette, Menos Realität (RL light) sind Pastells,
-  daher „zu dunkel“. Theme-Tracking abgelehnt (zu aufwändig, die
-  Bridge ist immer hell) → Picker-Töne auf 3:1-Mix (Dark:Light) beider
-  Paletten gestellt (50/50 und 2:1 zu hell); Auswahlring-Ursache
-  gefunden: die Swatch-Füllung verdeckte den Stroke (Capsule exakt
-  swatchbreit) — horizontales Padding + 2 pt (Live-Check
-  01.01.2027). **Offen: visueller Live-Check** der korrigierten Töne;
-  danach Item löschen. (Nebenbefund: RL speichert für feldelose
-  Importe den Colorcode 2 — „Off“ heißt nicht „uncolored“.)
 
 ☐ **UI: Bridge-Icon zur Geltung bringen** — (Klärung: App-Icon oder
   Menübelt-Icon?)
